@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Masrah/Masrah.csproj" />
+    <Project Path="src/Masrah.Imaging.Stb/Masrah.Imaging.Stb.csproj" />
+    <Project Path="src/Masrah.Testing/Masrah.Testing.csproj" />
+    <Project Path="src/Masrah.Playground/Masrah.Playground.csproj" />
+  </Folder>
+  <Folder Name="/examples/">
+    <Project Path="examples/HelloWorld/HelloWorld.csproj" />
+    <Project Path="examples/NightTrain/NightTrain.csproj" />
+    <Project Path="examples/Studio/Studio.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Masrah.Tests/Masrah.Tests.csproj" />
+  </Folder>
+</Solution>

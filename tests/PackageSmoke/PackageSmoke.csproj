@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <MasrahVersion Condition="'$(MasrahVersion)' == ''">$(Version)</MasrahVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Masrah" Version="[$(MasrahVersion)]" />
+    <PackageReference Include="Masrah.Testing" Version="[$(MasrahVersion)]" />
+    <PackageReference Include="Masrah.Imaging.Stb" Version="[$(MasrahVersion)]" />
+  </ItemGroup>
+</Project>

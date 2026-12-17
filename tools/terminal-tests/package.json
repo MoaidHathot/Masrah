@@ -1,0 +1,17 @@
+{
+  "name": "masrah-terminal-checks",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node verify.mjs",
+    "preview": "node verify.mjs --preview",
+    "record": "node verify.mjs --record"
+  },
+  "devDependencies": {
+    "@xterm/addon-image": "0.9.0",
+    "@xterm/headless": "6.0.0",
+    "@xterm/xterm": "6.0.0",
+    "node-pty": "1.1.0",
+    "playwright": "1.64.1"
+  }
+}

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Optional PNG, JPEG and other raster decoding for Masrah terminal images.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Masrah/Masrah.csproj" />
+    <PackageReference Include="StbImageSharp" Version="2.30.16" />
+  </ItemGroup>
+</Project>

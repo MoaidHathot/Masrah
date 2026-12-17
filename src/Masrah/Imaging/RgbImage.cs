@@ -1,0 +1,122 @@
+using System.Numerics;
+
+namespace Masrah;
+
+public enum ImageFit { Cover, Contain, Stretch }
+
+/// <summary>An immutable, tightly packed, row-major RGB24 image. Reuse it across frames.</summary>
+public sealed class RgbImage
+{
+    private static long nextId;
+    private readonly byte[] data;
+    private readonly Dictionary<(int, int, ImageFit, Rgb), RgbImage> scaled = [];
+    private int retainedBytes;
+
+    public RgbImage(int width, int height, ReadOnlySpan<byte> pixels)
+    {
+        if (width < 1 || height < 1 || (long)width * height > int.MaxValue / 3 || pixels.Length != width * height * 3)
+            throw new ArgumentException("Expected width × height RGB24 pixels.", nameof(pixels));
+        Width = width;
+        Height = height;
+        data = pixels.ToArray();
+    }
+
+    public long Id { get; } = Interlocked.Increment(ref nextId);
+    public int Width { get; }
+    public int Height { get; }
+    public ReadOnlySpan<byte> Pixels => data;
+
+    public Rgb GetPixel(int x, int y)
+    {
+        if ((uint)x >= Width || (uint)y >= Height) throw new ArgumentOutOfRangeException();
+        var offset = (y * Width + x) * 3;
+        return new(data[offset], data[offset + 1], data[offset + 2]);
+    }
+
+    public Vector3 Sample(float u, float v)
+    {
+        var x = Math.Clamp(u * (Width - 1), 0, Width - 1);
+        var y = Math.Clamp(v * (Height - 1), 0, Height - 1);
+        var left = (int)x;
+        var top = (int)y;
+        var right = Math.Min(Width - 1, left + 1);
+        var bottom = Math.Min(Height - 1, top + 1);
+        return Vector3.Lerp(Vector3.Lerp(GetPixel(left, top).ToVector(), GetPixel(right, top).ToVector(), x - left),
+            Vector3.Lerp(GetPixel(left, bottom).ToVector(), GetPixel(right, bottom).ToVector(), x - left), y - top);
+    }
+
+    public Rgb Average
+    {
+        get
+        {
+            var pixel = Resize(1, 1, ImageFit.Stretch);
+            return pixel.GetPixel(0, 0);
+        }
+    }
+
+    public RgbImage Cover(int width, int height) => Resize(width, height, ImageFit.Cover);
+
+    public RgbImage Resize(int width, int height, ImageFit fit = ImageFit.Contain, Rgb matte = default)
+    {
+        if (width is < 1 or > 4096 || height is < 1 or > 4096) throw new ArgumentOutOfRangeException();
+        if (width == Width && height == Height) return this;
+        var key = (width, height, fit, fit == ImageFit.Contain ? matte : default);
+        lock (scaled)
+            if (scaled.TryGetValue(key, out var cached)) return cached;
+
+        var sx = Width / (double)width;
+        var sy = Height / (double)height;
+        if (fit == ImageFit.Cover) sx = sy = Math.Min(sx, sy);
+        if (fit == ImageFit.Contain) sx = sy = Math.Max(sx, sy);
+        var output = new byte[width * height * 3];
+        for (var y = 0; y < height; y++)
+        for (var x = 0; x < width; x++)
+        {
+            var cx = Width * 0.5 + (x + 0.5 - width * 0.5) * sx;
+            var cy = Height * 0.5 + (y + 0.5 - height * 0.5) * sy;
+            var color = matte;
+            if (cx >= 0 && cy >= 0 && cx < Width && cy < Height)
+            {
+                // Bilinear for photos at native resolution, area filter for tiny block sprites.
+                color = Math.Max(sx, sy) <= 2
+                    ? Rgb.FromVector(Sample((float)((cx - 0.5) / Math.Max(1, Width - 1)), (float)((cy - 0.5) / Math.Max(1, Height - 1))))
+                    : Box(cx, cy, sx, sy);
+            }
+            var p = (y * width + x) * 3;
+            output[p] = color.R;
+            output[p + 1] = color.G;
+            output[p + 2] = color.B;
+        }
+        var result = new RgbImage(width, height, output);
+        lock (scaled)
+        {
+            const int budget = 4 * 1024 * 1024;
+            if (output.Length > budget) return result;
+            if (scaled.Count >= 8 || retainedBytes + output.Length > budget)
+            {
+                scaled.Clear();
+                retainedBytes = 0;
+            }
+            scaled[key] = result;
+            retainedBytes += output.Length;
+        }
+        return result;
+    }
+
+    private Rgb Box(double cx, double cy, double scaleX, double scaleY)
+    {
+        var left = Math.Max(0, (int)(cx - scaleX * 0.5));
+        var right = Math.Min(Width, (int)Math.Ceiling(cx + scaleX * 0.5));
+        var top = Math.Max(0, (int)(cy - scaleY * 0.5));
+        var bottom = Math.Min(Height, (int)Math.Ceiling(cy + scaleY * 0.5));
+        long r = 0, g = 0, b = 0;
+        for (var y = top; y < bottom; y++)
+        for (var x = left; x < right; x++)
+        {
+            var i = (y * Width + x) * 3;
+            r += data[i]; g += data[i + 1]; b += data[i + 2];
+        }
+        var n = (right - left) * (bottom - top);
+        return new((byte)(r / n), (byte)(g / n), (byte)(b / n));
+    }
+}

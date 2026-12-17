@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Drive Masrah apps with a deterministic clock, keyboard, mouse, paste and headless terminal snapshots.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Masrah/Masrah.csproj" />
+  </ItemGroup>
+</Project>

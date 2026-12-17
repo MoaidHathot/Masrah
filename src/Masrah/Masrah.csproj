@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Compose terminal UIs, pixel art, interactive animations and native images with one frame API. No runtime package dependencies.</Description>
+  </PropertyGroup>
+</Project>

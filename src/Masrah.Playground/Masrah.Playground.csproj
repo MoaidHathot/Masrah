@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>masrah</ToolCommandName>
+    <Description>Run the Masrah interactive terminal gallery: Midnight Express, graphics, widgets and real-time renderer X-ray.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Masrah/Masrah.csproj" />
+    <Compile Include="../../examples/NightTrain/City.cs" Link="Demos/City.cs" />
+    <EmbeddedResource Include="../../examples/NightTrain/City.cs;Demos/*.cs">
+      <LogicalName>Source.%(Filename).cs</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+</Project>

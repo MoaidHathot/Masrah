@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Masrah.Benchmarks</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../src/Masrah/Masrah.csproj" />
+    <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
+    <Compile Include="../examples/NightTrain/City.cs" Link="City.cs" />
+  </ItemGroup>
+</Project>

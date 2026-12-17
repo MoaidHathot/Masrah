@@ -1,0 +1,221 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdir, readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+import pty from 'node-pty';
+import { chromium } from 'playwright';
+
+const require = createRequire(import.meta.url);
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const dll = path.join(root, 'src/Masrah.Playground/bin/Release/net10.0/Masrah.Playground.dll');
+const dotnet = process.platform === 'win32'
+  ? spawnSync('where.exe', ['dotnet.exe'], { encoding: 'utf8' }).stdout.trim().split(/\r?\n/)[0] : 'dotnet';
+const dir = path.join(root, 'artifacts/preview');
+const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' };
+for (const key of ['CI', 'NO_COLOR', 'NO_MOTION', 'REDUCE_MOTION', 'NUGET_API_KEY']) delete env[key];
+const record = process.argv.includes('--record');
+await mkdir(dir, { recursive: true });
+const browser = await chromium.launch({ headless: true, channel: process.env.MASRAH_BROWSER || undefined });
+const page = await browser.newPage({ viewport: { width: 1800, height: 1200 } });
+const xterm = require.resolve('@xterm/xterm');
+const css = await readFile(path.resolve(path.dirname(xterm), '../css/xterm.css'), 'utf8');
+const write = data => page.evaluate(data => new Promise(done => window.term.write(data, done)), data);
+const shot = name => page.locator('.xterm-screen').screenshot({ path: path.join(dir, name + '.png') });
+const text = () => page.evaluate(() => Array.from({ length: window.term.rows }, (_, i) =>
+  window.term.buffer.active.getLine(window.term.buffer.active.baseY + i)?.translateToString(true) ?? '').join('\n'));
+const images = () => page.evaluate(() => window.images?.storageUsage ?? 0);
+let active, exit, queue, bytes, packets;
+
+async function reset(cols, rows, native = false) {
+  await page.evaluate(({ cols, rows, native }) => {
+    window.term?.dispose();
+    const term = window.term = new window.Terminal({ cols, rows, allowProposedApi: true, fontSize: 16,
+      fontFamily: '"Cascadia Mono", Consolas, monospace', cursorBlink: false, scrollback: 0,
+      theme: { background: '#080c18', foreground: '#edf6ff' } });
+    window.images = null;
+    if (native) {
+      window.images = new window.ImageAddon.ImageAddon({ enableSizeReports: true, sixelSupport: true });
+      term.loadAddon(window.images);
+    }
+    term.open(document.getElementById('terminal'));
+    term.onData(data => window.reply(data));
+  }, { cols, rows, native });
+  await page.evaluate(() => document.fonts.ready);
+}
+
+function run(args) {
+  const result = spawnSync(dotnet, [dll, ...args], { cwd: root, env, timeout: 15000, encoding: 'utf8', windowsHide: true });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(!result.stdout.includes('\ufffd'), 'Invalid UTF-8 in output');
+  return result.stdout;
+}
+
+async function until(predicate, description, limit = 10000) {
+  const end = Date.now() + limit;
+  while (Date.now() < end) {
+    if (await predicate()) return;
+    await delay(40);
+  }
+  throw Error(`Timed out: ${description}\n${await text()}`);
+}
+const wait = label => until(async () => (await text()).includes(label), label);
+
+async function start(scene, native = false, external = null) {
+  await reset(120, 40, native);
+  bytes = packets = 0;
+  queue = Promise.resolve();
+  const args = external ?? [dll, scene, '--duration', '35', '--fps', '20'];
+  const proc = pty.spawn(dotnet, args, {
+    cols: 120, rows: 40, name: 'xterm-256color', cwd: root, env,
+    ...(process.platform === 'win32' && native ? { useConptyDll: true } : {})
+  });
+  active = proc;
+  exit = new Promise(resolve => proc.onExit(event => { active = undefined; resolve(event); }));
+  proc.onData(data => {
+    bytes += Buffer.byteLength(data);
+    packets += (data.match(/\x1bP[0-9;]*q/g) ?? []).length;
+    queue = queue.then(() => write(data));
+  });
+}
+async function finish(key = 'q') {
+  active?.write(key);
+  const event = await Promise.race([exit, delay(8500, null, { ref: false }).then(() => { throw Error('Exit timeout'); })]);
+  await queue;
+  assert.equal(event.exitCode, 0);
+  assert.equal(await page.evaluate(() => window.term.buffer.active.type), 'normal');
+}
+
+async function previews() {
+  const demos = run(['--list']).trimEnd().split(/\r?\n/).map(line => line.split(/\s/)[0]);
+  assert.equal(demos.length, 10);
+  for (const name of [...demos, 'source', 'sunset']) {
+    const args = name === 'source' ? ['train', '--show-code'] : name === 'sunset' ? ['train', '--film'] : [name];
+    const data = run([...args, '--snapshot', '--time', '0.65', '--width', '120', '--height', '40', '--color', 'truecolor']);
+    await reset(120, 40);
+    await write('\x1b[?25l' + data.trimEnd());
+    const output = await text();
+    assert.ok(output.trim().length > 30, name);
+    if (name === 'source') assert.match(output, /City\.cs/);
+    await shot(name);
+  }
+  console.log('PASS gallery scenes and embedded C# snapshots');
+}
+
+async function live() {
+  await start('train');
+  await wait('SEATTLE');
+  await wait('NIGHT');
+  active.write('x');
+  await wait('SPOTLIGHT');
+  await delay(900);
+  await shot('xray');
+  active.write(' ');
+  await wait('PAUSED');
+  await delay(220);
+  const frozen = bytes;
+  await delay(300);
+  assert.equal(bytes, frozen, 'paused terminal must be idle');
+  active.write('x');
+  await until(async () => !(await text()).includes('SPOTLIGHT'), 'X-ray closes');
+  active.write(' ');
+  active.write('r');
+  await wait('RAIN');
+  active.write('c');
+  await wait('City.cs');
+  active.write('c');
+  active.write(']');
+  await wait('FIREFLY GARDEN');
+  active.write('?');
+  await wait('MASRAH / GALLERY');
+  active.write('\x1b[B\r');
+  await wait('CHROMATIC TIDE');
+  await page.evaluate(() => window.term.resize(80, 24));
+  active.resize(80, 24);
+  await wait('F1 gallery');
+  await finish();
+  console.log('PASS live animation, X-ray, idle, browse, resize and cleanup');
+
+  await start('widgets');
+  await wait('PASSENGER NAME');
+  active.write('\x1b[200~Ada\x1b[201~');
+  await wait('Ada');
+  const rows = (await text()).split('\n');
+  const line = rows.findIndex(row => row.includes('PRINT TICKET'));
+  const column = rows[line].indexOf('PRINT TICKET');
+  active.write(`\x1b[<0;${column + 1};${line + 1}M\x1b[<0;${column + 1};${line + 1}m`);
+  await wait('Boarding pass: Ada');
+  active.write('\x1b[Z\x1b[200~ Lovelace\x1b[201~\t\r');
+  await wait('Boarding pass: Ada Lovelace');
+  await finish('\x1b');
+  console.log('PASS bracketed paste, mouse activation, reverse keyboard focus and button');
+
+  await start('images', true);
+  await wait('SIXEL');
+  await until(async () => packets >= 3 && await images() > 0, 'three native images');
+  await queue;
+  await shot('native-images');
+  const before = packets;
+  active.write('t');
+  await delay(800);
+  assert.equal(packets, before, 'stable images must not be retransmitted');
+  active.write('\x1b[C');
+  await until(() => packets >= before + 3, 'image rotation');
+  await finish();
+  console.log('PASS native Sixel negotiation, protection and replacement');
+}
+
+async function film() {
+  await mkdir(path.join(dir, 'film'), { recursive: true });
+  await reset(120, 40);
+  // A single continuous Stage is essential: the spotlight measures adjacent
+  // frames, not a succession of first paints from separate snapshot processes.
+  const frames = spawnSync(dotnet, [dll, 'train', '--film', '--frames', '240', '--fps', '12', '--color', 'truecolor'],
+    { cwd: root, env, timeout: 60000, encoding: 'utf8', maxBuffer: 96 * 1024 * 1024 });
+  assert.equal(frames.status, 0, frames.stderr);
+  const stream = frames.stdout.split('\x0c');
+  assert.equal(stream.length, 240);
+  for (const [index, data] of stream.entries()) {
+    await write('\x1b[?25l\x1b[H' + data.trimEnd());
+    if (index === 134) assert.match(await text(), /Delta\s+0 bytes/);
+    await shot('film/' + String(index).padStart(3, '0'));
+  }
+  console.log('PASS scripted recording');
+}
+
+async function shofli() {
+  const assembly = process.env.SHOFLI_DLL;
+  assert.ok(assembly, 'Set SHOFLI_DLL to the Masrah-based shofli.dll');
+  await start(null, true, [assembly, '--demo', '--fps', '18']);
+  await wait('GO WATCH IT');
+  await shot('shofli-intake');
+  active.write('\r');
+  await wait('The Physics of Popcorn');
+  await until(async () => (await text()).includes('so far') && packets > 2, 'watch filmstrip', 25000);
+  await shot('shofli-watching');
+  await until(async () => (await text()).includes('KEY MOMENTS') && (await text()).includes('THE ANSWER'), 'verdict', 35000);
+  await delay(1000);
+  await shot('shofli-verdict');
+  active.write('\x1b[C');
+  await wait('Inside the hull');
+  await finish();
+  console.log('PASS Shofli offline intake, filmstrip, verdict, next moment and exit');
+}
+
+try {
+  await page.setContent(`<style>${css} body{margin:0;background:#080c18}#terminal{display:inline-block}.xterm-viewport{overflow:hidden!important}</style><div id="terminal"></div>`);
+  await page.addScriptTag({ path: xterm });
+  await page.addScriptTag({ path: require.resolve('@xterm/addon-image') });
+  await page.exposeFunction('reply', data => active?.write(data));
+  if (process.argv.includes('--shofli')) await shofli();
+  else if (record) await film();
+  else if (process.argv.includes('--preview')) await previews();
+  else await live();
+} finally {
+  active?.kill();
+  await queue?.catch(() => {});
+  await browser.close();
+}
+process.exit(0);

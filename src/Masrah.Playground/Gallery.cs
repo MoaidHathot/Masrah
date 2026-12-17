@@ -1,0 +1,191 @@
+using Masrah.Examples;
+
+namespace Masrah.Playground;
+
+public sealed class Gallery(bool film = false)
+{
+    private sealed record Exhibit(string Key, string Name, Scene Scene);
+    private readonly Exhibit[] exhibits =
+    [
+        new("train", "Midnight Express", new City(film)),
+        new("particles", "Firefly Garden", new Particles()),
+        new("plasma", "Chromatic Tide", new Plasma()),
+        new("aquarium", "Blue Lagoon", new Aquarium()),
+        new("solar-system", "Orbital Atlas", new SolarSystem()),
+        new("raytracing", "Glasshouse", new Raytracing()),
+        new("dashboard", "Mission Control", new Dashboard()),
+        new("widgets", "Box Office", new Controls()),
+        new("images", "Travel Journal", new Images()),
+        new("transitions", "Encores", new Encores())
+    ];
+    private Stage stage = null!;
+    private int current;
+    private int selection;
+    private bool menu;
+    private bool source;
+    private int top;
+    private int left;
+    private string[] lines = [];
+    private int sourceWidth;
+    private bool pausedBefore;
+    private bool inspectedBefore;
+    private bool statsBefore;
+
+    public string List() => string.Join(Environment.NewLine, exhibits.Select(e => $"{e.Key,-16} {e.Name}"));
+
+    public Stage Create(Options options)
+    {
+        current = Array.FindIndex(exhibits, e => e.Key == options.Demo);
+        if (current < 0) throw new ArgumentException("Unknown scene. Use --list.");
+        stage = Stage.Create().WithThemes(Themes.Aurora, Themes.Synthwave, Themes.Ember, Themes.Glacier)
+            .WithDisplay(options.Display).EnableDiagnostics().Intercept(Handle).Overlay(Overlay);
+        foreach (var exhibit in exhibits) stage.AddScene(exhibit.Scene);
+        stage.NavigateTo(exhibits[current].Scene.GetType());
+        if (options.Duration is { } seconds) stage.WithDuration(TimeSpan.FromSeconds(seconds));
+        stage.Diagnostics.XRay = options.XRay;
+        if (options.Code) OpenSource();
+        return stage;
+    }
+
+    private void Visit(int index)
+    {
+        if (menu) CloseMenu();
+        current = (index + exhibits.Length) % exhibits.Length;
+        source = false;
+        stage.Speed = 1;
+        stage.NavigateTo(exhibits[current].Scene.GetType(), Transitions.Wipe(450.Milliseconds()));
+    }
+
+    private void CloseMenu()
+    {
+        menu = false;
+        stage.Paused = pausedBefore;
+        stage.Diagnostics.ShowStats = statsBefore;
+        stage.Diagnostics.XRay = inspectedBefore;
+    }
+
+    private void OpenSource()
+    {
+        var name = exhibits[current].Scene.GetType().Name;
+        using var stream = typeof(Gallery).Assembly.GetManifestResourceStream($"Source.{name}.cs")
+            ?? throw new InvalidOperationException($"Missing embedded source: {name}");
+        using var reader = new StreamReader(stream);
+        lines = reader.ReadToEnd().ReplaceLineEndings("\n").Split('\n');
+        sourceWidth = lines.Max(l => l.Length);
+        source = true;
+        left = top = 0;
+    }
+
+    private bool Handle(InputEvent input)
+    {
+        if (input is KeyInput { Control: true, Key: ConsoleKey.C }) return false;
+        if (menu)
+        {
+            if (input is KeyInput k)
+            {
+                switch (k.Key)
+                {
+                    case ConsoleKey.F1 or ConsoleKey.Escape: CloseMenu(); break;
+                    case ConsoleKey.DownArrow or ConsoleKey.Tab: selection = (selection + 1) % exhibits.Length; break;
+                    case ConsoleKey.UpArrow: selection = (selection + exhibits.Length - 1) % exhibits.Length; break;
+                    case ConsoleKey.Enter: Visit(selection); break;
+                    case ConsoleKey.Q: stage.Quit(); break;
+                }
+            }
+            return true;
+        }
+        if (input is not KeyInput key) return source;
+        if (key.Key == ConsoleKey.F1 || key.Char == '?' && exhibits[current].Scene is not Controls)
+        {
+            menu = true; selection = current; pausedBefore = stage.Paused; stage.Paused = true;
+            inspectedBefore = stage.Diagnostics.XRay;
+            statsBefore = stage.Diagnostics.ShowStats;
+            stage.Diagnostics.XRay = stage.Diagnostics.ShowStats = false;
+            return true;
+        }
+        if (key.Key == ConsoleKey.F2 || key.Char is 'c' or 'C' && exhibits[current].Scene is not Controls)
+        {
+            if (source) source = false; else OpenSource();
+            return true;
+        }
+        if (source)
+        {
+            switch (key.Key)
+            {
+                case ConsoleKey.Escape: source = false; break;
+                case ConsoleKey.Q: stage.Quit(); break;
+                case ConsoleKey.PageUp: top -= 10; break;
+                case ConsoleKey.PageDown: top += 10; break;
+                case ConsoleKey.UpArrow: top--; break;
+                case ConsoleKey.DownArrow: top++; break;
+                case ConsoleKey.LeftArrow: left -= 8; break;
+                case ConsoleKey.RightArrow: left += 8; break;
+                case ConsoleKey.Home: top = left = 0; break;
+            }
+            return true;
+        }
+        if (exhibits[current].Scene is Controls) return false;
+        if (key.Char is '[' or ']') { Visit(current + (key.Char == '[' ? -1 : 1)); return true; }
+        if (exhibits[current].Scene is City) return false;
+        switch (key.Key)
+        {
+            case ConsoleKey.Q: stage.Quit(); return true;
+            case ConsoleKey.Spacebar: stage.Paused = !stage.Paused; return true;
+            case ConsoleKey.T: stage.NextTheme(); return true;
+        }
+        return false;
+    }
+
+    private void Overlay(Frame f)
+    {
+        if (film) return;
+        var c = f.Canvas;
+        var theme = f.Theme;
+        if (menu || source)
+        {
+            c.Hotspots.Clear();
+            c.FlattenImages();
+        }
+        if (menu)
+        {
+            c.Dim(c.Bounds, 0.65);
+            var box = c.Bounds.Center(55, 18);
+            var content = f.Panel(box, " MASRAH / GALLERY ", true);
+            c.Text(content.X, content.Y, "Choose a scene", theme.Accent, CellStyle.Bold);
+            var n = Math.Max(1, content.Height - 4);
+            var first = Math.Max(0, selection - n + 1);
+            for (var i = first; i < Math.Min(exhibits.Length, first + n); i++)
+            {
+                var row = content.Y + 2 + i - first;
+                var selected = i == selection;
+                var bg = selected ? theme.Primary : theme.Panel;
+                c.Fill(content.X, row, content.Width, 1, bg);
+                c.Text(content.X, row, $" {i + 1:00}   {exhibits[i].Name,-20} {exhibits[i].Key}", selected ? theme.Background : theme.Text,
+                    selected ? CellStyle.Bold : CellStyle.None, content.Width, bg);
+            }
+            f.Text(content.Row(content.Height - 1), "Up/Down select    Enter run    Esc back", theme.Muted);
+            return;
+        }
+        if (source)
+        {
+            var w = c.Width < 95 ? c.Width : Math.Min(100, c.Width * 3 / 5);
+            var body = f.Panel(new Rect(c.Width - w, 0, w, c.Height), $" {exhibits[current].Scene.GetType().Name}.cs ", true);
+            top = Math.Clamp(top, 0, Math.Max(0, lines.Length - body.Height + 1));
+            left = Math.Clamp(left, 0, Math.Max(0, sourceWidth - body.Width + 6));
+            for (var i = 0; i < body.Height - 1 && i + top < lines.Length; i++)
+            {
+                var line = lines[i + top];
+                var color = line.TrimStart().StartsWith("//", StringComparison.Ordinal) ? theme.Primary : theme.Text;
+                c.Text(body.X, body.Y + i, $"{i + top + 1,3}", theme.Muted);
+                c.Text(body.X + 5, body.Y + i, line[Math.Min(left, line.Length)..], color, maxWidth: body.Width - 5);
+            }
+            f.Text(body.Row(body.Height - 1), "Arrows / PgUp / PgDn   Esc close source", theme.Accent);
+            return;
+        }
+        if (c.Width > 75 && c.Height > 10)
+        {
+            var hint = $" {current + 1:00}/{exhibits.Length}   F1 gallery   F2 source ";
+            c.Text(c.Width - hint.Length - 2, 1, hint, theme.Primary, background: theme.Background);
+        }
+    }
+}

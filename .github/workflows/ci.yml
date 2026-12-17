@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: masrah-ci-${{ github.ref }}-${{ github.workflow }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+
+jobs:
+  pack:
+    name: Pack once
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Create the four NuGet packages
+        shell: pwsh
+        run: ./tools/pack.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: artifacts/packages/*.nupkg
+          if-no-files-found: error
+          compression-level: 0
+
+  test:
+    name: Verify (${{ matrix.os }})
+    needs: pack
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build libraries, examples and gallery
+        run: dotnet build Masrah.slnx -c Release
+      - name: Test public APIs, compositor, event loop and scenes
+        run: dotnet test Masrah.slnx -c Release --no-build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: artifacts/packages
+      - name: Install the tool and run an app using the packed libraries
+        shell: pwsh
+        run: ./tools/smoke-test.ps1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install PTY and terminal test dependencies
+        working-directory: tools/terminal-tests
+        run: npm ci --no-audit --no-fund
+      - name: Install the test browser
+        working-directory: tools/terminal-tests
+        run: npx playwright install --with-deps chromium
+      - name: Verify live input, resizing, X-ray, Sixel and exit
+        working-directory: tools/terminal-tests
+        run: npm test
+      - name: Capture all ten exhibits
+        working-directory: tools/terminal-tests
+        run: npm run preview
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: terminal-${{ matrix.os }}
+          path: artifacts/preview/*.png
+          if-no-files-found: ignore
+          retention-days: 7

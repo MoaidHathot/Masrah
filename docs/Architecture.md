@@ -1,0 +1,34 @@
+# Anatomy of a frame
+
+`Stage` is an optional host. `Terminal` is a lower-level console driver. `Canvas`, `PixelSurface`, `AnsiWriter` and the image encoder can all be used independently, including without a console.
+
+## Ownership and timing
+
+1. `Terminal.TryOpen` negotiates the terminal once per live session. It enables VT modes, changes to the alternate screen, enables bracketed paste and optionally requests mouse events. Disposal restores the shell. Use only one live driver per process.
+2. The input parser keeps terminal reports separate from keyboard, mouse and paste events. Resize invalidates the cell-pixel geometry used by Sixel. `Terminal.Poll` processes late replies and marks a new frame due.
+3. `Stage` dispatches intercepted events, scene callbacks and queued messages on one logical UI loop. Each `Post` invalidates the frame; at most 256 posted messages drain per turn to keep input responsive. Keep I/O outside draw callbacks. Use `CancellationToken` to tie background tasks to application lifetime.
+4. A scene calls `RequestNextFrame()` while it has motion. A static application only draws in response to input, messages, resize, explicit invalidation or `RedrawAfter`. `Frame.Time` is the animation clock. `Elapsed` is monotonic runtime even while paused. `Delta` is scaled animation time since the previous draw. Use `Seek` for scrubbing; retain any simulation state you need to reconstruct.
+5. `Frame` and its buffers are borrowed. `Surface` leases a reusable buffer for this draw; `Depth` is allocated on first use. Do not hold those buffers across a frame boundary. Use `new Canvas` or `new PixelSurface` for persistent work. `RenderAt` takes an explicit monotonic time and returns a reusable canvas; copy `Cells` or export a snapshot before advancing.
+6. Input hit testing uses the last rendered hotspots. Last registered wins. Widget IDs should be stable and unique in the current scene. A scene switch resets focus, layers and scratch surfaces. A transition composites through cell graphics, then promotes native images after it settles.
+
+## Coordinates, text and images
+
+`Rect` is in zero-based cells with exclusive right and bottom bounds. `Columns` and `Rows` resolve fixed tracks first, then distribute remaining cells among `Track.Fill(weight)` tracks. For a hot layout use `Split` into a stack-allocated `Span<Rect>`. `Canvas.Clipped` restores the previous clip even after exceptions. A zero glyph in an offscreen layer is transparent, while a space paints its background. `Frame.Layer(..., cached: true)` redraws on initial use, invalidation and resize; invalidate explicitly when your data changes.
+
+Use `Text` for strings and `Set` for individual glyphs. `DisplayText` measures graphemes and common wide characters; ambiguous glyphs still depend on the terminal/font. Text and link paths filter control characters. When using the raw `Cells` array or row spans, preserve wide-cell continuation pairs. For external data prefer `Text` over raw cells.
+
+`PixelSurface` samples 2×4 subpixels per terminal cell. Shaders receive normalized UV, dimensions, mouse coordinates in subpixels, time and the underlying color. Choose quadrant blocks, half blocks, Braille or ASCII at presentation. `Sketch` coordinates are in subpixels. Color vectors are 0–1 with additive headroom for glows. `RgbImage` is immutable RGB24. Decode files in the optional Stb adapter, or pass an RGB buffer from any other source. Decode outside the render loop; image identity is used for caching.
+
+`Canvas.Image` uses block art until a Sixel-capable terminal reports valid cell geometry. Placement, image identity, fit, matte, corner radius, dimensions and mode determine whether to send new pixels. Keep matte stable across theme animations to minimize retransmission. Native images cover character cells; use `Occlude`, `Dim`, `Frame.Panel` or `FlattenImages` before painting over them. A partly clipped image uses block art. `--image blocks` selects the portable path in the playground. `AnsiWriter.Snapshot` is line-oriented and never emits terminal-image commands.
+
+## Transport and diagnostics
+
+`AnsiWriter.RenderUtf8` returns a borrowed span of the changed runs, with cursor motion, style changes and optional OSC 8 links, synchronized updates and Sixel. Use a separate writer per target. `Render` and `Snapshot` return strings for convenience. `Invalidate` requests a full repaint next time. The writer exposes `Stats` and a borrowed `Damage` mask. Send returned deltas in order and call `Invalidate` if the destination is reset.
+
+`EnableDiagnostics` arms a second writer that measures the scene before the inspector paints over it. Press X for a heat map or F for the meter. The visible inspector compares the real UTF-8 lengths of that diff and a forced full repaint at the same capabilities. The HUD is excluded; its overlay uses cell art. The measurements describe the encoder, not network or terminal display time. Inspecting costs additional rendering work. Changing the bindings is as simple as `EnableDiagnostics(xray: ConsoleKey.F8, stats: ConsoleKey.F9)`.
+
+## Consumers
+
+* The card uses `Stage.Draw` with its own input mapping and application-specific 3D monogram, depth-tested lights, portrait asset and About view. Masrah owns the render loop, pixel conversion, ANSI output and image transport.
+* Shofli uses `Terminal.TryOpen`, `Poll`, `Input` and `Present` directly so its existing video pipeline can keep its own message loop. It consumes Masrah's `Sketch`, widgets, text fields, multiple images, scene wipes, curtains and confetti, plus `Masrah.Imaging.Stb` for decoding. The engine doesn't import a model SDK or video toolchain.
+* `examples/NightTrain` links only Masrah. Its scene source is compiled into the playground and embedded for the F2 viewer. The `--film` script and `--frames` exporter use the live compositor and a deterministic frame time.

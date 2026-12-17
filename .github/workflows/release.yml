@@ -1,0 +1,130 @@
+name: Release
+
+# The policy on NuGet.org must name this file: release.yml. See docs/RELEASING.md.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: masrah-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+
+jobs:
+  validate:
+    name: Validate release tag and source
+    if: github.repository_id == '1499921569' && github.repository == 'MoaidHathot/Masrah'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a tagged commit from main
+        run: git merge-base --is-ancestor HEAD refs/remotes/origin/main
+      - name: Require the exact version in Directory.Build.props
+        id: version
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $version = ./tools/release-version.ps1 -Tag $env:TAG
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+  verify:
+    needs: validate
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Publish verified packages (OIDC)
+    needs: [validate, verify]
+    if: github.repository_id == '1499921569' && github.repository == 'MoaidHathot/Masrah' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: nuget.org
+    permissions:
+      id-token: write
+    steps:
+      # This job has no checkout and runs no application code. Publish the same
+      # immutable artifact exercised by all three OS jobs, without rebuilding.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: packages
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Require exactly the expected four archives
+        shell: bash
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          set -euo pipefail
+          files=(packages/*.nupkg)
+          test "${#files[@]}" = 4
+          for id in Masrah Masrah.Imaging.Stb Masrah.Testing Masrah.Playground; do
+            test -f "packages/$id.$VERSION.nupkg"
+          done
+      - name: Exchange GitHub OIDC identity with NuGet.org
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER || 'MoaidHathot' }}
+      - name: Push the core, adapters and playground
+        shell: bash
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          set -euo pipefail
+          for id in Masrah Masrah.Imaging.Stb Masrah.Testing Masrah.Playground; do
+            dotnet nuget push "packages/$id.$VERSION.nupkg" --source https://api.nuget.org/v3/index.json --no-symbols --skip-duplicate
+          done
+
+  confirm:
+    name: Confirm the public package contents
+    needs: [validate, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: artifacts/packages
+      - name: Compare indexed contents to the tested packages
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: ./tools/verify-published.ps1 -Version $env:VERSION
+
+  github-release:
+    name: Create GitHub release
+    needs: [validate, confirm]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Announce the indexed release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.validate.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
+          args=(--verify-tag --title "Masrah $VERSION" --generate-notes)
+          if [[ "$VERSION" == *-* ]]; then args+=(--prerelease); fi
+          gh release create "$tag" "${args[@]}" --notes "Run Midnight Express: \`dnx Masrah.Playground@$VERSION -- train\`"

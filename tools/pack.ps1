@@ -1,0 +1,22 @@
+[CmdletBinding()]
+param(
+    [ValidatePattern('^\d+\.\d+\.\d+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$')]
+    [string] $Version,
+    [string] $OutputDirectory
+)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+if (!$Version) { $Version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props') -Raw)).Project.PropertyGroup.Version }
+if (!$OutputDirectory) { $OutputDirectory = Join-Path $root 'artifacts/packages' }
+$OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
+Push-Location $root
+try {
+    & dotnet pack Masrah.slnx -c Release "-p:Version=$Version" --output $OutputDirectory --nologo
+    if ($LASTEXITCODE) { throw 'Packing Masrah failed.' }
+    foreach ($id in 'Masrah', 'Masrah.Imaging.Stb', 'Masrah.Testing', 'Masrah.Playground') {
+        $file = Join-Path $OutputDirectory "$id.$Version.nupkg"
+        if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing $file" }
+    }
+    Write-Host "dnx --source `"$OutputDirectory`" Masrah.Playground@$Version -- train"
+} finally { Pop-Location }
