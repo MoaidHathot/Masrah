@@ -19,4 +19,17 @@ app.Click("go");
 app.ExpectVisible("Hello Ada");
 app.Render();
 if (app.Canvas.Images.Count != 1 || app.Stats.ImagesSent != 0) throw new Exception("Unstable image.");
-Console.WriteLine("Package-only consumer passed: PNG -> widget interaction -> native image diff.");
+var form = Form.Create("Screening").Text("url", "Video", required: true)
+    .Select("mode", "Mode", ["Matinee", "Evening"]).Confirm("captions", "Captions").SubmitButton("Watch");
+var test = StageTest.Create(f => f.Center(form));
+test.Enter();
+test.ExpectVisible("Video is required");
+test.Fill("url", "https://example.org/video");
+test.Tab();
+test.Enter();
+test.Key(ConsoleKey.DownArrow);
+test.Enter();
+test.Click("captions");
+test.Click("submit");
+if (form.Result?.Text("mode") != "Evening" || !form.Result.Flag("captions")) throw new Exception("Incorrect form submission.");
+Console.WriteLine("Package-only consumer passed: PNG, native image diff, controls and validated form.");

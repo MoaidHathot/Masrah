@@ -38,7 +38,7 @@ try {
     if ($LASTEXITCODE) { throw 'Tool installation failed.' }
     $exe = Join-Path $tool $(if ($IsWindows) { 'masrah.exe' } else { 'masrah' })
     $list = & $exe --list
-    if ($LASTEXITCODE -or @($list).Count -ne 10) { throw 'Unexpected gallery contents.' }
+    if ($LASTEXITCODE -or @($list).Count -ne 12) { throw 'Unexpected gallery contents.' }
     $shot = & $exe train --snapshot --width 120 --height 40 --ascii --plain
     if ($LASTEXITCODE -or ($shot -join "`n") -notmatch 'ELLIOTT BAY') { throw 'Train failed to render.' }
     $code = & $exe widgets --show-code --snapshot --ascii --plain

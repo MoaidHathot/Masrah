@@ -3,11 +3,12 @@ using System.Numerics;
 namespace Masrah;
 
 /// <summary>An immediate-mode view of one frame. Do not retain its buffers or draw from a worker thread.</summary>
-public sealed class Frame
+public sealed partial class Frame
 {
     private readonly Stage stage;
     private readonly Dictionary<string, Canvas> layers = new(StringComparer.Ordinal);
     private readonly List<PixelSurface> surfaces = [];
+    private CancellationTokenSource? lifetime;
     private int nextSurface;
     internal Frame(Stage stage) => this.stage = stage;
 
@@ -26,6 +27,8 @@ public sealed class Frame
     public TerminalCapabilities Capabilities { get; internal set; } = new(ColorMode.TrueColor, false, false, false, false);
     public CellPixels? CellSize { get; internal set; }
     public bool ReducedMotion => stage.ReducedMotion;
+    /// <summary>Cancelled when this scene is replaced or the live stage exits.</summary>
+    public CancellationToken SceneToken => (lifetime ??= new()).Token;
     public Spotlight Diagnostics => stage.Diagnostics;
     public void NextTheme() => stage.NextTheme();
     public void Quit() => stage.Quit();
@@ -38,7 +41,7 @@ public sealed class Frame
     {
         nextSurface = 0;
         Resized = width != Canvas.Width || height != Canvas.Height || Canvas.Ascii != ascii;
-        Input.Begin(events, Canvas, Seconds);
+        Input.BeginDraw(events);
         if (Resized)
         {
             Canvas = new Canvas(width, height) { Ascii = ascii };
@@ -73,29 +76,59 @@ public sealed class Frame
     }
 
     public bool Button(string id, Rect area, string label, bool enabled = true)
+        => DrawButton(id, area, label, enabled, Theme);
+
+    internal bool DrawButton(string id, Rect area, string label, bool enabled, Theme theme)
     {
-        if (area.IsEmpty) return false;
+        if (area.Intersect(Canvas.Clip).IsEmpty) return false;
+        if (Canvas.Images.Count != 0) Canvas.Occlude(area.Intersect(Canvas.Clip));
         var pressed = enabled && Input.Activated(id);
-        if (enabled) Input.Register(id, null);
-        Widgets.Button(Canvas, area, label, Theme, Seconds, Input.Focused == id, Input.Hovered == id, pressed, enabled, id);
-        if (enabled) RequestNextFrame();
+        if (enabled) Input.Register(id, area);
+        Widgets.Button(Canvas, area, label, theme, Seconds, enabled && Input.Focused == id, enabled && Input.Hovered == id, pressed, enabled, id);
+        if (enabled && !ReducedMotion) RequestNextFrame();
         if (pressed) RedrawAfter(TimeSpan.FromMilliseconds(80));
         return pressed;
     }
 
     public bool Field(string id, Rect area, TextField field, string label, string placeholder = "", bool valid = true)
+        => DrawField(id, area, field, label, placeholder, valid, true, field, Theme);
+
+    internal bool DrawField(string id, Rect area, TextField field, string label, string placeholder,
+        bool valid, bool enabled, IControlInput handler, Theme theme)
     {
-        if (area.IsEmpty) return false;
-        Input.Register(id, field);
+        if (area.Intersect(Canvas.Clip).IsEmpty) return false;
+        if (Canvas.Images.Count != 0) Canvas.Occlude(area.Intersect(Canvas.Clip));
+        if (enabled) Input.Register(id, area, handler);
         Canvas.PushClip(area);
         try
         {
-            Widgets.Field(Canvas, area, label, null, field, placeholder, Theme, Seconds, Input.Focused == id,
-                Input.Hovered == id, valid, id, Theme.Panel);
+            Widgets.DrawField(Canvas, area, label, null, field, placeholder, theme, Seconds, enabled && Input.Focused == id,
+                enabled && Input.Hovered == id, valid, id, theme.Panel, enabled);
         }
         finally { Canvas.PopClip(); }
-        if (Input.Focused == id && !Paused) RedrawAfter(TimeSpan.FromMilliseconds(160));
-        return Input.Activated(id);
+        if (enabled && Input.Focused == id && !Paused) RedrawAfter(TimeSpan.FromMilliseconds(160));
+        return enabled && Input.Activated(id);
+    }
+
+    /// <summary>Register a custom control for hit testing, Tab focus and keyboard activation.</summary>
+    public ControlState Control(string id, Rect area, IControlInput? handler = null, bool enabled = true)
+    {
+        var visible = area.Intersect(Canvas.Clip);
+        if (visible.IsEmpty) return default;
+        if (Canvas.Images.Count != 0) Canvas.Occlude(visible);
+        if (!enabled) return default;
+        var state = Input.Register(id, area, handler);
+        Canvas.Register(area, id);
+        return state;
+    }
+
+    /// <summary>Draw a widget inside a clipped region, including its hit targets.</summary>
+    public void Widget(IWidget widget, Rect area)
+    {
+        if (area.Intersect(Canvas.Clip).IsEmpty) return;
+        Canvas.PushClip(area);
+        try { widget.Draw(this, area); }
+        finally { Canvas.PopClip(); }
     }
 
     public void Center(IWidget widget) => widget.Draw(this, Bounds.Center(widget.Width, widget.Height));
@@ -189,79 +222,21 @@ public sealed class Frame
         return layer;
     }
     public void InvalidateLayer(string id) => layers.Remove(id);
-    internal void ResetScene() { layers.Clear(); surfaces.Clear(); Input.Reset(); }
-}
-
-/// <summary>Input and focus use hit regions from the last completed frame. Control IDs are stable across resizes.</summary>
-public sealed class FrameInput
-{
-    private readonly List<(string Id, TextField? Field)> controls = [];
-    private readonly HashSet<string> activated = new(StringComparer.Ordinal);
-    public IReadOnlyList<InputEvent> Events { get; private set; } = Array.Empty<InputEvent>();
-    public string? Focused { get; private set; }
-    public string? Hovered { get; private set; }
-    public int MouseX { get; private set; } = -1;
-    public int MouseY { get; private set; } = -1;
-    public bool Editing { get; private set; }
-    public bool Activated(string id) => activated.Contains(id);
-    public bool Pressed(ConsoleKey key)
+    internal void EndScene()
     {
-        for (var i = 0; i < Events.Count; i++)
-            if (Events[i] is KeyInput k && k.Key == key) return true;
-        return false;
+        if (lifetime is null) return;
+        using var ended = lifetime;
+        lifetime = null;
+        ended.Cancel();
     }
-
-    public void Focus(string id) => Focused = id;
-    internal void Reset() { controls.Clear(); activated.Clear(); Focused = Hovered = null; Editing = false; }
-    internal void Register(string id, TextField? field)
+    internal void ResetScene()
     {
-        Focused ??= id;
-        controls.Add((id, field));
-        if (id == Focused) Editing = field is not null;
-    }
-    internal void Finish()
-    {
-        foreach (var item in controls)
-            if (item.Id == Focused) return;
-        Focused = controls.Count == 0 ? null : controls[0].Id;
-        Editing = controls.Count > 0 && controls[0].Field is not null;
-    }
-    internal void Begin(IReadOnlyList<InputEvent> events, Canvas last, double now)
-    {
-        Events = events;
-        activated.Clear();
-        var focus = -1;
-        for (var i = 0; i < controls.Count; i++) if (controls[i].Id == Focused) focus = i;
-        for (var i = 0; i < events.Count; i++)
-        {
-            var editor = focus < 0 ? null : controls[focus].Field;
-            switch (events[i])
-            {
-                case MouseInput m:
-                    (MouseX, MouseY) = (m.X, m.Y);
-                    Hovered = last.HitTest(m.X, m.Y, out var index);
-                    if (m.Kind != MouseKind.Press || m.Button != 0 || Hovered is null) break;
-                    focus = controls.FindIndex(c => c.Id == Hovered);
-                    if (focus >= 0 && controls[focus].Field is { } field)
-                    {
-                        var spot = last.Hotspots.Last(h => h.Id == Hovered);
-                        field.MoveToColumn(index, Math.Max(0, m.X - spot.Area.X - 2));
-                    }
-                    else activated.Add(Hovered);
-                    break;
-                case KeyInput { Key: ConsoleKey.Tab } key when controls.Count > 0:
-                    focus = (focus + (key.Shift ? controls.Count - 1 : 1)) % controls.Count;
-                    break;
-                case KeyInput { Key: ConsoleKey.Enter } when focus >= 0:
-                case KeyInput { Key: ConsoleKey.Spacebar } when focus >= 0 && editor is null:
-                    activated.Add(controls[focus].Id);
-                    break;
-                case PasteInput paste: editor?.Insert(paste.Text, now); break;
-                case KeyInput key: editor?.Handle(key, now); break;
-            }
-        }
-        Focused = focus < 0 ? null : controls[focus].Id;
-        Editing = focus >= 0 && controls[focus].Field is not null;
-        controls.Clear();
+        EndScene();
+        layers.Clear();
+        surfaces.Clear();
+        Input.Reset();
+        Canvas.Hotspots.Clear();
+        popup = null;
+        tip = notice = null;
     }
 }

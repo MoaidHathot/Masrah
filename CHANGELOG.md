@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0-alpha.1
+
+- Added composable inputs, choice controls, menus, command palettes, modal dialogs, tooltips, notifications, tables, trees, virtual lists, read-only file browsing, charts and a Markdown viewer.
+- Added fluent forms, two-way binding, sync/async validation and more headless input helpers. Try the `forms` and `station` Playground exhibits.
+- Control routing now consumes handled events before scene shortcuts and draws. `Stage.Intercept` still sees inputs first. Use unique control IDs. Ctrl+A now selects all text; Home moves to the beginning.
+- Corrected focus changes in batched input, empty field cursors covering placeholders, and native images covering controls. Reused text state across draws.
+
 ## 0.1.0-alpha.2
 
 - Added opt-in `Frame.ParallelShader` and `PixelSurface.ParallelShader` for independent pixel functions, plus faster cell conversion and ANSI output.

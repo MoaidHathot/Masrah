@@ -1,0 +1,189 @@
+namespace Masrah;
+
+internal interface IPopup
+{
+    void Paint(Frame frame, Rect anchor);
+}
+
+public sealed partial class Frame
+{
+    private IPopup? popup;
+    private Rect anchor;
+    private string? tip, notice;
+    private TimeSpan expires;
+
+    internal void Popup(IPopup source, Rect area) => (popup, anchor) = (source, area);
+
+    public void Tooltip(string id, string text)
+    {
+        if (id == Input.Hovered) tip = text;
+    }
+
+    public void Notify(string message, TimeSpan? duration = null)
+    {
+        notice = message;
+        expires = Elapsed + (duration ?? TimeSpan.FromSeconds(3));
+    }
+
+    internal void DrawOverlays()
+    {
+        if (notice is not null && Elapsed >= expires) notice = null;
+        if (notice is not null) RedrawAfter(expires - Elapsed);
+        if (popup is not null)
+        {
+            Canvas.Hotspots.Clear();
+            popup.Paint(this, anchor);
+            popup = null;
+        }
+        else
+        {
+            if (notice is not null) Banner(notice, Bounds.Width, Bounds.Height - 1, Theme.Success);
+            if (tip is not null) Banner(tip, Input.MouseX + 1, Input.MouseY == 0 ? 1 : Input.MouseY - 1, Theme.Accent);
+        }
+        tip = null;
+    }
+
+    private void Banner(string text, int x, int y, Rgb paper)
+    {
+        var w = Math.Min(Bounds.Width, DisplayText.Width(text) + 2);
+        var area = new Rect(Math.Min(x, Bounds.Width - w), Math.Min(y, Bounds.Height - 1), w, 1);
+        Canvas.Occlude(area);
+        Canvas.Fill(area, paper);
+        Text(area.Inset(1, 0), text, Theme.Background, CellStyle.Bold);
+    }
+}
+
+/// <summary>Modal prompt. Draw each frame, including when closed, and open on demand.</summary>
+public sealed class Dialog(string id, string title, string message) : Control(id), IPopup
+{
+    private bool accept;
+    public bool IsOpen { get; private set; }
+    public bool? Result { get; private set; }
+    public string Message { get; set; } = message;
+    public string ConfirmLabel { get; set; } = "OK";
+    public string CancelLabel { get; set; } = "Cancel";
+    public override int Width => 52;
+    public override int Height => 10;
+    public override bool CapturesInput => IsOpen;
+    public event Action<bool>? Closed;
+
+    public void Open(bool confirmInitially = false) => (IsOpen, accept, Result) = (true, confirmInitially, null);
+    public void Close(bool confirmed = false)
+    {
+        if (!IsOpen) return;
+        IsOpen = false;
+        Result = confirmed;
+        Closed?.Invoke(confirmed);
+    }
+
+    public override bool Handle(InputEvent input, ControlContext context)
+    {
+        switch (input)
+        {
+            case KeyInput { Key: ConsoleKey.Escape }: Close(); break;
+            case KeyInput { Key: ConsoleKey.Tab or ConsoleKey.LeftArrow or ConsoleKey.RightArrow }: accept = !accept; break;
+            case KeyInput { Key: ConsoleKey.Enter or ConsoleKey.Spacebar }: Close(accept); break;
+            case MouseInput { Kind: MouseKind.Press, Button: 0 } when context.Hit: Close(context.Index == 0); break;
+        }
+        return true;
+    }
+
+    public override void Draw(Frame f, Rect area)
+    {
+        if (!IsOpen || !Enabled) return;
+        f.Input.Register(Id, area, this);
+        f.Popup(this, area.Center(Width, Height));
+    }
+
+    void IPopup.Paint(Frame f, Rect anchor)
+    {
+        f.Canvas.Dim(f.Bounds, 0.65);
+        var body = f.Panel(anchor, title, true);
+        var lines = DisplayText.Wrap(Message, body.Width);
+        for (var i = 0; i < Math.Min(lines.Count, body.Height - 2); i++) f.Text(body.Row(i), lines[i]);
+        var (ok, cancel) = body.Row(body.Height - 1).SplitLeft(body.Width / 2, 1);
+        DrawOption(ok, ConfirmLabel, 0, accept);
+        DrawOption(cancel, CancelLabel, 1, !accept);
+        void DrawOption(Rect row, string label, int index, bool selected)
+        {
+            var (ink, paper) = Colors(f, new(true, false, false), selected);
+            f.Canvas.Fill(row, paper);
+            f.Text(row, label, ink, CellStyle.Bold);
+            f.Canvas.Register(row, Id, index);
+        }
+    }
+}
+
+public sealed class CommandPalette : Control, IPopup
+{
+    private readonly TextField query = new(256);
+    private readonly Command[] commands;
+    private readonly List<Command> matches = [];
+    private int index;
+    public bool IsOpen { get; private set; }
+    public override bool CapturesInput => IsOpen;
+    public override bool Editing => true;
+    public override int Width => 58;
+    public override int Height => 14;
+
+    public CommandPalette(string id, params Command[] commands) : base(id) => this.commands = commands.ToArray();
+    public void Open()
+    {
+        IsOpen = true;
+        query.Set("");
+        Filter();
+    }
+    public void Close() => IsOpen = false;
+    private void Filter()
+    {
+        index = 0;
+        matches.Clear();
+        foreach (var command in commands)
+            if (command.Label.Contains(query.Text, StringComparison.OrdinalIgnoreCase)) matches.Add(command);
+    }
+
+    public override bool Handle(InputEvent input, ControlContext context)
+    {
+        if (input is KeyInput { Key: ConsoleKey.Escape } || Click(input) && !context.Hit) Close();
+        else if (input is KeyInput { Key: ConsoleKey.Enter } || Click(input))
+        {
+            var item = Click(input) ? context.Index : index;
+            if ((uint)item < matches.Count)
+            {
+                Close();
+                matches[item].Execute();
+            }
+        }
+        else if (input is KeyInput { Key: ConsoleKey.UpArrow or ConsoleKey.DownArrow or ConsoleKey.PageDown or ConsoleKey.PageUp } or MouseInput)
+            ListNavigation.Move(input, matches.Count, Math.Max(1, context.Area.Height - 6), ref index);
+        else if (((IControlInput)query).Handle(input, context)) Filter();
+        return true;
+    }
+
+    public override void Draw(Frame f, Rect area)
+    {
+        if (!IsOpen || !Enabled) return;
+        area = area.Center(Width, Height);
+        f.Input.Register(Id, area, this);
+        f.Popup(this, area);
+    }
+
+    void IPopup.Paint(Frame f, Rect anchor)
+    {
+        f.Canvas.Dim(f.Bounds, 0.5);
+        var body = f.Panel(anchor, "Commands", true);
+        var t = Palette ?? f.Theme;
+        f.Text(body.Row(0), query.Text.Length == 0 ? "Type to filter..." : query.Text[query.FirstVisible(body.Width)..], t.Primary);
+        var rows = Math.Max(0, body.Height - 2);
+        var first = Math.Max(0, index + 1 - rows);
+        if (matches.Count == 0) f.Text(body.Row(2), "No matches", t.Muted);
+        for (var i = 0; i < rows && first + i < matches.Count; i++)
+        {
+            var row = body.Row(i + 2);
+            var (ink, paper) = Colors(f, new(true, false, false), first + i == index);
+            f.Canvas.Fill(row, paper);
+            f.Text(row, matches[first + i].Label, ink);
+            f.Canvas.Register(row, Id, first + i);
+        }
+    }
+}

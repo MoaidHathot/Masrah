@@ -65,6 +65,7 @@ public sealed class Stage
         => Create().Draw(draw).RunAsync(cancellationToken);
 
     public Spotlight Diagnostics { get; } = new();
+    public FrameInput Input => frame.Input;
     public bool ReducedMotion { get; private set; }
     public bool QuitRequested => quit;
     public bool NeedsRedraw => Volatile.Read(ref invalidated) != 0;
@@ -227,11 +228,14 @@ public sealed class Stage
         last = elapsed;
         SwitchScene(width, height, ascii);
         routed.Clear();
+        frame.Input.Start();
         for (var i = 0; i < input.Count; i++)
         {
             var e = input[i];
             if (intercept?.Invoke(e) == true) continue;
-            if (e is KeyInput { Key: ConsoleKey.C, Control: true } || escapeQuits && e is KeyInput { Key: ConsoleKey.Escape }) Quit();
+            if (e is KeyInput { Key: ConsoleKey.C, Control: true }) Quit();
+            else if (frame.Input.Route(e, frame.Canvas, frame.Seconds)) continue;
+            else if (escapeQuits && e is KeyInput { Key: ConsoleKey.Escape }) Quit();
             if (diagnostics && !frame.Input.Editing && e is KeyInput { Control: false, Alt: false } key)
             {
                 if (key.Key == xrayKey) { Diagnostics.XRay = !Diagnostics.XRay; continue; }
@@ -261,8 +265,9 @@ public sealed class Stage
         if (current is not null) current.Draw(frame);
         else if (draw is not null) draw(frame);
         else throw new InvalidOperationException("Provide a drawing callback or add a scene.");
+        frame.DrawOverlays();
         overlay?.Invoke(frame);
-        frame.Input.Finish();
+        if (frame.Input.Finish()) Invalidate();
         var result = frame.Canvas;
         if (transition is { } active)
         {
@@ -311,6 +316,7 @@ public sealed class Stage
         finally
         {
             Console.CancelKeyPress -= cancel;
+            frame.EndScene();
             current?.Leave();
             current = null;
         }

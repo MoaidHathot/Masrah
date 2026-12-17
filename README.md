@@ -11,24 +11,24 @@
 With the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or newer, run the alpha directly from NuGet:
 
 ```sh
-dnx Masrah.Playground@0.1.0-alpha.2 -- train
+dnx Masrah.Playground@0.2.0-alpha.1 -- train
 ```
 
-Try `-- --list`, `-- plasma`, `-- images` or `-- train --show-code`. From a clone, you can also run the project or try a local package:
+Try `-- --list`, `-- forms`, `-- station`, `-- plasma`, `-- images` or `-- train --show-code`. From a clone, you can also run the project or try a local package:
 
 ```sh
 dotnet run --project src/Masrah.Playground -c Release -- train
 dotnet pack Masrah.slnx -c Release
-dnx --source ./artifacts/packages Masrah.Playground@0.1.0-alpha.2 -- train
+dnx --source ./artifacts/packages Masrah.Playground@0.2.0-alpha.1 -- train
 ```
 
 | Control | Action |
 | --- | --- |
 | **F1**, then **↑/↓** and **Enter** | Choose an exhibit |
-| **[ / ]** | Previous / next exhibit outside the text-input demo |
+| **[ / ]** | Previous / next exhibit outside interactive control demos |
 | **F2** | Open the running exhibit's C# source. Arrows and Page Up/Down scroll. |
 | **X / F** | Spotlight: changed-cell heat map / byte counters |
-| **Space / T** | Pause / change palette outside the text-input demo |
+| **Space / T** | Pause / change palette outside interactive control demos |
 | **R / N / + / −** | Train: rain / sunrise / speed |
 | **Esc** | Close an overlay or exit the playground |
 
@@ -39,7 +39,7 @@ Use `--no-motion`, `--no-mouse`, `--ascii`, `--image blocks`, `--fps 24` or `--c
 In a .NET 10 or newer console app, add the core library:
 
 ```sh
-dotnet add package Masrah --version 0.1.0-alpha.2
+dotnet add package Masrah --version 0.2.0-alpha.1
 ```
 
 For local development you can also reference `src/Masrah/Masrah.csproj` directly. All of the examples below use public APIs.
@@ -78,6 +78,31 @@ return await Stage.Create().WithMouse().WithTheme(Themes.Synthwave).Draw(f =>
 ```
 
 `Frame.Field` supports keyboard editing, bracketed paste, mouse positioning and tab focus. Each interactive control gets a stable ID. `Frame.Scroll` clips long content. `Rect.Rows`, `Columns` and `Split` support fixed and weighted tracks.
+
+### Reusable controls and forms
+
+For a complete prompt, compose fields and let the form manage focus, validation and submission:
+
+```csharp
+using Masrah;
+
+var result = await Form.Create("Watch a video")
+    .Add(TextInput.Create("url").Label("Video").Required().ValidateUrl())
+    .Multiline("question", "Question", rows: 2)
+    .Select("mode", "Screening", ["Matinee", "Premiere"])
+    .Confirm("captions", "Include captions")
+    .SubmitAsync("Watch");
+
+if (result is not null) Console.WriteLine(result.Text("url"));
+```
+
+To mix controls into a scene, keep the instances and call `f.Center(form)` or `f.Widget(control, area)`. See the [controls guide](https://github.com/MoaidHathot/Masrah/blob/v0.2.0-alpha.1/docs/Controls.md) for two-way binding, async validation, overlays, virtual lists and custom input handling. Run the exhibits from NuGet or the standalone prompt from a clone:
+
+```sh
+dnx Masrah.Playground@0.2.0-alpha.1 -- forms
+dnx Masrah.Playground@0.2.0-alpha.1 -- station
+dotnet run --project examples/Prompt -c Release
+```
 
 `Shader` visits pixels in row order. For expensive, independent pixel functions, use `Frame.ParallelShader` or `PixelSurface.ParallelShader`. The callback can run concurrently, so capture immutable inputs and keep drawing commands on the UI thread.
 
@@ -133,7 +158,11 @@ Native images are negotiated at runtime, including in Windows Terminal 1.22+. St
 | [Sprites and layers](src/Masrah.Playground/Demos/Aquarium.cs) | [Source viewer](src/Masrah.Playground/Gallery.cs) |
 | ![Aquarium](https://raw.githubusercontent.com/MoaidHathot/Masrah/main/docs/aquarium.png) | ![Live source viewer](https://raw.githubusercontent.com/MoaidHathot/Masrah/main/docs/source.png) |
 
-All ten exhibits: `train`, `particles`, `plasma`, `aquarium`, `solar-system`, `raytracing`, `dashboard`, `widgets`, `images`, `transitions`.
+| [Reel Club · forms](src/Masrah.Playground/Demos/ScreeningRoom.cs) | [King Street · station](src/Masrah.Playground/Demos/Station.cs) |
+| --- | --- |
+| ![Form with a live preview](https://raw.githubusercontent.com/MoaidHathot/Masrah/main/docs/forms.png) | ![Tabs, table, menu and chart](https://raw.githubusercontent.com/MoaidHathot/Masrah/main/docs/station.png) |
+
+All twelve exhibits: `train`, `particles`, `plasma`, `aquarium`, `solar-system`, `raytracing`, `dashboard`, `widgets`, `images`, `transitions`, `forms` (Ctrl+P commands, Ctrl+R reset) and `station` (tabs, table, tree, Markdown and a million-row log).
 
 ## Packages
 

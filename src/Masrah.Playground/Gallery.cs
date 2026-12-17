@@ -16,7 +16,9 @@ public sealed class Gallery(bool film = false)
         new("dashboard", "Mission Control", new Dashboard()),
         new("widgets", "Box Office", new Controls()),
         new("images", "Travel Journal", new Images()),
-        new("transitions", "Encores", new Encores())
+        new("transitions", "Encores", new Encores()),
+        new("forms", "Reel Club", new ScreeningRoom()),
+        new("station", "King Street", new Station())
     ];
     private Stage stage = null!;
     private int current;
@@ -95,7 +97,8 @@ public sealed class Gallery(bool film = false)
             return true;
         }
         if (input is not KeyInput key) return source;
-        if (key.Key == ConsoleKey.F1 || key.Char == '?' && exhibits[current].Scene is not Controls)
+        var interactive = exhibits[current].Scene is Controls or ScreeningRoom or Station;
+        if (key.Key == ConsoleKey.F1 || key.Char == '?' && !interactive)
         {
             menu = true; selection = current; pausedBefore = stage.Paused; stage.Paused = true;
             inspectedBefore = stage.Diagnostics.XRay;
@@ -103,7 +106,7 @@ public sealed class Gallery(bool film = false)
             stage.Diagnostics.XRay = stage.Diagnostics.ShowStats = false;
             return true;
         }
-        if (key.Key == ConsoleKey.F2 || key.Char is 'c' or 'C' && exhibits[current].Scene is not Controls)
+        if (key.Key == ConsoleKey.F2 || key.Char is 'c' or 'C' && !interactive)
         {
             if (source) source = false; else OpenSource();
             return true;
@@ -124,7 +127,7 @@ public sealed class Gallery(bool film = false)
             }
             return true;
         }
-        if (exhibits[current].Scene is Controls) return false;
+        if (interactive) return false;
         if (key.Char is '[' or ']') { Visit(current + (key.Char == '[' ? -1 : 1)); return true; }
         if (exhibits[current].Scene is City) return false;
         switch (key.Key)
@@ -149,7 +152,7 @@ public sealed class Gallery(bool film = false)
         if (menu)
         {
             c.Dim(c.Bounds, 0.65);
-            var box = c.Bounds.Center(55, 18);
+            var box = c.Bounds.Center(55, exhibits.Length + 8);
             var content = f.Panel(box, " MASRAH / GALLERY ", true);
             c.Text(content.X, content.Y, "Choose a scene", theme.Accent, CellStyle.Bold);
             var n = Math.Max(1, content.Height - 4);
@@ -185,7 +188,8 @@ public sealed class Gallery(bool film = false)
         if (c.Width > 75 && c.Height > 10)
         {
             var hint = $" {current + 1:00}/{exhibits.Length}   F1 gallery   F2 source ";
-            c.Text(c.Width - hint.Length - 2, 1, hint, theme.Primary, background: theme.Background);
+            var row = exhibits[current].Scene is ScreeningRoom && c.Height < 39 ? c.Height - 2 : 1;
+            c.Text(c.Width - hint.Length - 2, row, hint, theme.Primary, background: theme.Background);
         }
     }
 }

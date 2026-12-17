@@ -101,7 +101,7 @@ async function finish(key = 'q') {
 
 async function previews() {
   const demos = run(['--list']).trimEnd().split(/\r?\n/).map(line => line.split(/\s/)[0]);
-  assert.equal(demos.length, 10);
+  assert.equal(demos.length, 12);
   for (const name of [...demos, 'source', 'sunset']) {
     const args = name === 'source' ? ['train', '--show-code'] : name === 'sunset' ? ['train', '--film'] : [name];
     const data = run([...args, '--snapshot', '--time', '0.65', '--width', '120', '--height', '40', '--color', 'truecolor']);
@@ -162,6 +162,46 @@ async function live() {
   await wait('Boarding pass: Ada Lovelace');
   await finish('\x1b');
   console.log('PASS bracketed paste, mouse activation, reverse keyboard focus and button');
+
+  await start('forms');
+  await wait('QUEUE SCREENING');
+  active.write('\r');
+  await wait('Paste a video link');
+  active.write('\x10'); // Ctrl+P
+  await wait('Load example');
+  active.write('example\r');
+  await wait('https://example.org/midnight-express');
+  active.write('\t\t\r');
+  await wait('After hours');
+  active.write('\x1b[B\r');
+  await wait('Premiere');
+  active.write('\t\t \t \t\x1b[200~masktest\x1b[201~');
+  await wait('Captions on');
+  await wait('House lights down');
+  assert.ok(!(await text()).includes('masktest'));
+  active.write('\t\r');
+  await wait('Queued #1  /  Premiere');
+  active.write('\x12'); // Ctrl+R
+  await wait('Remove all entries');
+  active.write('\x1b');
+  await until(async () => !(await text()).includes('Remove all entries'), 'Escape dismisses dialog');
+  await finish('\x1b');
+  console.log('PASS form validation, command palette, dropdown, switches, masked field and modal focus');
+
+  const prompt = path.join(root, 'examples/Prompt/bin/Release/net10.0/Prompt.dll');
+  await start(null, false, [prompt]);
+  await wait('Video URL');
+  active.write('\r');
+  await wait('Video URL is required');
+  active.write('\x1b[200~https://example.org/video\x1b[201~');
+  await wait('https://example.org/video');
+  await finish('\r');
+  assert.match(await text(), /Queued Matinee: https:\/\/example\.org\/video/);
+  await start(null, false, [prompt]);
+  await wait('Video URL');
+  await finish('\x1b');
+  assert.match(await text(), /Cancelled/);
+  console.log('PASS standalone prompt, validation, submit, cancellation and terminal restoration');
 
   await start('images', true);
   await wait('SIXEL');

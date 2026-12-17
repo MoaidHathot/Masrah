@@ -7,6 +7,7 @@ dotnet build Masrah.slnx -c Release
 dotnet test Masrah.slnx -c Release --no-build
 dotnet run --project examples/HelloWorld -c Release
 dotnet run --project examples/NightTrain -c Release
+dotnet run --project examples/Prompt -c Release
 dotnet run --project examples/Studio -c Release
 ./tools/pack.ps1
 ./tools/smoke-test.ps1
@@ -16,7 +17,7 @@ The pack script uses the version from `Directory.Build.props` unless given `-Ver
 
 ## Terminal integration
 
-Use Node 22+, npm and Playwright Chromium. The PTY harness sends real keys and feeds terminal replies back to the process. It checks idle output, menu navigation, source, resize, text input, mouse support, Sixel and cleanup. Set `MASRAH_BROWSER=msedge` to use an installed Edge browser.
+Build the full solution in Release first. Use Node 22+, npm and Playwright Chromium. The PTY harness sends real keys and feeds terminal replies back to the process. It checks idle output, menu navigation, source, resize, text input, mouse support, form validation, modal focus, standalone prompt submission and cancellation, Sixel and cleanup. Set `MASRAH_BROWSER=msedge` to use an installed Edge browser.
 
 ```powershell
 cd tools/terminal-tests
@@ -88,6 +89,25 @@ The following are separate warmed application-level measurements. Each entry is 
 The 120×40 Plasma run used about 13.35 → 12.76 ms of **total process CPU time per frame**. Most of the latency gain came from executing independent samples concurrently. The photo allocated 1.96 MB → 0.27 MB per uncached string encode. Across 60 of those encodes, Gen 2 collections fell from 20 to 2. In a separate single-writer test cycling distinct photo identities, additional live managed memory after collection was 1.21 → 2.01 MB for the first image (pooled scratch), then 9.56 → 6.18 MB at both 32 and 96 images. These are managed heap deltas, not process working set.
 
 With the PTY probe above at 60 FPS, Plasma went from 30.9 to 59.9 updates/s (p95 interval 46.83 → 18.48 ms) and Midnight Express from 57.6 to 60.1 (31.10 → 18.56 ms). Delivering more frames increases bytes per second. CPU topology, scheduling, terminal transport and viewport size can all change these results.
+
+### Controls comparison against `016823e` (alpha.2)
+
+`InputBenchmarks` draws two fields and a button at 80×16 with a URL longer than the field. `Edit` sends Backspace and a replacement key before the draw. Run the same benchmark source against each library build. The following local Windows x64 measurements used .NET 10.0.16 on an i9-14900KF, four warm-ups, seven measured iterations and a 180 ms iteration time:
+
+```powershell
+dotnet run -c Release --project benchmarks -- --filter '*RenderBenchmarks*' '*InputBenchmarks*' '*ShaderBenchmarks*' --inProcess --warmupCount 4 --iterationCount 7 --iterationTime 180 --artifacts artifacts/controls
+```
+
+| Operation | Before | With controls | Allocated before → after |
+| --- | ---: | ---: | ---: |
+| Redraw two fields and button | 11.23 μs | 8.28 μs | 5.99 KiB → 0 B |
+| Edit and redraw | 13.69 μs | 7.40 μs | 7.42 KiB → 872 B |
+| Idle diff | 14.50 μs | 13.79 μs | 0 B → 0 B |
+| One-cell diff | 16.51 μs | 16.10 μs | 0 B → 0 B |
+| Repaint | 31.00 μs | 31.91 μs | 1 B → 1 B |
+| Midnight Express | 352.21 μs | 341.70 μs | 8 B → 10 B |
+
+Small timing differences are noisy. A separate check alternated 24 pairs of 5,000 `Repaint` calls in one process, reversing assembly load order halfway through. Median batch times were 22.83 and 22.76 μs, with the newer build faster in 14 of 24 pairs. The PTY probe delivered 60.0 updates/s for both Midnight Express and Plasma (p95 gaps 17.29 and 17.63 ms). The measurements apply to this machine and these workloads.
 
 ## Releases
 

@@ -30,17 +30,49 @@ public sealed class StageTest
     public void Advance(TimeSpan delta) { time += delta; Render(); }
     public void Key(ConsoleKey key, char ch = '\0', ConsoleModifiers modifiers = 0) => Render(new KeyInput(key, ch, modifiers));
     public void Paste(string value) => Render(new PasteInput(value));
+    public void Type(string text)
+    {
+        var keys = new InputEvent[text.Length];
+        for (var i = 0; i < text.Length; i++)
+        {
+            var ch = text[i];
+            var key = char.ToUpperInvariant(ch) switch
+            {
+                >= 'A' and <= 'Z' => ConsoleKey.A + (char.ToUpperInvariant(ch) - 'A'),
+                >= '0' and <= '9' => ConsoleKey.D0 + (ch - '0'),
+                ' ' => ConsoleKey.Spacebar,
+                '\t' => ConsoleKey.Tab,
+                '\r' or '\n' => ConsoleKey.Enter,
+                _ => ConsoleKey.None
+            };
+            keys[i] = new KeyInput(key, ch);
+        }
+        Render(keys);
+    }
+    public void Tab(bool reverse = false) => Key(ConsoleKey.Tab, '\t', reverse ? ConsoleModifiers.Shift : 0);
+    public void Enter() => Key(ConsoleKey.Enter, '\r');
+    public void Hover(int x, int y) => Render(new MouseInput(MouseKind.Move, 3, x, y));
+    public void Wheel(int x, int y, bool down = true) => Render(new MouseInput(down ? MouseKind.WheelDown : MouseKind.WheelUp, 0, x, y));
+    public void ClickAt(int x, int y)
+    {
+        Render(new MouseInput(MouseKind.Press, 0, x, y));
+        if (Stage.NeedsRedraw && !Stage.QuitRequested) Render();
+    }
+    public void ExpectFocused(string id)
+    {
+        _ = Canvas;
+        if (Stage.Input.Focused != id) throw new InvalidOperationException($"Expected focus '{id}', got '{Stage.Input.Focused}'.");
+    }
     public void Click(string id, int? index = null)
     {
         var hit = Canvas.Hotspots.LastOrDefault(h => h.Id == id && (index is null || h.Index == index));
         if (hit.Area.IsEmpty) throw new InvalidOperationException($"No visible hit region: {id}[{index}].");
-        Render(new MouseInput(MouseKind.Press, 0, hit.Area.X + hit.Area.Width / 2, hit.Area.Y + hit.Area.Height / 2));
-        if (Stage.NeedsRedraw && !Stage.QuitRequested) Render();
+        ClickAt(hit.Area.X + hit.Area.Width / 2, hit.Area.Y + hit.Area.Height / 2);
     }
     public void Fill(string id, string value)
     {
         Click(id);
-        Render(new KeyInput(ConsoleKey.End), new KeyInput(ConsoleKey.U, '\x15', ConsoleModifiers.Control), new PasteInput(value));
+        Render(new KeyInput(ConsoleKey.A, '\x01', ConsoleModifiers.Control), new KeyInput(ConsoleKey.Delete), new PasteInput(value));
     }
     public void ExpectScene<T>() where T : Scene
     {

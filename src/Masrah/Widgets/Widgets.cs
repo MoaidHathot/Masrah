@@ -110,36 +110,24 @@ public static class Widgets
 
     public static void Field(Canvas c, Rect area, string label, string? hint, TextField field, string placeholder,
         Theme theme, double time, bool focused, bool hovered, bool valid, string id, Rgb paper)
+        => DrawField(c, area, label, hint, field, placeholder, theme, time, focused, hovered, valid, id, paper, true);
+
+    internal static void DrawField(Canvas c, Rect area, string label, string? hint, TextField field, string placeholder,
+        Theme theme, double time, bool focused, bool hovered, bool valid, string id, Rgb paper, bool enabled)
     {
         var border = focused ? theme.Primary : hovered ? Rgb.Lerp(theme.Muted, theme.Primary, 0.5) : Rgb.Lerp(paper, theme.Muted, 0.6);
         if (!valid) border = theme.Danger;
         c.Text(area.X, area.Y, label, focused ? theme.Primary : theme.Muted, CellStyle.Bold);
         if (hint is not null)
             c.Text(area.X + label.Length + 2, area.Y, hint, theme.Muted, CellStyle.Italic);
-        var box = new Rect(area.X, area.Y + 1, area.Width, 3);
+        var box = new Rect(area.X, area.Y + 1, area.Width, field.Multiline ? Math.Max(3, area.Height - 1) : 3);
         c.Box(box, border, Rgb.Lerp(paper, theme.Background, focused ? 0.55 : 0.35), focused ? BoxStyle.Heavy : BoxStyle.Rounded);
         var inner = box.Width - 4;
-        var text = field.Text;
         var x = box.X + 2;
         var y = box.Y + 1;
-        if (text.Length == 0)
+        if (field.IsEmpty)
             c.Text(x, y, placeholder, Rgb.Lerp(theme.Muted, paper, 0.25), CellStyle.Italic, maxWidth: inner);
-        // Scroll horizontally so the cursor stays visible.
-        var start = field.FirstVisible(inner);
-        var visible = text.Length > start ? text[start..] : "";
-        c.Text(x, y, visible, theme.Text, maxWidth: inner);
-        if (focused && (time - field.ChangedAt < 0.6 || (int)(time * 2.2) % 2 == 0))
-        {
-            var cursorX = x + DisplayText.Width(text[start..Math.Min(text.Length, field.Cursor)]);
-            if (cursorX < box.Right - 1)
-            {
-                var under = field.Cursor < text.Length ? System.Globalization.StringInfo.GetNextTextElement(text, field.Cursor) : " ";
-                c.Text(cursorX, y, under, theme.Background, background: theme.Primary, maxWidth: box.Right - cursorX - 1);
-            }
-        }
-        if (start > 0)
-            c.Set(box.X + 1, y, c.Ascii ? '<' : '‹', theme.Muted);
-        c.Register(new Rect(box.X, area.Y, box.Width, 4), id, start);
+        field.Draw(c, box, id, theme, time, focused, enabled);
     }
 
     // value: 0..1, or null for an indeterminate sweep.

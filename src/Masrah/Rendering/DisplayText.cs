@@ -61,11 +61,13 @@ public static class DisplayText
     internal static bool IsControl(char ch) => char.IsControl(ch) || ch is '\u061c' or '\u200e' or '\u200f'
         or (>= '\u202a' and <= '\u202e') or (>= '\u2066' and <= '\u2069');
 
-    public static int GraphemeWidth(string grapheme)
+    public static int GraphemeWidth(string grapheme) => GraphemeWidth(grapheme.AsSpan());
+
+    internal static int GraphemeWidth(ReadOnlySpan<char> grapheme)
     {
         if (grapheme.Length == 0)
             return 0;
-        if (!Rune.TryGetRuneAt(grapheme, 0, out var first)) return 1;
+        if (Rune.DecodeFromUtf16(grapheme, out var first, out _) != System.Buffers.OperationStatus.Done) return 1;
         var category = Rune.GetUnicodeCategory(first);
         if (category is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark or UnicodeCategory.Format
             or UnicodeCategory.Control)
