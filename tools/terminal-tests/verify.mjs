@@ -35,7 +35,7 @@ const shot = name => page.locator('.xterm-screen').screenshot({ path: path.join(
 const text = () => page.evaluate(() => Array.from({ length: window.term.rows }, (_, i) =>
   window.term.buffer.active.getLine(window.term.buffer.active.baseY + i)?.translateToString(true) ?? '').join('\n'));
 const images = () => page.evaluate(() => window.images?.storageUsage ?? 0);
-let active, exit, queue, bytes, packets;
+let active, exit, queue, bytes, renderedBytes, packets;
 
 async function reset(cols, rows, native = false) {
   await page.evaluate(({ cols, rows, native }) => {
@@ -67,13 +67,13 @@ async function until(predicate, description, limit = 10000) {
     if (await predicate()) return;
     await delay(40);
   }
-  throw Error(`Timed out: ${description}\n${await text()}`);
+  throw Error(`Timed out: ${description} (PTY: ${bytes} bytes, xterm: ${renderedBytes} bytes)\n${await text()}`);
 }
 const wait = label => until(async () => (await text()).includes(label), label);
 
 async function start(scene, native = false, external = null) {
   await reset(120, 40, native);
-  bytes = packets = 0;
+  bytes = renderedBytes = packets = 0;
   queue = Promise.resolve();
   const args = external ?? [dll, scene, '--duration', '35', '--fps', '20'];
   const proc = pty.spawn(dotnet, args, {
@@ -82,16 +82,34 @@ async function start(scene, native = false, external = null) {
   });
   active = proc;
   exit = new Promise(resolve => proc.onExit(event => { active = undefined; resolve(event); }));
+  // A single repaint can arrive as hundreds of small reads on macOS. Make
+  // one browser trip per batch, preserving every byte and its original order.
+  let pending = '', prefix = '', writing = false;
+  async function drain() {
+    writing = true;
+    try {
+      while (pending.length) {
+        const batch = pending;
+        pending = '';
+        await write(batch);
+        renderedBytes += Buffer.byteLength(batch);
+      }
+    } finally { writing = false; }
+  }
   proc.onData(data => {
     bytes += Buffer.byteLength(data);
-    packets += (data.match(/\x1bP[0-9;]*q/g) ?? []).length;
-    queue = queue.then(() => write(data));
+    const stream = prefix + data;
+    packets += (stream.match(/\x1bP[0-9;]*q/g) ?? []).length;
+    prefix = stream.match(/\x1b(?:P[0-9;]*)?$/)?.[0] ?? '';
+    pending += data;
+    if (!writing) queue = drain();
   });
 }
 async function finish(key = 'q') {
   active?.write(key);
   const event = await Promise.race([exit, delay(8500, null, { ref: false }).then(() => { throw Error('Exit timeout'); })]);
   await queue;
+  assert.equal(renderedBytes, bytes, 'The entire PTY stream reached the emulator');
   assert.equal(event.exitCode, 0);
   assert.equal(await page.evaluate(() => window.term.buffer.active.type), 'normal');
 }
