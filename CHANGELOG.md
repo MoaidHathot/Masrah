@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.2
 
 - Added opt-in `Frame.ParallelShader` and `PixelSurface.ParallelShader` for independent pixel functions, plus faster cell conversion and ANSI output.
 - Reused Sixel scratch buffers, quantized colors on demand and cached native packets as wire bytes. Hidden Spotlight now uses the live writer's measurements.

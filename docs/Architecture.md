@@ -21,7 +21,7 @@ Use `Text` for strings and `Set` for individual glyphs. `DisplayText` measures g
 
 `PixelSurface` samples 2×4 subpixels per terminal cell. Shaders receive normalized UV, dimensions, mouse coordinates in subpixels, time and the underlying color. Choose quadrant blocks, half blocks, Braille or ASCII at presentation. `Sketch` coordinates are in subpixels. Color vectors are 0–1 with additive headroom for glows. `RgbImage` is immutable RGB24. Decode files in the optional Stb adapter, or pass an RGB buffer from any other source. Decode outside the render loop; image identity is used for caching.
 
-`Frame.Shader` and `PixelSurface.Shader` run in row order on the caller. For expensive, independent samples, the source version also offers `ParallelShader` on both types:
+`Frame.Shader` and `PixelSurface.Shader` run in row order on the caller. For expensive, independent samples, both types offer `ParallelShader`:
 
 ```csharp
 var theme = frame.Theme;

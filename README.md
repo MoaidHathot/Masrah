@@ -11,7 +11,7 @@
 With the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or newer, run the alpha directly from NuGet:
 
 ```sh
-dnx Masrah.Playground@0.1.0-alpha.1 -- train
+dnx Masrah.Playground@0.1.0-alpha.2 -- train
 ```
 
 Try `-- --list`, `-- plasma`, `-- images` or `-- train --show-code`. From a clone, you can also run the project or try a local package:
@@ -19,7 +19,7 @@ Try `-- --list`, `-- plasma`, `-- images` or `-- train --show-code`. From a clon
 ```sh
 dotnet run --project src/Masrah.Playground -c Release -- train
 dotnet pack Masrah.slnx -c Release
-dnx --source ./artifacts/packages Masrah.Playground@0.1.0-alpha.1 -- train
+dnx --source ./artifacts/packages Masrah.Playground@0.1.0-alpha.2 -- train
 ```
 
 | Control | Action |
@@ -39,7 +39,7 @@ Use `--no-motion`, `--no-mouse`, `--ascii`, `--image blocks`, `--fps 24` or `--c
 In a .NET 10 or newer console app, add the core library:
 
 ```sh
-dotnet add package Masrah --version 0.1.0-alpha.1
+dotnet add package Masrah --version 0.1.0-alpha.2
 ```
 
 For local development you can also reference `src/Masrah/Masrah.csproj` directly. All of the examples below use public APIs.
@@ -78,6 +78,8 @@ return await Stage.Create().WithMouse().WithTheme(Themes.Synthwave).Draw(f =>
 ```
 
 `Frame.Field` supports keyboard editing, bracketed paste, mouse positioning and tab focus. Each interactive control gets a stable ID. `Frame.Scroll` clips long content. `Rect.Rows`, `Columns` and `Split` support fixed and weighted tracks.
+
+`Shader` visits pixels in row order. For expensive, independent pixel functions, use `Frame.ParallelShader` or `PixelSurface.ParallelShader`. The callback can run concurrently, so capture immutable inputs and keep drawing commands on the UI thread.
 
 ### Keep your own renderer
 
