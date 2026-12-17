@@ -137,6 +137,14 @@ public sealed partial class Canvas
         Cells[index] = Cells[index] with { Background = background };
     }
 
+    // PixelSurface has already clipped the blit and selected a single-column
+    // block, dot or ASCII glyph. Still detach any wide text under the pixel.
+    internal void SetPixelCell(int x, int y, char glyph, Rgb foreground, Rgb background)
+    {
+        Detach(x, y);
+        Cells[y * Width + x] = new Cell(glyph, foreground, background);
+    }
+
     public void Fill(int x, int y, int width, int height, Rgb background, char glyph = ' ', Rgb foreground = default)
     {
         for (var row = Math.Max(y, 0); row < Math.Min(y + height, Height); row++)

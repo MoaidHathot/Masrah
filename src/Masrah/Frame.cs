@@ -157,11 +157,19 @@ public sealed class Frame
     }
 
     public void Shader(Rect area, Func<Pixel, Rgb> shader, PixelMode mode = PixelMode.Quadrants)
+        => Shade(area, shader, mode, parallel: false);
+
+    /// <summary>For expensive, independent pixel functions. Capture immutable values, not the frame.</summary>
+    public void ParallelShader(Rect area, Func<Pixel, Rgb> shader, PixelMode mode = PixelMode.Quadrants)
+        => Shade(area, shader, mode, parallel: true);
+
+    private void Shade(Rect area, Func<Pixel, Rgb> shader, PixelMode mode, bool parallel)
     {
         if (area.IsEmpty) return;
         var surface = Surface(area.Width, area.Height);
         var mouse = new Vector2((Input.MouseX - area.X) * 2, (Input.MouseY - area.Y) * 4);
-        surface.Shader(shader, (float)Seconds, mouse);
+        if (parallel) surface.ParallelShader(shader, (float)Seconds, mouse);
+        else surface.Shader(shader, (float)Seconds, mouse);
         surface.Present(Canvas, area.X, area.Y, Theme.Background, mode);
         RequestNextFrame();
     }

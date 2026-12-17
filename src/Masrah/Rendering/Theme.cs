@@ -46,7 +46,10 @@ public sealed record Theme(string Name, Rgb Background, Rgb Surface, Rgb Primary
     // A looping three-stop gradient through the palette's signature colors.
     public Rgb Spectrum(double position)
     {
-        position = (position % 1 + 1) % 1;
+        // Keep the rounding of (position % 1 + 1) % 1, including negatives,
+        // without two floating-point remainder calls per sample.
+        position = position - Math.Truncate(position) + 1;
+        position -= Math.Floor(position);
         return position switch
         {
             < 1.0 / 3 => Rgb.Lerp(Primary, Secondary, position * 3),

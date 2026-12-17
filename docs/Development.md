@@ -39,9 +39,15 @@ On Windows, `./tools/capture-windows-terminal.ps1 -Scene train` captures only th
 
 ```powershell
 dotnet run -c Release --project benchmarks -- --filter '*' --job short --inProcess --artifacts artifacts/benchmarks
+node tools/terminal-tests/cadence.mjs plasma 60
+node tools/terminal-tests/cadence.mjs train 60
 ```
 
-One local BenchmarkDotNet short run (Windows 11 x64, .NET 10.0.16, i9-14900KF, 120×40, three measured iterations) produced:
+`ShaderBenchmarks` compares ordered and parallel execution of the same procedural field and measures presentation separately. `ImageBenchmarks` varies the number of distinct source colors in a deterministic 320×400 raster. `Encode` and `NativeFrame` start with fresh encoders; `Cached` deliberately reuses a precomputed packet. Check allocation and GC columns as well as time. Run one version at a time on a quiet machine.
+
+The cadence probe uses the terminal test dependencies above and the Release Playground. Set `MASRAH_PLAYGROUND_DLL` to an absolute path to test another build. It requests synchronized output, reserves one column for autowrap (120×40 drawable), and timestamps complete frame markers for six seconds, excluding the first second from interval statistics. Use an animated scene. PTYs can batch reads; these are stream arrival times, not physical display refresh. Compare p95 gaps and intervals over 1.5× budget alongside throughput. There are no timing thresholds in CI.
+
+For historical context, a `RenderBenchmarks` short run on `v0.1.0-alpha.1` (Windows 11 x64, .NET 10.0.16, i9-14900KF, 120×40, three measured iterations) produced:
 
 | Operation | Mean |
 | --- | ---: |
@@ -51,6 +57,37 @@ One local BenchmarkDotNet short run (Windows 11 x64, .NET 10.0.16, i9-14900KF, 1
 | Advance, draw and encode Midnight Express | 420 μs |
 
 These measure in-process CPU work. They exclude PTY transport, terminal display, image encoding and the inspector. The idle test deliberately calls the encoder; a normally idle stage skips drawing altogether. Use the full benchmark job on your target machine before drawing conclusions from small differences.
+
+### Engine comparison against `b153890`
+
+Local Release comparison on the same Windows x64 machine and .NET 10.0.16. BenchmarkDotNet used the same benchmark binary with each version of `Masrah.dll`, in process with four warm-ups, five measured iterations and 180 ms iteration time. The old engine only ran the ordered shader. The test grid for `Repaint` is mostly blank; full-color animation has more work per cell.
+
+| Engine benchmark | Before (mean) | After (mean) |
+| --- | ---: | ---: |
+| Ordered procedural shader | 2,048 μs | 1,745 μs |
+| Same shader with `ParallelShader` | — | 540 μs |
+| Present pixel surface as quadrants | 228 μs | 148 μs |
+| Identical buffer diff | 34.10 μs | 25.99 μs |
+| Single-cell update | 35.78 μs | 30.02 μs |
+| Force a repaint of the test grid | 171.99 μs | 56.28 μs |
+| Fresh Sixel, 1,024 source colors | 24.77 ms | 6.31 ms |
+| Fresh Sixel, 32,768 source colors | 41.91 ms | 23.05 ms |
+
+The following are separate warmed application-level measurements. Each entry is the median of three process medians per build. Gallery timings include `RenderAt` and `RenderUtf8`, diagnostics armed and HUD closed, using a simulated 60 Hz clock. Sixel timings use pre-sized RGB24 input and a fresh encoder per operation so the cache cannot mask work.
+
+| Workload | Before | After |
+| --- | ---: | ---: |
+| Plasma, 120×40, 240 frames | 13.32 ms | 3.96 ms |
+| Plasma, 160×50, 90 frames | 22.34 ms | 6.33 ms |
+| Midnight Express, 120×40, 300 frames | 0.90 ms | 0.75 ms |
+| Glasshouse, 120×40, 200 frames | 3.51 ms | 2.96 ms |
+| Sixel, 320×400 illustration, 60 encodes | 4.46 ms | 1.09 ms |
+| Sixel, 320×400 photo, 60 encodes | 20.13 ms | 3.22 ms |
+| Sixel, 320×400 random RGB, 60 encodes | 51.10 ms | 30.26 ms |
+
+The 120×40 Plasma run used about 13.35 → 12.76 ms of **total process CPU time per frame**. Most of the latency gain came from executing independent samples concurrently. The photo allocated 1.96 MB → 0.27 MB per uncached string encode. Across 60 of those encodes, Gen 2 collections fell from 20 to 2. In a separate single-writer test cycling distinct photo identities, additional live managed memory after collection was 1.21 → 2.01 MB for the first image (pooled scratch), then 9.56 → 6.18 MB at both 32 and 96 images. These are managed heap deltas, not process working set.
+
+With the PTY probe above at 60 FPS, Plasma went from 30.9 to 59.9 updates/s (p95 interval 46.83 → 18.48 ms) and Midnight Express from 57.6 to 60.1 (31.10 → 18.56 ms). Delivering more frames increases bytes per second. CPU topology, scheduling, terminal transport and viewport size can all change these results.
 
 ## Releases
 

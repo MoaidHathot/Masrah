@@ -11,13 +11,15 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
 {
     public const string BeginFrame = "\x1b[?2026h";
     public const string EndFrame = "\x1b[?2026l";
-    private const byte Normal = 0, Protected = 1, Repaint = 2;
+    private const byte Protected = 1, Repaint = 2;
     private readonly Utf8Buffer builder = new(16_384);
-    private readonly SixelEncoder sixel = new();
+    internal SixelCache<byte[]> Sixels { get; set; } = new(static bytes => bytes.ToArray());
     private Cell[] previous = [];
     private byte[] mask = [];
     private int previousWidth;
-    private Cell? style;
+    private bool hasStyle;
+    private CellStyle style;
+    private Rgb ink, paper;
     private string? link;
     private readonly List<ImagePlacement> previousImages = [];
     private bool[] stable = [];
@@ -38,6 +40,24 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
     // Forces a complete repaint on the next frame (after a modal closes, for example).
     public void Invalidate() => previousWidth = -1;
 
+    // Seed a diagnostic diff without re-encoding the prior frame. The target
+    // owns its mutable history; only immutable image packets can be shared.
+    internal void Remember(AnsiWriter source) => Remember(source.previous, source.previousWidth,
+        source.previousImages, source.previousImagePixels, source.previousSixelMode);
+
+    internal void Remember(Canvas canvas) => Remember(canvas.Cells, canvas.Width, canvas.Images, ImagePixels, SixelDisplayMode);
+
+    private void Remember(Cell[] cells, int width, List<ImagePlacement> images, CellPixels pixels, bool? mode)
+    {
+        if (previous.Length != cells.Length) previous = new Cell[cells.Length];
+        cells.CopyTo(previous, 0);
+        previousWidth = width;
+        previousImages.Clear();
+        previousImages.AddRange(images);
+        previousImagePixels = pixels;
+        previousSixelMode = mode;
+    }
+
     public string Render(Canvas canvas) => Encoding.UTF8.GetString(RenderUtf8(canvas));
 
     /// <summary>UTF-8 diff, valid until the next operation on this writer. One writer per output.</summary>
@@ -46,20 +66,21 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
         if (colors == ColorMode.None) throw new InvalidOperationException("Use Snapshot or ToPlainText for a non-ANSI target.");
         if (canvas.Images.Count != 0 && !ImagePixels.IsValid) throw new InvalidOperationException("Invalid terminal cell size.");
         builder.Clear();
-        style = null;
+        hasStyle = false;
         link = null;
         var cells = canvas.Cells;
         var resized = previous.Length != cells.Length || previousWidth != canvas.Width;
         var everyImageChanged = resized || ImagePixels != previousImagePixels || SixelDisplayMode != previousSixelMode;
-        if (mask.Length != cells.Length)
-            mask = new byte[cells.Length];
-        else
-            Array.Clear(mask);
+        var hasImages = canvas.Images.Count != 0 || previousImages.Count != 0;
+        if (hasImages)
+        {
+            if (mask.Length != cells.Length) mask = new byte[cells.Length];
+            else Array.Clear(mask);
+        }
         if (stable.Length < canvas.Images.Count) stable = new bool[canvas.Images.Count];
         if (damage.Length != cells.Length) damage = new bool[cells.Length];
         var changedCells = 0;
         var imagesSent = 0;
-        if (synchronizedUpdates) builder.Append(BeginFrame);
         for (var i = 0; i < canvas.Images.Count; i++)
         {
             var image = canvas.Images[i];
@@ -78,16 +99,34 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
 
         if (resized)
         {
-            if (previous.Length != cells.Length) previous = new Cell[cells.Length];
-            previousWidth = canvas.Width;
-            builder.Append("\x1b[0m\x1b[2J");
+            Array.Fill(damage, true);
+            changedCells = cells.Length;
         }
-        for (var i = 0; i < cells.Length; i++)
+        else if (!hasImages)
         {
-            damage[i] = mask[i] != Protected && (resized || mask[i] == Repaint || cells[i] != previous[i]);
-            if (damage[i]) changedCells++;
+            for (var i = 0; i < cells.Length; i++)
+            {
+                damage[i] = cells[i] != previous[i];
+                if (damage[i]) changedCells++;
+            }
+        }
+        else
+        {
+            for (var i = 0; i < cells.Length; i++)
+            {
+                damage[i] = mask[i] != Protected && (mask[i] == Repaint || cells[i] != previous[i]);
+                if (damage[i]) changedCells++;
+            }
         }
 
+        // Native placements have independent protection and repaint history.
+        if (changedCells == 0 && !hasImages)
+        {
+            Stats = new(cells.Length, 0, 0, 0);
+            return builder.Written;
+        }
+        if (synchronizedUpdates) builder.Append(BeginFrame);
+        if (resized) builder.Append("\x1b[0m\x1b[2J"u8);
         for (var y = 0; y < canvas.Height; y++)
         {
             var x = 0;
@@ -96,20 +135,22 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
                 var index = y * canvas.Width + x;
                 if (!damage[index])
                 {
-                    x++;
-                    continue;
+                    var skip = damage.AsSpan(index, canvas.Width - x).IndexOf(true);
+                    if (skip < 0) break;
+                    x += skip;
+                    index += skip;
                 }
                 // A changed continuation is redrawn through its leading cell.
-                if (cells[index].IsContinuation && x > 0 && mask[index - 1] != Protected)
+                if (cells[index].IsContinuation && x > 0 && (!hasImages || mask[index - 1] != Protected))
                 {
                     x--;
                     index--;
                 }
                 CloseLink();
-                builder.Append("\x1b[").Append(y + 1).Append(';').Append(x + 1).Append('H');
+                builder.Append("\x1b["u8).Append(y + 1).Append(';').Append(x + 1).Append('H');
                 do
                 {
-                    var cell = cells[index];
+                    ref readonly var cell = ref cells[index];
                     if (cell.IsContinuation)
                         WriteCell(cell with { Glyph = ' ' });
                     else
@@ -126,14 +167,14 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
             }
         }
         CloseLink();
-        if (changedCells > 0) builder.Append("\x1b[0m");
+        if (changedCells > 0) builder.Append("\x1b[0m"u8);
         for (var i = 0; i < canvas.Images.Count; i++)
         {
             if (stable[i])
                 continue;
             var image = canvas.Images[i];
             imagesSent++;
-            var encoded = sixel.Encode(image.Image, image.Columns * ImagePixels.Width, image.Rows * ImagePixels.Height,
+            var encoded = Sixels.Encode(image.Image, image.Columns * ImagePixels.Width, image.Rows * ImagePixels.Height,
                 image.Matte, Math.Min(ImagePixels.Width, ImagePixels.Height) * image.CornerRadius, image.Fit);
             builder.Append("\u001b7");
             if (!SixelDisplayMode.HasValue) builder.Append("\x1b[?80s");
@@ -142,11 +183,7 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
             builder.Append(encoded).Append(RestoreSixelMode).Append("\u001b8");
             EmittedNativeImage = true;
         }
-        previousImages.Clear();
-        previousImages.AddRange(canvas.Images);
-        previousImagePixels = ImagePixels;
-        previousSixelMode = SixelDisplayMode;
-        cells.CopyTo(previous, 0);
+        Remember(canvas);
         if (changedCells == 0 && imagesSent == 0) builder.Clear();
         else if (synchronizedUpdates) builder.Append(EndFrame);
         Stats = new(cells.Length, changedCells, builder.Length, imagesSent);
@@ -163,7 +200,7 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
             canvas = fallback;
         }
         builder.Clear();
-        style = null;
+        hasStyle = false;
         link = null;
         for (var y = 0; y < canvas.Height; y++)
         {
@@ -175,7 +212,7 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
             }
             CloseLink();
             builder.Append("\x1b[0m\r\n");
-            style = null;
+            hasStyle = false;
         }
         return builder.ToString();
     }
@@ -192,27 +229,37 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
         }
     }
 
-    private void WriteCell(Cell cell)
+    private void WriteStyle(CellStyle next)
     {
-        var previousStyle = style?.Style;
-        if (style is null)
-            builder.Append("\x1b[0m");
-        var bold = (cell.Style & CellStyle.Bold) != 0;
-        var dim = (cell.Style & CellStyle.Dim) != 0;
-        if (style is null || (previousStyle & (CellStyle.Bold | CellStyle.Dim)) != (cell.Style & (CellStyle.Bold | CellStyle.Dim)))
+        if (!hasStyle) builder.Append("\x1b[0m"u8);
+        var changed = hasStyle ? style ^ next : (CellStyle)byte.MaxValue;
+        if ((changed & (CellStyle.Bold | CellStyle.Dim)) != 0)
         {
-            builder.Append("\x1b[22m");
-            if (bold) builder.Append("\x1b[1m");
-            if (dim) builder.Append("\x1b[2m");
+            builder.Append("\x1b[22m"u8);
+            if ((next & CellStyle.Bold) != 0) builder.Append("\x1b[1m"u8);
+            if ((next & CellStyle.Dim) != 0) builder.Append("\x1b[2m"u8);
         }
-        if (style is null || (previousStyle & CellStyle.Italic) != (cell.Style & CellStyle.Italic))
-            builder.Append((cell.Style & CellStyle.Italic) != 0 ? "\x1b[3m" : "\x1b[23m");
-        if (style is null || (previousStyle & CellStyle.Underline) != (cell.Style & CellStyle.Underline))
-            builder.Append((cell.Style & CellStyle.Underline) != 0 ? "\x1b[4m" : "\x1b[24m");
-        if (style is null || style.Value.Foreground != cell.Foreground)
-            WriteColor(cell.Foreground, false);
-        if (style is null || style.Value.Background != cell.Background)
-            WriteColor(cell.Background, true);
+        if ((changed & CellStyle.Italic) != 0)
+            builder.Append((next & CellStyle.Italic) != 0 ? "\x1b[3m"u8 : "\x1b[23m"u8);
+        if ((changed & CellStyle.Underline) != 0)
+            builder.Append((next & CellStyle.Underline) != 0 ? "\x1b[4m"u8 : "\x1b[24m"u8);
+        style = next;
+    }
+
+    private void WriteCell(in Cell cell)
+    {
+        if (!hasStyle || style != cell.Style) WriteStyle(cell.Style);
+        if (!hasStyle || ink != cell.Foreground)
+        {
+            ink = cell.Foreground;
+            WriteColor(ink, false);
+        }
+        if (!hasStyle || paper != cell.Background)
+        {
+            paper = cell.Background;
+            WriteColor(paper, true);
+        }
+        hasStyle = true;
         if (hyperlinks && link != cell.Link)
         {
             CloseLink();
@@ -226,7 +273,6 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
             builder.Append(cell.Cluster.Any(DisplayText.IsControl) ? DisplayText.Sanitize(cell.Cluster) : cell.Cluster);
         else
             builder.Append(DisplayText.IsControl(cell.Glyph) ? ' ' : cell.Glyph);
-        style = cell;
     }
 
     private void CloseLink()
@@ -242,8 +288,7 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
         switch (colors)
         {
             case ColorMode.TrueColor:
-                builder.Append(background ? "\x1b[48;2;" : "\x1b[38;2;")
-                    .Append(color.R).Append(';').Append(color.G).Append(';').Append(color.B).Append('m');
+                builder.AppendColor(color, background);
                 break;
             case ColorMode.Ansi256:
                 builder.Append(background ? "\x1b[48;5;" : "\x1b[38;5;").Append(Palette256(color)).Append('m');

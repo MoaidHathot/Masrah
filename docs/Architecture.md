@@ -11,6 +11,8 @@
 5. `Frame` and its buffers are borrowed. `Surface` leases a reusable buffer for this draw; `Depth` is allocated on first use. Do not hold those buffers across a frame boundary. Use `new Canvas` or `new PixelSurface` for persistent work. `RenderAt` takes an explicit monotonic time and returns a reusable canvas; copy `Cells` or export a snapshot before advancing.
 6. Input hit testing uses the last rendered hotspots. Last registered wins. Widget IDs should be stable and unique in the current scene. A scene switch resets focus, layers and scratch surfaces. A transition composites through cell graphics, then promotes native images after it settles.
 
+The live stage uses absolute frame deadlines. On Windows 10 version 1803 and newer it requests a high-resolution waitable timer for animation, with a portable delay fallback. It doesn't change system timer resolution or spin between frames. Input polls are at most 8 ms apart by request during animation; actual wake-ups depend on the OS, drawing and terminal backpressure. Static and paused scenes use the slower idle poll. A custom `Terminal` loop controls its own waits.
+
 ## Coordinates, text and images
 
 `Rect` is in zero-based cells with exclusive right and bottom bounds. `Columns` and `Rows` resolve fixed tracks first, then distribute remaining cells among `Track.Fill(weight)` tracks. For a hot layout use `Split` into a stack-allocated `Span<Rect>`. `Canvas.Clipped` restores the previous clip even after exceptions. A zero glyph in an offscreen layer is transparent, while a space paints its background. `Frame.Layer(..., cached: true)` redraws on initial use, invalidation and resize; invalidate explicitly when your data changes.
@@ -19,13 +21,24 @@ Use `Text` for strings and `Set` for individual glyphs. `DisplayText` measures g
 
 `PixelSurface` samples 2×4 subpixels per terminal cell. Shaders receive normalized UV, dimensions, mouse coordinates in subpixels, time and the underlying color. Choose quadrant blocks, half blocks, Braille or ASCII at presentation. `Sketch` coordinates are in subpixels. Color vectors are 0–1 with additive headroom for glows. `RgbImage` is immutable RGB24. Decode files in the optional Stb adapter, or pass an RGB buffer from any other source. Decode outside the render loop; image identity is used for caching.
 
+`Frame.Shader` and `PixelSurface.Shader` run in row order on the caller. For expensive, independent samples, the source version also offers `ParallelShader` on both types:
+
+```csharp
+var theme = frame.Theme;
+frame.ParallelShader(frame.Bounds, p => theme.Spectrum(p.UV.X + Math.Sin(p.UV.Y * 8 + p.Time)));
+```
+
+Callbacks may run concurrently and out of order. Capture immutable inputs; read the original pixel via `p.Under`. Keep frame access, drawing commands and mutable state on the owner thread. The call joins all active writers before returning or propagating a shader error. A pass uses at most four threads including the caller and falls back to ordered sampling on small surfaces or a single processor. Parallel work can reduce elapsed time while consuming similar total CPU time. Use `Shader` for cheap or order-dependent effects.
+
 `Canvas.Image` uses block art until a Sixel-capable terminal reports valid cell geometry. Placement, image identity, fit, matte, corner radius, dimensions and mode determine whether to send new pixels. Keep matte stable across theme animations to minimize retransmission. Native images cover character cells; use `Occlude`, `Dim`, `Frame.Panel` or `FlattenImages` before painting over them. A partly clipped image uses block art. `--image blocks` selects the portable path in the playground. `AnsiWriter.Snapshot` is line-oriented and never emits terminal-image commands.
+
+Sixel uses a pooled histogram and reusable six-row bands. Palette matches are computed on first use of each 5-bit RGB bin, including colors produced by corner antialiasing. The writer caches up to 32 packets or 8 MiB of ASCII bytes. The standalone `SixelEncoder` caches strings under the same character-count limit. Pooled scratch space can stay resident after an encode and is separate from the cache budget.
 
 ## Transport and diagnostics
 
 `AnsiWriter.RenderUtf8` returns a borrowed span of the changed runs, with cursor motion, style changes and optional OSC 8 links, synchronized updates and Sixel. Use a separate writer per target. `Render` and `Snapshot` return strings for convenience. `Invalidate` requests a full repaint next time. The writer exposes `Stats` and a borrowed `Damage` mask. Send returned deltas in order and call `Invalidate` if the destination is reset.
 
-`EnableDiagnostics` arms a second writer that measures the scene before the inspector paints over it. Press X for a heat map or F for the meter. The visible inspector compares the real UTF-8 lengths of that diff and a forced full repaint at the same capabilities. The HUD is excluded; its overlay uses cell art. The measurements describe the encoder, not network or terminal display time. Inspecting costs additional rendering work. Changing the bindings is as simple as `EnableDiagnostics(xray: ConsoleKey.F8, stats: ConsoleKey.F9)`.
+`EnableDiagnostics` arms the inspector. When hidden it reads the live writer's measurements; headless frames defer encoding until `Scene` or `Damage` is read. Press X for a heat map or F for the meter. The visible inspector compares the real UTF-8 lengths of the scene diff and a forced full repaint at the same capabilities. The HUD is excluded; its overlay uses cell art. The measurements describe the encoder, not network or terminal display time. Inspecting costs additional rendering work. Changing the bindings is as simple as `EnableDiagnostics(xray: ConsoleKey.F8, stats: ConsoleKey.F9)`.
 
 ## Consumers
 

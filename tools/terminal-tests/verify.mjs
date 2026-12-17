@@ -1,29 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, statSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import pty from 'node-pty';
+import { pty, root, dll, dotnet, env } from './pty.mjs';
 import { chromium } from 'playwright';
 
 const require = createRequire(import.meta.url);
-// node-pty 1.1.0 ships the macOS prebuilt helper as 0644 (microsoft/node-pty#919).
-// Source builds may have no prebuild at all. Only repair the current architecture.
-if (process.platform === 'darwin') {
-  const helper = path.resolve(path.dirname(require.resolve('node-pty')), '..', 'prebuilds', `darwin-${process.arch}`, 'spawn-helper');
-  const info = statSync(helper, { throwIfNoEntry: false });
-  if (info?.isFile() && !(info.mode & 0o100)) chmodSync(helper, (info.mode & 0o777) | 0o100);
-}
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const dll = path.join(root, 'src/Masrah.Playground/bin/Release/net10.0/Masrah.Playground.dll');
-const dotnet = process.platform === 'win32'
-  ? spawnSync('where.exe', ['dotnet.exe'], { encoding: 'utf8' }).stdout.trim().split(/\r?\n/)[0] : 'dotnet';
 const dir = path.join(root, 'artifacts/preview');
-const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' };
-for (const key of ['CI', 'NO_COLOR', 'NO_MOTION', 'REDUCE_MOTION', 'NUGET_API_KEY']) delete env[key];
 const record = process.argv.includes('--record');
 await mkdir(dir, { recursive: true });
 const browser = await chromium.launch({ headless: true, channel: process.env.MASRAH_BROWSER || undefined });

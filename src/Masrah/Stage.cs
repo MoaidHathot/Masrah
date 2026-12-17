@@ -321,6 +321,7 @@ public sealed class Stage
         ReducedMotion = terminal.Capabilities.ReducedMotion;
         if (ReducedMotion) Paused = true;
         var pacer = new FramePacer(options.Fps);
+        using var timer = FrameTimer.TryCreate();
         var clock = Stopwatch.StartNew();
         var start = last;
         Invalidate();
@@ -339,7 +340,12 @@ public sealed class Stage
                 terminal.Present(result);
                 pacer.Presented(clock.Elapsed.TotalSeconds);
             }
-            await Task.Delay(pacer.PollDelay(clock.Elapsed.TotalSeconds, wantsFrame && !Paused), token).ConfigureAwait(false);
+            var animated = wantsFrame && !Paused;
+            var at = clock.Elapsed.TotalSeconds;
+            if (animated && timer is not null)
+                await timer.WaitAsync(pacer.NextFrame - at, token).ConfigureAwait(false);
+            else
+                await Task.Delay(pacer.PollDelay(at, animated), token).ConfigureAwait(false);
         }
         return token.IsCancellationRequested ? 130 : 0;
     }

@@ -3,9 +3,11 @@ namespace Masrah;
 /// <summary>Measures the undecorated scene. Terminal.Present separately measures actual output including the HUD.</summary>
 public sealed class Spotlight
 {
+    private AnsiWriter? live;
     private AnsiWriter? diff;
     private AnsiWriter? full;
     private Canvas? overlay;
+    private bool deferred;
     private float[] heat = [];
     private double sweep;
     private bool wasVisible;
@@ -17,51 +19,97 @@ public sealed class Spotlight
 
     public bool XRay { get; set; }
     public bool ShowStats { get; set; }
-    public RenderStats Scene { get; private set; }
+    public RenderStats Scene => Measurement?.Stats ?? default;
     public int FullRepaintBytes { get; private set; }
     public double FramesPerSecond => fps;
     public double Savings => FullRepaintBytes == 0 ? 0 : 1 - (double)Scene.BytesWritten / FullRepaintBytes;
-    public ReadOnlySpan<bool> Damage => diff is null ? default : diff.Damage;
+    public ReadOnlySpan<bool> Damage => Measurement is { } writer ? writer.Damage : default;
+
+    private AnsiWriter? Measurement
+    {
+        get
+        {
+            if (deferred)
+            {
+                diff!.RenderUtf8(overlay!);
+                deferred = false;
+            }
+            return live ?? diff;
+        }
+    }
 
     internal Canvas Apply(Canvas canvas, Frame frame, Terminal? terminal)
     {
-        // The extra encodes are opt-in. Keep one previous scene while the inspector
-        // is armed, so toggling the overlay doesn't turn every cell into a change.
-        var caps = terminal?.Capabilities;
-        var next = (caps?.Colors ?? ColorMode.TrueColor, caps?.Hyperlinks ?? false, caps?.SynchronizedUpdates ?? false);
-        if (diff is null || full is null || settings != next)
-        {
-            settings = next;
-            diff = new(next.Item1, next.Item2, next.Item3);
-            full = new(next.Item1, next.Item2, next.Item3);
-        }
-        if (terminal is not null)
-        {
-            diff.ImagePixels = full.ImagePixels = terminal.Writer.ImagePixels;
-            diff.SixelDisplayMode = full.SixelDisplayMode = terminal.Writer.SixelDisplayMode;
-        }
-        diff.RenderUtf8(canvas);
-        Scene = diff.Stats;
         var goal = XRay ? 1 : 0;
         var travel = frame.Paused || frame.Snapshot ? 1 : frame.Delta.TotalSeconds * 1.5;
         sweep += Math.Clamp(goal - sweep, -travel, travel);
         if (sweep != goal) frame.RequestNextFrame();
-        if (!ShowStats && !XRay && sweep == 0)
+        var hidden = !ShowStats && !XRay && sweep == 0;
+        if (hidden)
         {
-            wasVisible = false;
             samples = 0;
             fps = 0;
             lastTick = frame.Elapsed.TotalSeconds;
             FullRepaintBytes = 0;
-            return canvas;
+            // Normally Terminal.Present already measures exactly this scene.
+            // On the closing frame its previous buffer still contains the HUD.
+            if (!wasVisible && terminal is not null)
+            {
+                live = terminal.Writer;
+                deferred = false;
+                return canvas;
+            }
         }
-        full.Invalidate();
-        FullRepaintBytes = full.RenderUtf8(canvas).Length;
+
+        var caps = terminal?.Capabilities;
+        var next = (caps?.Colors ?? ColorMode.TrueColor, caps?.Hyperlinks ?? false, caps?.SynchronizedUpdates ?? false);
+        if (diff is null || settings != next)
+        {
+            settings = next;
+            diff = new(next.Item1, next.Item2, next.Item3);
+            full = null;
+            deferred = false;
+        }
+        if (live is not null)
+        {
+            diff.Remember(live);
+            live = null;
+        }
+        if (deferred)
+        {
+            diff.Remember(overlay!);
+            deferred = false;
+        }
+        if (terminal is not null)
+        {
+            diff.Sixels = terminal.Writer.Sixels;
+            diff.ImagePixels = terminal.Writer.ImagePixels;
+            diff.SixelDisplayMode = terminal.Writer.SixelDisplayMode;
+        }
         if (overlay is null || overlay.Width != canvas.Width || overlay.Height != canvas.Height)
         {
             overlay = new Canvas(canvas.Width, canvas.Height);
-            heat = new float[canvas.Cells.Length];
+            heat = [];
         }
+        if (hidden)
+        {
+            // Headless callers have no terminal writer. Snapshot the borrowed
+            // canvas and only encode if someone actually asks for statistics.
+            canvas.Cells.CopyTo(overlay.Cells, 0);
+            overlay.Images.Clear();
+            overlay.Images.AddRange(canvas.Images);
+            deferred = true;
+            wasVisible = false;
+            return canvas;
+        }
+        diff.RenderUtf8(canvas);
+        full ??= new(next.Item1, next.Item2, next.Item3);
+        full.Sixels = diff.Sixels;
+        full.ImagePixels = diff.ImagePixels;
+        full.SixelDisplayMode = diff.SixelDisplayMode;
+        full.Invalidate();
+        FullRepaintBytes = full.RenderUtf8(canvas).Length;
+        if (heat.Length == 0) heat = new float[canvas.Cells.Length];
         if (!wasVisible) { Array.Clear(heat); Array.Clear(ratios); }
         wasVisible = true;
         if (!frame.Paused && frame.Elapsed.TotalSeconds > lastTick)
@@ -96,7 +144,7 @@ public sealed class Spotlight
         for (var x = 0; x < canvas.Width; x++)
         {
             var i = y * canvas.Width + x;
-            heat[i] = Damage[i] ? 1 : frame.Paused ? 0 : heat[i] * fade;
+            heat[i] = diff.Damage[i] ? 1 : frame.Paused ? 0 : heat[i] * fade;
             var d = edge - x - (canvas.Height - y) * 0.4;
             if (d < 0) continue;
             ref var cell = ref overlay.Cells[i];

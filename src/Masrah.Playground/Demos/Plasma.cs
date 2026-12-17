@@ -7,7 +7,7 @@ public sealed class Plasma : Scene
     public override void Draw(Frame f)
     {
         var theme = f.Theme;
-        f.Shader(f.Bounds, pixel =>
+        f.ParallelShader(f.Bounds, pixel =>
         {
             var p = (pixel.UV - new Vector2(0.5f)) * pixel.Resolution / pixel.Resolution.Y;
             var t = pixel.Time * 0.32f;

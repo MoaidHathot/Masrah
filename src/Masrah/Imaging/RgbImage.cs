@@ -21,6 +21,15 @@ public sealed class RgbImage
         data = pixels.ToArray();
     }
 
+    // Resampling fills every byte before publishing the image. Only the public
+    // constructor needs to make a defensive copy of somebody else's pixels.
+    private RgbImage(int width, int height)
+    {
+        Width = width;
+        Height = height;
+        data = GC.AllocateUninitializedArray<byte>(checked(width * height * 3));
+    }
+
     public long Id { get; } = Interlocked.Increment(ref nextId);
     public int Width { get; }
     public int Height { get; }
@@ -68,7 +77,8 @@ public sealed class RgbImage
         var sy = Height / (double)height;
         if (fit == ImageFit.Cover) sx = sy = Math.Min(sx, sy);
         if (fit == ImageFit.Contain) sx = sy = Math.Max(sx, sy);
-        var output = new byte[width * height * 3];
+        var result = new RgbImage(width, height);
+        var output = result.data;
         for (var y = 0; y < height; y++)
         for (var x = 0; x < width; x++)
         {
@@ -87,7 +97,6 @@ public sealed class RgbImage
             output[p + 1] = color.G;
             output[p + 2] = color.B;
         }
-        var result = new RgbImage(width, height, output);
         lock (scaled)
         {
             const int budget = 4 * 1024 * 1024;

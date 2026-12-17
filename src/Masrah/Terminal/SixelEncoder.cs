@@ -1,199 +1,282 @@
+using System.Buffers;
+using System.Numerics;
 using System.Text;
 
 namespace Masrah;
 
-// A standard 256-color Sixel encoder: raster attributes, an adaptive (median cut) RGB
-// palette per image, six-row bit planes and run-length encoding. No native image
-// library or external encoder is needed at runtime.
+// A standard 256-color Sixel encoder: adaptive median-cut palette, six-row
+// bit planes and run-length encoding. No native image library is required.
 public sealed class SixelEncoder
 {
-    private readonly record struct Key(long Image, int Width, int Height, Rgb Matte, float Radius, ImageFit Fit);
-    private readonly Dictionary<Key, string> cache = new();
-    private readonly Queue<Key> order = new();
-    private int retainedChars;
+    private const int BinCount = 32 * 32 * 32;
+    private readonly SixelCache<string> cache = new(Encoding.ASCII.GetString);
 
     public string Encode(RgbImage image, int width, int height, Rgb matte = default, float cornerRadius = 0,
-        ImageFit fit = ImageFit.Cover)
-    {
-        width = Math.Clamp(width, 1, 2048);
-        height = Math.Clamp(height, 1, 2048);
-        cornerRadius = Math.Clamp(cornerRadius, 0, Math.Min(width, height) * 0.5f);
-        var key = new Key(image.Id, width, height, matte, cornerRadius, fit);
-        if (cache.TryGetValue(key, out var saved))
-            return saved;
-        var scaled = image.Resize(width, height, fit, matte);
-        var palette = BuildPalette(scaled, matte);
-        var lookup = BuildLookup(palette);
-        var indices = new byte[width * height];
-        for (var y = 0; y < height; y++)
-        for (var x = 0; x < width; x++)
-        {
-            var offset = (y * width + x) * 3;
-            var r = scaled.Pixels[offset];
-            var g = scaled.Pixels[offset + 1];
-            var b = scaled.Pixels[offset + 2];
-            if (cornerRadius > 0)
-            {
-                // Rounded corners fade into the panel's matte color.
-                var qx = MathF.Max(0, MathF.Abs(x + 0.5f - width / 2f) - (width / 2f - cornerRadius));
-                var qy = MathF.Max(0, MathF.Abs(y + 0.5f - height / 2f) - (height / 2f - cornerRadius));
-                var coverage = Math.Clamp(cornerRadius - MathF.Sqrt(qx * qx + qy * qy) + 0.5f, 0, 1);
-                if (coverage < 1)
-                {
-                    r = (byte)(matte.R + (r - matte.R) * coverage);
-                    g = (byte)(matte.G + (g - matte.G) * coverage);
-                    b = (byte)(matte.B + (b - matte.B) * coverage);
-                }
-            }
-            indices[y * width + x] = lookup[(r >> 3) * 1024 + (g >> 3) * 32 + (b >> 3)];
-        }
+        ImageFit fit = ImageFit.Cover) => cache.Encode(image, width, height, matte, cornerRadius, fit);
 
-        var output = new StringBuilder(width * height / 2);
-        output.Append("\x1bP0;1;0q\"1;1;").Append(width).Append(';').Append(height);
+    internal static void Write(Utf8Buffer output, RgbImage image, Rgb matte, float radius)
+    {
+        Span<Rgb> colors = stackalloc Rgb[256];
+        var palette = colors[..BuildPalette(image.Pixels, matte, colors)];
+        output.Append("\x1bP0;1;0q\"1;1;"u8).Append(image.Width).Append(';').Append(image.Height);
         for (var i = 0; i < palette.Length; i++)
         {
             var color = palette[i];
-            output.Append('#').Append(i).Append(";2;").Append(Percent(color.R)).Append(';')
+            output.Append('#').Append(i).Append(";2;"u8).Append(Percent(color.R)).Append(';')
                 .Append(Percent(color.G)).Append(';').Append(Percent(color.B));
         }
-        var masks = new byte[palette.Length * width];
-        var used = new bool[palette.Length];
-        for (var row = 0; row < height; row += 6)
+
+        var lookup = ArrayPool<ushort>.Shared.Rent(BinCount);
+        var masks = ArrayPool<byte>.Shared.Rent(palette.Length * image.Width);
+        try
         {
-            Array.Clear(masks);
-            Array.Clear(used);
-            for (var dy = 0; dy < 6 && row + dy < height; dy++)
-            for (var x = 0; x < width; x++)
-            {
-                var index = indices[(row + dy) * width + x];
-                masks[index * width + x] |= (byte)(1 << dy);
-                used[index] = true;
-            }
-            var first = true;
-            for (var color = 0; color < palette.Length; color++)
-            {
-                if (!used[color]) continue;
-                if (!first) output.Append('$');
-                first = false;
-                output.Append('#').Append(color);
-                var offset = color * width;
-                var last = width - 1;
-                while (last > 0 && masks[offset + last] == 0) last--;
-                for (var x = 0; x <= last;)
-                {
-                    var value = masks[offset + x];
-                    var run = 1;
-                    while (x + run <= last && masks[offset + x + run] == value) run++;
-                    var symbol = (char)('?' + value);
-                    if (run >= 4) output.Append('!').Append(run).Append(symbol);
-                    else output.Append(symbol, run);
-                    x += run;
-                }
-            }
-            if (row + 6 < height) output.Append('-');
+            lookup.AsSpan(0, BinCount).Clear();
+            WriteBands(output, image, matte, radius, palette, lookup, masks);
         }
-        output.Append("\x1b\\");
-        var encoded = output.ToString();
-        const int maxChars = 8 * 1024 * 1024;
-        if (encoded.Length > maxChars) return encoded;
-        while (order.Count >= 32 || retainedChars + encoded.Length > maxChars)
+        finally
         {
-            if (cache.Remove(order.Dequeue(), out var evicted)) retainedChars -= evicted.Length;
+            ArrayPool<byte>.Shared.Return(masks);
+            ArrayPool<ushort>.Shared.Return(lookup);
         }
-        cache[key] = encoded;
-        retainedChars += encoded.Length;
-        order.Enqueue(key);
-        return encoded;
+        output.Append("\x1b\\"u8);
     }
 
     private static int Percent(byte value) => (value * 100 + 127) / 255;
 
-    private static byte[] BuildLookup(Rgb[] palette)
+    // Quantize straight into one six-row band. A mask row only needs clearing
+    // when a color first appears; its length excludes trailing empty columns.
+    private static void WriteBands(Utf8Buffer output, RgbImage image, Rgb matte, float radius,
+        ReadOnlySpan<Rgb> palette, Span<ushort> lookup, Span<byte> masks)
     {
-        var lookup = new byte[32 * 32 * 32];
-        for (var r = 0; r < 32; r++)
-        for (var g = 0; g < 32; g++)
-        for (var b = 0; b < 32; b++)
+        var width = image.Width;
+        var height = image.Height;
+        var pixels = image.Pixels;
+        // A planar palette lets one SIMD instruction compare several colors.
+        Span<int> channels = stackalloc int[palette.Length * 3];
+        for (var i = 0; i < palette.Length; i++)
         {
-            var color = new Rgb((byte)(r * 8 + 4), (byte)(g * 8 + 4), (byte)(b * 8 + 4));
-            var best = 0;
-            var distance = int.MaxValue;
-            for (var i = 0; i < palette.Length; i++)
+            channels[i] = palette[i].R;
+            channels[i + palette.Length] = palette[i].G;
+            channels[i + 2 * palette.Length] = palette[i].B;
+        }
+        Span<int> lengths = stackalloc int[palette.Length];
+        for (var row = 0; row < height; row += 6)
+        {
+            lengths.Clear();
+            for (var y = row; y < Math.Min(row + 6, height); y++)
             {
-                var p = palette[i];
-                var error = (color.R - p.R) * (color.R - p.R) + (color.G - p.G) * (color.G - p.G)
-                    + (color.B - p.B) * (color.B - p.B);
-                if (error < distance) { distance = error; best = i; }
+                var bit = (byte)(1 << (y - row));
+                var edge = MathF.Max(0, MathF.Abs(y + 0.5f - height / 2f) - (height / 2f - radius));
+                for (var x = 0; x < width; x++)
+                {
+                    var offset = (y * width + x) * 3;
+                    var r = pixels[offset];
+                    var g = pixels[offset + 1];
+                    var b = pixels[offset + 2];
+                    if (radius > 0)
+                    {
+                        var dx = MathF.Max(0, MathF.Abs(x + 0.5f - width / 2f) - (width / 2f - radius));
+                        var coverage = Math.Clamp(radius - MathF.Sqrt(dx * dx + edge * edge) + 0.5f, 0, 1);
+                        if (coverage < 1)
+                        {
+                            r = (byte)(matte.R + (r - matte.R) * coverage);
+                            g = (byte)(matte.G + (g - matte.G) * coverage);
+                            b = (byte)(matte.B + (b - matte.B) * coverage);
+                        }
+                    }
+
+                    // Cache only colors actually encountered, including new ones
+                    // introduced by the rounded matte. Zero means not yet mapped.
+                    ref var entry = ref lookup[BinIndex(r, g, b)];
+                    if (entry == 0) entry = (ushort)(Nearest(channels, r, g, b) + 1);
+                    var index = entry - 1;
+                    var start = index * width;
+                    if (lengths[index] == 0) masks.Slice(start, width).Clear();
+                    lengths[index] = Math.Max(lengths[index], x + 1);
+                    masks[start + x] |= bit;
+                }
             }
-            lookup[r * 1024 + g * 32 + b] = (byte)best;
+            var first = true;
+            for (var color = 0; color < lengths.Length; color++)
+            {
+                if (lengths[color] == 0) continue;
+                if (!first) output.Append('$');
+                first = false;
+                output.Append('#').Append(color);
+                var line = masks.Slice(color * width, lengths[color]);
+                while (!line.IsEmpty)
+                {
+                    var symbol = (char)('?' + line[0]);
+                    var run = line.IndexOfAnyExcept(line[0]);
+                    if (run < 0) run = line.Length;
+                    if (run >= 4) output.Append('!').Append(run).Append(symbol);
+                    else for (var n = 0; n < run; n++) output.Append(symbol);
+                    line = line[run..];
+                }
+            }
+            if (row + 6 < height) output.Append('-');
         }
-        return lookup;
     }
 
-    private sealed record Bin(int R, int G, int B, int Count);
+    private static int BinIndex(int r, int g, int b) => (r >> 3) * 1024 + (g >> 3) * 32 + (b >> 3);
 
-    private sealed class Box(List<Bin> bins)
+    private static int Nearest(ReadOnlySpan<int> channels, int r, int g, int b)
     {
-        public List<Bin> Bins { get; } = bins;
-        public int Axis { get; private set; }
-        public long Score { get; private set; }
-        public int Count { get; private set; }
-
-        public void Measure()
+        // Match the center of the 5-bit bin, not the first pixel in the bin.
+        r = (r & 248) + 4;
+        g = (g & 248) + 4;
+        b = (b & 248) + 4;
+        // Pack the index below the squared distance to keep the first color
+        // on ties, including across vector lanes and the scalar tail.
+        var count = channels.Length / 3;
+        var best = int.MaxValue;
+        var i = 0;
+        if (Vector.IsHardwareAccelerated && count >= Vector<int>.Count)
         {
-            Count = Bins.Sum(b => b.Count);
-            var ranges = new[] { Bins.Max(b => b.R) - Bins.Min(b => b.R),
-                Bins.Max(b => b.G) - Bins.Min(b => b.G), Bins.Max(b => b.B) - Bins.Min(b => b.B) };
-            Axis = Array.IndexOf(ranges, ranges.Max());
-            Score = Bins.Count > 1 ? (long)Count * ranges[Axis] * ranges[Axis] : 0;
+            var minima = new Vector<int>(int.MaxValue);
+            for (; i <= count - Vector<int>.Count; i += Vector<int>.Count)
+            {
+                var dr = new Vector<int>(channels[i..]) - new Vector<int>(r);
+                var dg = new Vector<int>(channels[(i + count)..]) - new Vector<int>(g);
+                var db = new Vector<int>(channels[(i + 2 * count)..]) - new Vector<int>(b);
+                var score = ((dr * dr + dg * dg + db * db) << 8) + Vector<int>.Indices + new Vector<int>(i);
+                minima = Vector.Min(minima, score);
+            }
+            for (var lane = 0; lane < Vector<int>.Count; lane++) best = Math.Min(best, minima[lane]);
         }
-
-        public Rgb Average() => new((byte)(Bins.Sum(b => (long)b.R * b.Count) / Count),
-            (byte)(Bins.Sum(b => (long)b.G * b.Count) / Count), (byte)(Bins.Sum(b => (long)b.B * b.Count) / Count));
+        for (; i < count; i++)
+        {
+            var dr = channels[i] - r;
+            var dg = channels[i + count] - g;
+            var db = channels[i + 2 * count] - b;
+            best = Math.Min(best, ((dr * dr + dg * dg + db * db) << 8) + i);
+        }
+        return best & 255;
     }
 
-    private static Rgb[] BuildPalette(RgbImage image, Rgb matte)
+    // 2048 * 2048 * 255 fits in an int, even for a single solid-color bin.
+    private struct Bin { public int R, G, B, Count; }
+    private readonly record struct Box(int Start, int Length, int Count, int Axis, long Score);
+
+    private static Box Measure(ReadOnlySpan<Bin> bins, int start, int length)
     {
-        var counts = new int[32768];
-        var red = new long[32768];
-        var green = new long[32768];
-        var blue = new long[32768];
-        for (var i = 0; i < image.Width * image.Height; i++)
+        int minR = 255, minG = 255, minB = 255, maxR = 0, maxG = 0, maxB = 0, count = 0;
+        foreach (var bin in bins.Slice(start, length))
         {
-            var offset = i * 3;
-            var r = image.Pixels[offset];
-            var g = image.Pixels[offset + 1];
-            var b = image.Pixels[offset + 2];
-            var bin = (r >> 3) * 1024 + (g >> 3) * 32 + (b >> 3);
-            counts[bin]++;
-            red[bin] += r;
-            green[bin] += g;
-            blue[bin] += b;
+            minR = Math.Min(minR, bin.R); maxR = Math.Max(maxR, bin.R);
+            minG = Math.Min(minG, bin.G); maxG = Math.Max(maxG, bin.G);
+            minB = Math.Min(minB, bin.B); maxB = Math.Max(maxB, bin.B);
+            count += bin.Count;
         }
-        var bins = new List<Bin>();
-        for (var i = 0; i < counts.Length; i++)
-            if (counts[i] > 0)
-                bins.Add(new Bin((int)(red[i] / counts[i]), (int)(green[i] / counts[i]), (int)(blue[i] / counts[i]), counts[i]));
-        var boxes = new List<Box> { new(bins) };
-        boxes[0].Measure();
-        while (boxes.Count < 255)
+        var range = Math.Max(maxR - minR, Math.Max(maxG - minG, maxB - minB));
+        var axis = range == maxR - minR ? 0 : range == maxG - minG ? 1 : 2;
+        return new(start, length, count, axis, (long)count * range * range);
+    }
+
+    private static int BuildPalette(ReadOnlySpan<byte> pixels, Rgb matte, Span<Rgb> palette)
+    {
+        var rented = ArrayPool<Bin>.Shared.Rent(BinCount);
+        try
         {
-            var largest = boxes.MaxBy(b => b.Score)!;
-            if (largest.Score == 0) break;
-            largest.Bins.Sort((a, b) => largest.Axis switch { 0 => a.R.CompareTo(b.R), 1 => a.G.CompareTo(b.G), _ => a.B.CompareTo(b.B) });
+            var bins = rented.AsSpan(0, BinCount);
+            bins.Clear();
+            for (var i = 0; i < pixels.Length; i += 3)
+            {
+                var r = pixels[i];
+                var g = pixels[i + 1];
+                var b = pixels[i + 2];
+                ref var bin = ref bins[BinIndex(r, g, b)];
+                bin.Count++;
+                bin.R += r;
+                bin.G += g;
+                bin.B += b;
+            }
+            // Compact in bin order, reusing the histogram for all box splits.
+            var used = 0;
+            foreach (var bin in bins)
+            {
+                if (bin.Count == 0) continue;
+                bins[used++] = new Bin { Count = bin.Count, R = bin.R / bin.Count, G = bin.G / bin.Count, B = bin.B / bin.Count };
+            }
+            palette[0] = matte;
+            return SplitPalette(bins[..used], palette[1..]) + 1;
+        }
+        finally { ArrayPool<Bin>.Shared.Return(rented); }
+    }
+
+    private static int SplitPalette(Span<Bin> bins, Span<Rgb> colors)
+    {
+        Span<Box> boxes = stackalloc Box[255];
+        boxes[0] = Measure(bins, 0, bins.Length);
+        var count = 1;
+        while (count < colors.Length)
+        {
+            var best = 0;
+            for (var i = 1; i < count; i++)
+                if (boxes[i].Score > boxes[best].Score) best = i;
+            var box = boxes[best];
+            if (box.Score == 0) break;
+            var range = bins.Slice(box.Start, box.Length);
+            switch (box.Axis)
+            {
+                case 0: range.Sort(static (a, b) => a.R.CompareTo(b.R)); break;
+                case 1: range.Sort(static (a, b) => a.G.CompareTo(b.G)); break;
+                default: range.Sort(static (a, b) => a.B.CompareTo(b.B)); break;
+            }
             var sum = 0;
             var split = 0;
-            while (split < largest.Bins.Count - 1 && sum < largest.Count / 2)
-                sum += largest.Bins[split++].Count;
-            split = Math.Clamp(split, 1, largest.Bins.Count - 1);
-            var a = new Box(largest.Bins.GetRange(0, split));
-            var b = new Box(largest.Bins.GetRange(split, largest.Bins.Count - split));
-            a.Measure();
-            b.Measure();
-            boxes.Remove(largest);
-            boxes.Add(a);
-            boxes.Add(b);
+            while (split < range.Length - 1 && sum < box.Count / 2) sum += range[split++].Count;
+            // Preserve first-wins ties and palette order: remove, then append both children.
+            boxes[(best + 1)..count].CopyTo(boxes[best..]);
+            boxes[count - 1] = Measure(bins, box.Start, split);
+            boxes[count++] = Measure(bins, box.Start + split, range.Length - split);
         }
-        return [matte, .. boxes.Select(b => b.Average())];
+        for (var i = 0; i < count; i++)
+        {
+            var box = boxes[i];
+            int r = 0, g = 0, b = 0;
+            foreach (var bin in bins.Slice(box.Start, box.Length))
+            {
+                r += bin.R * bin.Count;
+                g += bin.G * bin.Count;
+                b += bin.B * bin.Count;
+            }
+            colors[i] = new Rgb((byte)(r / box.Count), (byte)(g / box.Count), (byte)(b / box.Count));
+        }
+        return count;
+    }
+}
+
+// Sixel is ASCII. Live writers retain the wire bytes directly; the public
+// string API retains just the string. Neither cache ever owns a pooled array.
+internal sealed class SixelCache<T>(Func<ReadOnlySpan<byte>, T> store)
+{
+    private readonly record struct Key(long Image, int Width, int Height, Rgb Matte, float Radius, ImageFit Fit);
+    private readonly Dictionary<Key, T> cache = new();
+    private readonly Queue<(Key Key, int Length)> order = new();
+    private int retained;
+
+    public T Encode(RgbImage image, int width, int height, Rgb matte, float radius, ImageFit fit)
+    {
+        width = Math.Clamp(width, 1, 2048);
+        height = Math.Clamp(height, 1, 2048);
+        radius = Math.Clamp(radius, 0, Math.Min(width, height) * 0.5f);
+        var key = new Key(image.Id, width, height, matte, radius, fit);
+        if (cache.TryGetValue(key, out var saved)) return saved;
+        using var output = new Utf8Buffer(Math.Clamp(width * height / 2, 256, 65536), pooled: true);
+        SixelEncoder.Write(output, image.Resize(width, height, fit, matte), matte, radius);
+        var encoded = store(output.Written);
+        const int limit = 8 * 1024 * 1024;
+        if (output.Length > limit) return encoded;
+        while (order.Count >= 32 || retained + output.Length > limit)
+        {
+            var evicted = order.Dequeue();
+            cache.Remove(evicted.Key);
+            retained -= evicted.Length;
+        }
+        cache.Add(key, encoded);
+        order.Enqueue((key, output.Length));
+        retained += output.Length;
+        return encoded;
     }
 }

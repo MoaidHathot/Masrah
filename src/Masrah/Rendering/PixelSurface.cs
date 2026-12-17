@@ -66,36 +66,46 @@ public sealed partial class PixelSurface(int columns, int rows)
 
     public void Present(Canvas canvas, int x, int y, Rgb paper, PixelMode mode = PixelMode.Quadrants)
     {
+        var target = canvas.Clip.Intersect(new Rect(x, y, Columns, Rows));
+        if (target.IsEmpty) return;
+        if (canvas.Ascii) mode = PixelMode.Ascii;
+        var paperColor = paper.ToVector();
         Span<Vector3> quadrants = stackalloc Vector3[4];
-        for (var row = 0; row < Rows; row++)
-        for (var col = 0; col < Columns; col++)
+        for (var row = target.Y - y; row < target.Bottom - y; row++)
+        for (var col = target.X - x; col < target.Right - x; col++)
         {
+            if (mode == PixelMode.Braille)
+            {
+                var dots = Braille(col, row, paperColor, out var ink);
+                canvas.SetPixelCell(x + col, y + row, dots == 0 ? ' ' : (char)(0x2800 + dots), ToRgb(ink), paper);
+                continue;
+            }
             var index = row * 4 * Width + col * 2;
             quadrants[0] = (Pixels[index] + Pixels[index + Width]) * 0.5f;
             quadrants[1] = (Pixels[index + 1] + Pixels[index + Width + 1]) * 0.5f;
             index += Width * 2;
             quadrants[2] = (Pixels[index] + Pixels[index + Width]) * 0.5f;
             quadrants[3] = (Pixels[index + 1] + Pixels[index + Width + 1]) * 0.5f;
-            if (canvas.Ascii || mode == PixelMode.Ascii)
+            if (mode == PixelMode.Ascii)
             {
                 var average = (quadrants[0] + quadrants[1] + quadrants[2] + quadrants[3]) * 0.25f;
                 var brightness = Vector3.Dot(average, new Vector3(0.2126f, 0.7152f, 0.0722f));
                 var glyph = " .:-=+*#%@"[Math.Clamp((int)(brightness * 13), 0, 9)];
-                canvas.Set(x + col, y + row, glyph, ToRgb(average * 1.4f), paper);
+                canvas.SetPixelCell(x + col, y + row, glyph, ToRgb(average * 1.4f), paper);
                 continue;
             }
-            if (mode == PixelMode.Braille)
-            {
-                var dots = Braille(col, row, paper.ToVector(), out var ink);
-                canvas.Set(x + col, y + row, dots == 0 ? ' ' : (char)(0x2800 + dots), ToRgb(ink), paper);
-                continue;
-            }
+            // The first partition is always the two horizontal halves. Most
+            // gradients stop here and never need the general mask fitter.
             var mask = 3;
-            var error = Fit(quadrants, mask, out var front, out var back);
+            var front = (quadrants[0] + quadrants[1]) * 0.5f;
+            var back = (quadrants[2] + quadrants[3]) * 0.5f;
+            var error = mode == PixelMode.HalfBlocks ? 0 :
+                Vector3.DistanceSquared(quadrants[0], front) + Vector3.DistanceSquared(quadrants[1], front) +
+                Vector3.DistanceSquared(quadrants[2], back) + Vector3.DistanceSquared(quadrants[3], back);
             for (var candidate = 1; candidate < 8; candidate++)
             {
                 // Quiet gradients do not need changing quadrant partitions.
-                if (mode == PixelMode.HalfBlocks || error < 0.0025f) break;
+                if (error < 0.0025f) break;
                 if (candidate == 3) continue;
                 var next = Fit(quadrants, candidate, out var foreground, out var background);
                 if (next >= error * 0.92f) continue;
@@ -103,7 +113,7 @@ public sealed partial class PixelSurface(int columns, int rows)
             }
             var fg = ToRgb(front);
             var bg = ToRgb(back);
-            canvas.Set(x + col, y + row, fg == bg ? ' ' : Blocks[mask], fg, bg);
+            canvas.SetPixelCell(x + col, y + row, fg == bg ? ' ' : Blocks[mask], fg, bg);
         }
     }
 

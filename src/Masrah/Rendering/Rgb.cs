@@ -24,7 +24,7 @@ public readonly record struct Rgb(byte R, byte G, byte B)
         return new Rgb(Channel(color.X), Channel(color.Y), Channel(color.Z));
     }
 
-    public Vector3 ToVector() => new(R / 255f, G / 255f, B / 255f);
+    public Vector3 ToVector() => new Vector3(R, G, B) / 255f;
 
     public Rgb Scale(double amount) => Lerp(default, this, amount);
 

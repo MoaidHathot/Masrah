@@ -8,15 +8,33 @@ public readonly record struct Pixel(Vector2 UV, Vector2 Resolution, Vector2 Mous
 
 public sealed partial class PixelSurface
 {
+    private ShaderPass? parallel;
+
+    /// <summary>Run a shader in row-major order on the calling thread.</summary>
     public void Shader(Func<Pixel, Rgb> shader, float time = 0, Vector2 mouse = default)
+        => ShadeRows(shader, time, mouse, 0, Height);
+
+    /// <summary>Run independent, thread-safe pixel callbacks in parallel. Completes before returning.</summary>
+    public void ParallelShader(Func<Pixel, Rgb> shader, float time = 0, Vector2 mouse = default)
+    {
+        // Keep small surfaces sequential and cap work even on many-core hosts.
+        var workers = Math.Min(Math.Min(Environment.ProcessorCount, 4), Pixels.Length / 4096);
+        if (workers < 2) Shader(shader, time, mouse);
+        else (parallel ??= new ShaderPass(this)).Run(workers, shader, time, mouse);
+    }
+
+    private void ShadeRows(Func<Pixel, Rgb> shader, float time, Vector2 mouse, int first, int end)
     {
         var resolution = new Vector2(Width, Height);
-        for (var y = 0; y < Height; y++)
-        for (var x = 0; x < Width; x++)
+        for (var y = first; y < end; y++)
         {
-            var uv = new Vector2(x + 0.5f, y + 0.5f) / resolution;
-            var i = y * Width + x;
-            Pixels[i] = shader(new(uv, resolution, mouse, time, Pixels[i])).ToVector();
+            var row = Row(y);
+            var v = (y + 0.5f) / resolution.Y;
+            for (var x = 0; x < row.Length; x++)
+            {
+                var uv = new Vector2((x + 0.5f) / resolution.X, v);
+                row[x] = shader(new(uv, resolution, mouse, time, row[x])).ToVector();
+            }
         }
     }
 
