@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { chmodSync, statSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -9,6 +10,13 @@ import pty from 'node-pty';
 import { chromium } from 'playwright';
 
 const require = createRequire(import.meta.url);
+// node-pty 1.1.0 ships the macOS prebuilt helper as 0644 (microsoft/node-pty#919).
+// Source builds may have no prebuild at all. Only repair the current architecture.
+if (process.platform === 'darwin') {
+  const helper = path.resolve(path.dirname(require.resolve('node-pty')), '..', 'prebuilds', `darwin-${process.arch}`, 'spawn-helper');
+  const info = statSync(helper, { throwIfNoEntry: false });
+  if (info?.isFile() && !(info.mode & 0o100)) chmodSync(helper, (info.mode & 0o777) | 0o100);
+}
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const dll = path.join(root, 'src/Masrah.Playground/bin/Release/net10.0/Masrah.Playground.dll');
 const dotnet = process.platform === 'win32'
