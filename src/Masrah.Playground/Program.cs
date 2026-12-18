@@ -1,5 +1,6 @@
 using System.Globalization;
 using Masrah;
+using Masrah.Examples;
 using Masrah.Playground;
 
 try
@@ -36,8 +37,12 @@ namespace Masrah.Playground
 {
     public sealed record Options
     {
-        public string Demo { get; private set; } = "train";
-        public DisplayOptions Display { get; private set; } = new(NoMouse: false, Fps: 30);
+        public string Demo { get; private set; } = "soundings";
+        public Shot View { get; private set; } = Shot.Tour;
+        public bool Night { get; private set; }
+        public bool Rain { get; private set; }
+        public bool Serial { get; private set; }
+        public DisplayOptions Display { get; private set; } = new(NoMouse: false);
         public bool Help { get; private set; }
         public bool List { get; private set; }
         public bool Film { get; private set; }
@@ -53,18 +58,21 @@ namespace Masrah.Playground
         public const string HelpText = """
             MASRAH / terminal gallery
 
-            masrah [scene] [options]           Default scene: train
+            masrah [scene] [options]           Default scene: soundings
             --list                             List all scenes
             --show-code                        Open the embedded C# source
             --xray                             Inspect changes and UTF-8 bytes
-            --film                             Scripted, 20-second train showcase
+            --film                             Scripted, 20-second Soundings or train showcase
+            --view tour|flight|waterline|dive   Soundings camera
+            --night  --rain  --serial          Soundings lighting, weather and ordered shader
             --snapshot --width 120 --height 40 --time 0.5
             --frames N                         Export N frames, separated by form feed
             --color auto|truecolor|256|16|none   --image auto|sixel|blocks
-            --ascii  --no-motion  --no-mouse   --duration seconds  --fps 1..120
+            --ascii  --no-motion  --no-mouse   --duration seconds  --fps 1..120 (default: 60)
 
             [ / ] browse  F1 gallery  F2 source  X x-ray  F stats  Space pause
-            T theme  R rain  N sunrise  +/- train speed  Q / Esc quit
+            Soundings: 1/2/3 camera  T tour  R rain  N aurora  G guide  C commands  S pulse  P shader
+            Train: T theme  R rain  N sunrise  +/- speed     Q / Esc quit
             """;
 
         public static Options Parse(string[] args)
@@ -90,6 +98,10 @@ namespace Masrah.Playground
                     case "--help" or "-h": cli.Help = true; break;
                     case "--list": cli.List = true; break;
                     case "--film": cli.Film = true; break;
+                    case "--view": cli.View = Enum.Parse<Shot>(Choice("tour", "flight", "waterline", "dive"), true); break;
+                    case "--night": cli.Night = true; break;
+                    case "--rain": cli.Rain = true; break;
+                    case "--serial": cli.Serial = true; break;
                     case "--snapshot": cli.Snapshot = true; break;
                     case "--frames": cli.Frames = Count(1, 3600); cli.Snapshot = true; break;
                     case "--xray": cli.XRay = true; break;
@@ -112,7 +124,10 @@ namespace Masrah.Playground
                         break;
                 }
             }
-            if (cli.Film && cli.Demo != "train") throw new ArgumentException("--film is for the train scene.");
+            if (cli.Demo != "soundings" && (cli.Night || cli.Rain || cli.Serial || cli.View != Shot.Tour))
+                throw new ArgumentException("--night, --rain, --serial and --view are for Soundings.");
+            if (cli.Film && cli.Demo is not ("train" or "soundings")) throw new ArgumentException("--film is for Soundings or train.");
+            if (cli.Film && cli.View != Shot.Tour) throw new ArgumentException("--film uses the full tour.");
             if (cli.Film) cli.Duration ??= 20;
             return cli;
         }

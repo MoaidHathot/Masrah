@@ -38,7 +38,11 @@ try {
     if ($LASTEXITCODE) { throw 'Tool installation failed.' }
     $exe = Join-Path $tool $(if ($IsWindows) { 'masrah.exe' } else { 'masrah' })
     $list = & $exe --list
-    if ($LASTEXITCODE -or @($list).Count -ne 12) { throw 'Unexpected gallery contents.' }
+    if ($LASTEXITCODE -or @($list).Count -ne 13 -or $list[0] -notmatch '^soundings\s') { throw 'Unexpected gallery contents.' }
+    $hero = & $exe --snapshot --width 120 --height 40 --ascii --plain --night --rain
+    if ($LASTEXITCODE -or ($hero -join "`n") -notmatch 'PUGET SOUND.*RAIN') { throw 'Soundings failed to render.' }
+    $source = & $exe soundings --show-code --snapshot --ascii --plain
+    if ($LASTEXITCODE -or ($source -join "`n") -notmatch 'Soundings.cs') { throw 'Missing Soundings source.' }
     $shot = & $exe train --snapshot --width 120 --height 40 --ascii --plain
     if ($LASTEXITCODE -or ($shot -join "`n") -notmatch 'ELLIOTT BAY') { throw 'Train failed to render.' }
     $code = & $exe widgets --show-code --snapshot --ascii --plain

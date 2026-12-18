@@ -1,5 +1,5 @@
 param(
-    [ValidatePattern('^[a-z-]+$')] [string] $Scene = 'train',
+    [ValidatePattern('^[a-z-]+$')] [string] $Scene = 'soundings',
     [switch] $XRay
 )
 

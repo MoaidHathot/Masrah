@@ -18,5 +18,5 @@ try {
         $file = Join-Path $OutputDirectory "$id.$Version.nupkg"
         if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing $file" }
     }
-    Write-Host "dnx --source `"$OutputDirectory`" Masrah.Playground@$Version -- train"
+    Write-Host "dnx --source `"$OutputDirectory`" Masrah.Playground@$Version -- soundings"
 } finally { Pop-Location }

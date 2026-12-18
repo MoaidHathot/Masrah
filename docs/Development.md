@@ -8,6 +8,7 @@ dotnet test Masrah.slnx -c Release --no-build
 dotnet run --project examples/HelloWorld -c Release
 dotnet run --project examples/NightTrain -c Release
 dotnet run --project examples/Prompt -c Release
+dotnet run --project examples/Soundings -c Release -- waterline --night --rain
 dotnet run --project examples/Studio -c Release
 ./tools/pack.ps1
 ./tools/smoke-test.ps1
@@ -28,19 +29,20 @@ npm run preview
 npm run record
 ```
 
-Screenshots are written to `artifacts/preview`. `record` uses a single deterministic 240-frame `train --film` session at 12 FPS. The frame exporter uses form-feed separators. From the repository root with FFmpeg installed:
+Screenshots are written to `artifacts/preview`. `record` captures a single deterministic 240-frame `soundings --film` session at 144×46 and 12 FPS. Use `npm run record -- --train` for Midnight Express at 120×40. Both use form-feed separators. After recording Soundings, from the repository root with FFmpeg installed:
 
 ```powershell
-ffmpeg -y -framerate 12 -i artifacts/preview/film/%03d.png -filter_complex "[0:v]fps=10,scale=800:-1:flags=area,split[a][b];[a]palettegen=max_colors=160[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" -loop 0 docs/midnight-express.gif
+ffmpeg -y -framerate 12 -i artifacts/preview/film/%03d.png -filter_complex "[0:v]fps=8,scale=675:-1:flags=area,split[a][b];[a]palettegen=max_colors=144:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" -loop 0 examples/Soundings/tour.gif
 ```
 
-On Windows, `./tools/capture-windows-terminal.ps1 -Scene train` captures only the Windows Terminal window it creates. Use `-XRay` to include Spotlight. This requires an interactive desktop.
+On Windows, `./tools/capture-windows-terminal.ps1 -Scene soundings` captures only the Windows Terminal window it creates. Use `-XRay` to include Spotlight. This requires an interactive desktop.
 
 ## Benchmarks
 
 ```powershell
 dotnet run -c Release --project benchmarks -- --filter '*' --job short --inProcess --artifacts artifacts/benchmarks
 node tools/terminal-tests/cadence.mjs plasma 60
+node tools/terminal-tests/cadence.mjs soundings 60
 node tools/terminal-tests/cadence.mjs train 60
 ```
 

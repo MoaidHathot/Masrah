@@ -3,11 +3,15 @@
     <OutputType>Exe</OutputType>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>masrah</ToolCommandName>
-    <Description>Run the Masrah interactive terminal gallery: Midnight Express, graphics, widgets and real-time renderer X-ray.</Description>
+    <Description>Explore Soundings above and below Puget Sound, interactive widgets, graphics and real-time renderer X-ray.</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Masrah/Masrah.csproj" />
     <Compile Include="../../examples/NightTrain/City.cs" Link="Demos/City.cs" />
+    <Compile Include="../../examples/Soundings/*.cs" Exclude="../../examples/Soundings/Program.cs" Link="Demos/Soundings/%(Filename).cs" />
+    <EmbeddedResource Include="../../examples/Soundings/*.cs" Exclude="../../examples/Soundings/Program.cs">
+      <LogicalName>Source.Soundings.%(Filename).cs</LogicalName>
+    </EmbeddedResource>
     <EmbeddedResource Include="../../examples/NightTrain/City.cs;Demos/*.cs">
       <LogicalName>Source.%(Filename).cs</LogicalName>
     </EmbeddedResource>

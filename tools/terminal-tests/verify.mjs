@@ -101,7 +101,8 @@ async function finish(key = 'q') {
 
 async function previews() {
   const demos = run(['--list']).trimEnd().split(/\r?\n/).map(line => line.split(/\s/)[0]);
-  assert.equal(demos.length, 12);
+  assert.equal(demos.length, 13);
+  assert.equal(demos[0], 'soundings');
   for (const name of [...demos, 'source', 'sunset']) {
     const args = name === 'source' ? ['train', '--show-code'] : name === 'sunset' ? ['train', '--film'] : [name];
     const data = run([...args, '--snapshot', '--time', '0.65', '--width', '120', '--height', '40', '--color', 'truecolor']);
@@ -116,6 +117,25 @@ async function previews() {
 }
 
 async function live() {
+  await start(null, true, [dll, '--duration', '35', '--fps', '24']);
+  await wait('PUGET SOUND');
+  active.write('2nr');
+  await wait('RAIN');
+  active.write('g');
+  await wait('FIELD GUIDE');
+  await until(async () => packets > 0 && await images() > 0, 'native illustration over animated water');
+  await shot('field-guide');
+  active.write('gc');
+  await wait('Toggle Seattle rain');
+  active.write('rain\r');
+  await until(async () => !(await text()).includes('RAIN'), 'rain stops via command palette');
+  active.write('x');
+  await wait('SPOTLIGHT');
+  active.write(' ');
+  await until(async () => /Delta\s+0 bytes/.test(await text()), 'held Soundings emits no scene changes');
+  await finish();
+  console.log('PASS default Soundings, weather, field guide, commands and idle diff');
+
   await start('train');
   await wait('SEATTLE');
   await wait('NIGHT');
@@ -220,17 +240,21 @@ async function live() {
 
 async function film() {
   await mkdir(path.join(dir, 'film'), { recursive: true });
-  await reset(120, 40);
+  const train = process.argv.includes('--train');
+  const [cols, rows] = train ? [120, 40] : [144, 46];
+  await reset(cols, rows);
   // A single continuous Stage is essential: the spotlight measures adjacent
   // frames, not a succession of first paints from separate snapshot processes.
-  const frames = spawnSync(dotnet, [dll, 'train', '--film', '--frames', '240', '--fps', '12', '--color', 'truecolor'],
+  const frames = spawnSync(dotnet, [dll, train ? 'train' : 'soundings', '--film', '--frames', '240', '--fps', '12',
+    '--width', String(cols), '--height', String(rows), '--color', 'truecolor'],
     { cwd: root, env, timeout: 60000, encoding: 'utf8', maxBuffer: 96 * 1024 * 1024 });
   assert.equal(frames.status, 0, frames.stderr);
   const stream = frames.stdout.split('\x0c');
   assert.equal(stream.length, 240);
   for (const [index, data] of stream.entries()) {
     await write('\x1b[?25l\x1b[H' + data.trimEnd());
-    if (index === 134) assert.match(await text(), /Delta\s+0 bytes/);
+    if (train && index === 134) assert.match(await text(), /Delta\s+0 bytes/);
+    if (!train && index === 100) assert.match(await text(), /PUGET SOUND.*RAIN/);
     await shot('film/' + String(index).padStart(3, '0'));
   }
   console.log('PASS scripted recording');

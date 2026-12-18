@@ -7,7 +7,7 @@ public class PlaygroundTests
 {
     public static IEnumerable<object[]> Scenes()
     {
-        foreach (var name in new[] { "train", "plasma", "particles", "aquarium", "solar-system", "raytracing", "images", "dashboard", "widgets", "transitions", "forms", "station" })
+        foreach (var name in new[] { "soundings", "train", "plasma", "particles", "aquarium", "solar-system", "raytracing", "images", "dashboard", "widgets", "transitions", "forms", "station" })
         foreach (var (width, height) in new[] { (120, 40), (80, 24), (32, 12), (1, 1) })
             yield return [name, width, height];
     }

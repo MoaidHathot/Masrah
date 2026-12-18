@@ -1,25 +1,30 @@
 # Masrah · مسرح
 
-**Make your terminal put on a show.** Masrah is a .NET 10 library for interactive terminal applications, procedural graphics and animation. Start with a widget, mix in a pixel shader, or take control of the cell buffer. The core has no external runtime package dependencies.
+**Make your terminal put on a show.**
 
-![Midnight Express: a train crossing Seattle at night; Spotlight sweeps across the skyline to reveal the actual changes between frames.](https://raw.githubusercontent.com/MoaidHathot/Masrah/main/docs/midnight-express.gif)
+*From the peak of Mount Rainier to the depths of Puget Sound, rendered entirely in your terminal.*
 
-**Midnight Express** · `X` shows the renderer's work. `Space` stops the train. Watch the scene diff fall to zero bytes.
+![Soundings: a Seattle floatplane crosses Elliott Bay, an orca breaches, and the camera dives below the waves before surfacing under the aurora.](https://raw.githubusercontent.com/MoaidHathot/Masrah/main/examples/Soundings/tour.gif)
+
+**[Soundings](https://github.com/MoaidHathot/Masrah/tree/v0.2.0-alpha.2/examples/Soundings)** is Masrah's flagship demo. Follow a pair of orcas through the kelp, click a floatplane to open its illustrated field guide, or bring in a Seattle rain shower. Stay in **Flight** at night to watch the aurora reflect on the water as orcas breach at different distances. Press **X** to see which cells changed, then **Space** to freeze the scene and watch the delta fall to zero bytes.
+
+Masrah is a .NET 10 library for interactive terminal applications, procedural graphics and animation. Start with a widget, mix in a pixel shader, or take control of the cell buffer. The core has no external runtime package dependencies.
 
 ## Run the playground
 
-With the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or newer, run the alpha directly from NuGet:
+With the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or newer, run the [Playground](https://www.nuget.org/packages/Masrah.Playground/0.2.0-alpha.2) directly from NuGet. Soundings starts at a target of 60 FPS. Try a truecolor terminal at 120×40 or larger.
 
 ```sh
-dnx Masrah.Playground@0.2.0-alpha.1 -- train
+dnx Masrah.Playground@0.2.0-alpha.2
+dnx Masrah.Playground@0.2.0-alpha.2 -- soundings --view flight --night
+dnx Masrah.Playground@0.2.0-alpha.2 -- soundings --view waterline --night --rain
 ```
 
-Try `-- --list`, `-- forms`, `-- station`, `-- plasma`, `-- images` or `-- train --show-code`. From a clone, you can also run the project or try a local package:
+Try `-- --list` for all exhibits or `-- train` for Midnight Express. From a checkout:
 
 ```sh
-dotnet run --project src/Masrah.Playground -c Release -- train
-dotnet pack Masrah.slnx -c Release
-dnx --source ./artifacts/packages Masrah.Playground@0.2.0-alpha.1 -- train
+dotnet run --project src/Masrah.Playground -c Release
+dotnet run --project src/Masrah.Playground -c Release -- soundings --view flight --night
 ```
 
 | Control | Action |
@@ -28,18 +33,22 @@ dnx --source ./artifacts/packages Masrah.Playground@0.2.0-alpha.1 -- train
 | **[ / ]** | Previous / next exhibit outside interactive control demos |
 | **F2** | Open the running exhibit's C# source. Arrows and Page Up/Down scroll. |
 | **X / F** | Spotlight: changed-cell heat map / byte counters |
-| **Space / T** | Pause / change palette outside interactive control demos |
+| **Space** | Pause or resume animation |
+| **1 / 2 / 3 / T** | Soundings: Flight, Waterline, Dive or toggle the automatic tour |
+| **N / R** | Soundings: moving aurora / wind-driven rain |
+| **G / C / S** | Soundings: field guide / commands / sonar pulse |
+| **P** | Soundings: compare parallel and ordered underwater lighting |
 | **R / N / + / −** | Train: rain / sunrise / speed |
 | **Esc** | Close an overlay or exit the playground |
 
-Use `--no-motion`, `--no-mouse`, `--ascii`, `--image blocks`, `--fps 24` or `--color 256` as needed. `--film` runs a scripted twenty-second train showcase. Output to a pipe defaults to one escape-free snapshot. `NO_COLOR`, `NO_MOTION`, `REDUCE_MOTION`, `TERM=dumb` and CI are respected.
+Use `--no-motion`, `--no-mouse`, `--ascii`, `--image blocks`, `--fps 24` or `--color 256` as needed. `--film` runs the twenty-second Soundings sequence above; `train --film` runs the original train showcase. Output to a pipe defaults to one escape-free snapshot. `NO_COLOR`, `NO_MOTION`, `REDUCE_MOTION`, `TERM=dumb` and CI are respected.
 
 ## Your first stage
 
 In a .NET 10 or newer console app, add the core library:
 
 ```sh
-dotnet add package Masrah --version 0.2.0-alpha.1
+dotnet add package Masrah --version 0.2.0-alpha.2
 ```
 
 For local development you can also reference `src/Masrah/Masrah.csproj` directly. All of the examples below use public APIs.
@@ -55,7 +64,7 @@ var greeting = Panel.Rounded(Stack.Vertical(
 return await Stage.RunAsync(frame => frame.Center(greeting));
 ```
 
-Run this [Hello World](examples/HelloWorld/Program.cs) with `dotnet run --project examples/HelloWorld`. The host owns terminal setup, input, resize, animation time, frame pacing and cleanup. Static scenes are drawn on demand. The host targets 60 FPS when animation is requested; the gallery runs at 30 FPS by default.
+Run this [Hello World](examples/HelloWorld/Program.cs) with `dotnet run --project examples/HelloWorld`. The host owns terminal setup, input, resize, animation time, frame pacing and cleanup. Static scenes are drawn on demand. The host and Playground target 60 FPS by default. Use `--fps 30` or `--fps 24` in the Playground for slower terminals.
 
 ### Compose a form with an animation
 
@@ -96,11 +105,11 @@ var result = await Form.Create("Watch a video")
 if (result is not null) Console.WriteLine(result.Text("url"));
 ```
 
-To mix controls into a scene, keep the instances and call `f.Center(form)` or `f.Widget(control, area)`. See the [controls guide](https://github.com/MoaidHathot/Masrah/blob/v0.2.0-alpha.1/docs/Controls.md) for two-way binding, async validation, overlays, virtual lists and custom input handling. Run the exhibits from NuGet or the standalone prompt from a clone:
+To mix controls into a scene, keep the instances and call `f.Center(form)` or `f.Widget(control, area)`. See the [controls guide](https://github.com/MoaidHathot/Masrah/blob/v0.2.0-alpha.2/docs/Controls.md) for two-way binding, async validation, overlays, virtual lists and custom input handling. Run the exhibits from NuGet or the standalone prompt from a clone:
 
 ```sh
-dnx Masrah.Playground@0.2.0-alpha.1 -- forms
-dnx Masrah.Playground@0.2.0-alpha.1 -- station
+dnx Masrah.Playground@0.2.0-alpha.2 -- forms
+dnx Masrah.Playground@0.2.0-alpha.2 -- station
 dotnet run --project examples/Prompt -c Release
 ```
 
@@ -162,7 +171,7 @@ Native images are negotiated at runtime, including in Windows Terminal 1.22+. St
 | --- | --- |
 | ![Form with a live preview](https://raw.githubusercontent.com/MoaidHathot/Masrah/main/docs/forms.png) | ![Tabs, table, menu and chart](https://raw.githubusercontent.com/MoaidHathot/Masrah/main/docs/station.png) |
 
-All twelve exhibits: `train`, `particles`, `plasma`, `aquarium`, `solar-system`, `raytracing`, `dashboard`, `widgets`, `images`, `transitions`, `forms` (Ctrl+P commands, Ctrl+R reset) and `station` (tabs, table, tree, Markdown and a million-row log).
+All thirteen exhibits: [soundings](examples/Soundings), [train](docs/midnight-express.gif), `particles`, `plasma`, `aquarium`, `solar-system`, `raytracing`, `dashboard`, `widgets`, `images`, `transitions`, `forms` (Ctrl+P commands, Ctrl+R reset) and `station` (tabs, table, tree, Markdown and a million-row log).
 
 ## Packages
 

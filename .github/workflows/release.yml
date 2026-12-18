@@ -127,4 +127,4 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
           args=(--verify-tag --title "Masrah $VERSION" --generate-notes)
           if [[ "$VERSION" == *-* ]]; then args+=(--prerelease); fi
-          gh release create "$tag" "${args[@]}" --notes "Run Midnight Express: \`dnx Masrah.Playground@$VERSION -- train\`"
+          gh release create "$tag" "${args[@]}" --notes "Explore Puget Sound: \`dnx Masrah.Playground@$VERSION -- soundings\`"

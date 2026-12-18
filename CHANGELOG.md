@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0-alpha.2
+
+- Soundings opens the Playground with a Puget Sound tour, a clickable field guide, breach particles, animated aurora and wind-driven rain. Use `1`/`2`/`3` for camera views and `R`/`N` for weather and light. Midnight Express remains available as `train`.
+- The Playground now uses the engine's 60 FPS default. Use `--fps 30` or `--fps 24` for slower terminals.
+- The Great Wheel turns, the Space Needle and downtown windows light up, and a lighthouse beam sweeps the waterfront. Breaching orcas are clipped at the waterline so reflected light continues across the foreground.
+- Water reflections now follow the Space Needle elevator, city lights and aurora. Orcas breach at different distances and two floatplanes cross on independent near and far routes.
+
 ## 0.2.0-alpha.1
 
 - Added composable inputs, choice controls, menus, command palettes, modal dialogs, tooltips, notifications, tables, trees, virtual lists, read-only file browsing, charts and a Markdown viewer.
