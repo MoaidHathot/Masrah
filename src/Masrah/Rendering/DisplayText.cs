@@ -72,7 +72,11 @@ public static class DisplayText
         if (category is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark or UnicodeCategory.Format
             or UnicodeCategory.Control)
             return 0;
-        if (grapheme.Contains('\uFE0F'))
+        // A pair of regional indicators forms one flag; a lone one is a narrow symbol.
+        if (first.Value is >= 0x1F1E6 and <= 0x1F1FF && grapheme.Length >= 4 &&
+            Rune.DecodeFromUtf16(grapheme[2..], out var second, out _) == System.Buffers.OperationStatus.Done &&
+            second.Value is >= 0x1F1E6 and <= 0x1F1FF) return 2;
+        if (grapheme.Contains('\uFE0F') || grapheme.Contains('\u20E3'))
             return 2;
         return IsWide(first.Value) ? 2 : 1;
     }

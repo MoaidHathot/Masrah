@@ -2,15 +2,46 @@ using System.Globalization;
 using Masrah;
 using Masrah.Examples;
 using Masrah.Playground;
+using Masrah.Testing;
 
 try
 {
+    if (Console.IsOutputRedirected) Console.OutputEncoding = new System.Text.UTF8Encoding(false);
     var cli = Options.Parse(args);
     if (cli.Help) { Console.WriteLine(Options.HelpText); return 0; }
     var gallery = new Gallery(cli.Film);
     if (cli.List) { Console.WriteLine(gallery.List()); return 0; }
     var stage = gallery.Create(cli);
     var caps = TerminalCapabilities.Detect(cli.Display);
+    if (cli.Inspect) stage.Diagnostics.Inspecting = true;
+    if (cli.ReplayPath != null)
+    {
+        using var source = File.OpenRead(cli.ReplayPath);
+        var replay = Replay.Load(source);
+        var test = StageTest.Create(stage);
+        replay.Play(test);
+        Console.WriteLine(test.Text);
+        return 0;
+    }
+    if (cli.Output != null) { Exporter.Write(stage, cli); return 0; }
+    if (cli.Linear)
+    {
+        var canvas = stage.RenderAt(cli.Width, cli.Height, TimeSpan.FromSeconds(cli.Time), snapshot: true);
+        var text = stage.Input.LinearText();
+        Console.WriteLine(text.Length == 0 ? canvas.ToPlainText() : text);
+        return 0;
+    }
+    if (cli.InlineRows > 0) return await stage.RunInlineAsync(cli.InlineRows);
+    if (cli.RecordPath != null)
+    {
+        if (!caps.Interactive || cli.Snapshot) throw new ArgumentException("Recording requires a live interactive terminal.");
+        using var target = File.Open(cli.RecordPath, FileMode.CreateNew, FileAccess.Write);
+        var recorder = new Replay();
+        stage.Observer = recorder;
+        var code = await stage.RunAsync();
+        recorder.Save(target);
+        return code;
+    }
     if (cli.Snapshot || cli.Frames > 1 || !caps.Interactive)
     {
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
@@ -26,7 +57,7 @@ try
     }
     return await stage.RunAsync();
 }
-catch (ArgumentException e)
+catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
 {
     Console.Error.WriteLine(e.Message);
     Console.Error.WriteLine("Try masrah --help");
@@ -52,6 +83,12 @@ namespace Masrah.Playground
         public int Frames { get; private set; } = 1;
         public bool Code { get; private set; }
         public bool XRay { get; private set; }
+        public bool Inspect { get; private set; }
+        public bool Linear { get; private set; }
+        public int InlineRows { get; private set; }
+        public string? Output { get; private set; }
+        public string? RecordPath { get; private set; }
+        public string? ReplayPath { get; private set; }
         public int Width { get; private set; } = 120;
         public int Height { get; private set; } = 40;
         public double Time { get; private set; } = 0;
@@ -62,8 +99,16 @@ namespace Masrah.Playground
 
             masrah [scene] [options]           Default scene: soundings
             --list                             List all scenes
+            lumina / atelier / skyport         Commands / controls / responsive workspaces
+            studio                             Motion editor: H guide, F3 commands, F6 file
             --show-code                        Open the embedded C# source
             --xray                             Inspect changes and UTF-8 bytes
+            --inspect                          F12 layout, input and timing inspector
+            --linear                           Print semantic labels instead of a screen
+            --inline rows                      Keyboard-only region in normal scrollback
+            --export path                      New .png .gif .svg .html .cast .ansi file
+                                               Studio also supports .cs and .json
+            --record path / --replay path      Save input trace / reproduce final frame
             --film                             20-second Soundings, Acre, train or Prism replay
             --level 1..8                       Starting room for prism
             --view tour|flight|waterline|dive   Soundings camera
@@ -72,7 +117,7 @@ namespace Masrah.Playground
             --rain                             Soundings: Seattle rain
             --snapshot --width 120 --height 40 --time 0.5
             --frames N                         Export N frames, separated by form feed
-            --color auto|truecolor|256|16|none   --image auto|sixel|blocks
+            --color auto|truecolor|256|16|none   --image auto|sixel|kitty|iterm|blocks
             --ascii  --no-motion  --no-mouse   --duration seconds  --fps 1..120 (default: 60)
 
             [ / ] browse  F1 gallery  F2 source  X x-ray  F stats  Space pause
@@ -114,13 +159,19 @@ namespace Masrah.Playground
                     case "--snapshot": cli.Snapshot = true; break;
                     case "--frames": cli.Frames = Count(1, 3600); cli.Snapshot = true; break;
                     case "--xray": cli.XRay = true; break;
+                    case "--inspect": cli.Inspect = true; break;
+                    case "--inline": cli.InlineRows = Count(1, 160); break;
+                    case "--linear": cli.Linear = true; break;
+                    case "--export": cli.Output = Value(); break;
+                    case "--record": cli.RecordPath = Value(); break;
+                    case "--replay": cli.ReplayPath = Value(); break;
                     case "--show-code": cli.Code = true; break;
                     case "--time": cli.Time = Seconds(0); break;
                     case "--duration": cli.Duration = Seconds(0.1); break;
                     case "--width": cli.Width = Count(10, 400); break;
                     case "--height": cli.Height = Count(4, 160); break;
                     case "--color": cli.Display = cli.Display with { Color = Choice("auto", "truecolor", "256", "16", "none") }; break;
-                    case "--image": cli.Display = cli.Display with { Image = Choice("auto", "sixel", "blocks") }; break;
+                    case "--image": cli.Display = cli.Display with { Image = Choice("auto", "sixel", "kitty", "iterm", "blocks") }; break;
                     case "--fps": cli.Display = cli.Display with { Fps = Count(1, 120) }; break;
                     case "--no-mouse": cli.Display = cli.Display with { NoMouse = true }; break;
                     case "--no-motion": cli.Display = cli.Display with { NoMotion = true }; break;
@@ -133,6 +184,9 @@ namespace Masrah.Playground
                         break;
                 }
             }
+            if (new[] { cli.Output != null, cli.RecordPath != null, cli.ReplayPath != null, cli.Linear, cli.InlineRows != 0 }.Count(x => x) > 1 ||
+                cli.Snapshot && (cli.RecordPath != null || cli.ReplayPath != null || cli.InlineRows > 0))
+                throw new ArgumentException("Choose a single output mode.");
             if (cli.Demo != "soundings" && cli.Rain) throw new ArgumentException("--rain is for Soundings.");
             if (cli.Demo is not ("soundings" or "acre") && (cli.Night || cli.Serial || view != null))
                 throw new ArgumentException("--night, --serial and --view are for Soundings or Acre.");

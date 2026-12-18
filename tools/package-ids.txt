@@ -1,0 +1,10 @@
+Masrah
+Masrah.Imaging.Stb
+Masrah.Testing
+Masrah.Workspaces
+Masrah.Creative
+Masrah.Export
+Masrah.Globalization
+Masrah.ThreeD
+Masrah.Playground
+Masrah.Templates

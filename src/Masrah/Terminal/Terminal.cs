@@ -4,6 +4,11 @@ namespace Masrah;
 public sealed class Terminal : IDisposable
 {
     private static int leased;
+    internal static void Acquire()
+    {
+        if (Interlocked.Exchange(ref leased, 1) != 0) throw new InvalidOperationException("The terminal is already owned by a live session.");
+    }
+    internal static void Release() => Volatile.Write(ref leased, 0);
     private bool disposed;
     private readonly TerminalSession session;
     private readonly DisplayOptions options;
@@ -17,17 +22,19 @@ public sealed class Terminal : IDisposable
     public AnsiWriter Writer { get; }
     public TerminalInput Input { get; }
     public (int Width, int Height) Size => lastSize;
-    public bool NativeImages => reports.UseSixel(options, Capabilities.Ascii);
+    public bool NativeImages => probe && (Writer.Protocol != ImageProtocol.Sixel || reports.UseSixel(options, Capabilities.Ascii));
+    public TerminalReports Reports => reports;
 
     private Terminal(TerminalSession session, DisplayOptions options, TerminalCapabilities capabilities)
     {
         this.session = session;
         this.options = options;
         Capabilities = capabilities;
-        Writer = new AnsiWriter(capabilities.Colors, capabilities.Hyperlinks, capabilities.SynchronizedUpdates);
+        Writer = new AnsiWriter(capabilities.Colors, capabilities.Hyperlinks, capabilities.SynchronizedUpdates)
+        { Protocol = NativeImageProtocol.Select(options, Environment.GetEnvironmentVariable) };
         Input = new TerminalInput(reports);
         output = Console.OpenStandardOutput();
-        probe = !capabilities.Ascii && options.Image != "blocks";
+        probe = capabilities.Colors != ColorMode.None && !capabilities.Ascii && options.Image != "blocks";
     }
 
     public static Terminal Open(DisplayOptions? options = null) => TryOpen(options)
@@ -38,7 +45,7 @@ public sealed class Terminal : IDisposable
         options ??= new DisplayOptions(NoMouse: true);
         var capabilities = TerminalCapabilities.Detect(options);
         if (!capabilities.Interactive) return null;
-        if (Interlocked.Exchange(ref leased, 1) != 0) throw new InvalidOperationException("The terminal is already owned by a live session.");
+        Acquire();
         TerminalSession? session = null;
         try
         {

@@ -26,15 +26,23 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
     private bool[] damage = [];
     public ReadOnlySpan<bool> Damage => damage;
     public RenderStats Stats { get; private set; }
+    public int CachedSixels => Sixels.Count;
+    public int CachedSixelBytes => Sixels.Retained;
     private CellPixels previousImagePixels;
     private bool? previousSixelMode;
 
     public CellPixels ImagePixels { get; set; } = new(10, 20);
+    public ImageProtocol Protocol { get; set; }
+    private ImageProtocol previousProtocol;
+    private Dictionary<ImagePlacement, int>? kittyIds;
+    private int nextId;
     public bool? SixelDisplayMode { get; set; }
     public bool EmittedNativeImage { get; private set; }
     public string RestoreSixelMode => SixelDisplayMode switch
     {
-        true => "\x1b[?80h", false => "\x1b[?80l", _ => "\x1b[?80r"
+        true => "\x1b[?80h",
+        false => "\x1b[?80l",
+        _ => "\x1b[?80r"
     };
 
     // Forces a complete repaint on the next frame (after a modal closes, for example).
@@ -63,14 +71,13 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
     /// <summary>UTF-8 diff, valid until the next operation on this writer. One writer per output.</summary>
     public ReadOnlySpan<byte> RenderUtf8(Canvas canvas)
     {
-        if (colors == ColorMode.None) throw new InvalidOperationException("Use Snapshot or ToPlainText for a non-ANSI target.");
         if (canvas.Images.Count != 0 && !ImagePixels.IsValid) throw new InvalidOperationException("Invalid terminal cell size.");
         builder.Clear();
         hasStyle = false;
         link = null;
         var cells = canvas.Cells;
         var resized = previous.Length != cells.Length || previousWidth != canvas.Width;
-        var everyImageChanged = resized || ImagePixels != previousImagePixels || SixelDisplayMode != previousSixelMode;
+        var everyImageChanged = resized || ImagePixels != previousImagePixels || SixelDisplayMode != previousSixelMode || Protocol != previousProtocol;
         var hasImages = canvas.Images.Count != 0 || previousImages.Count != 0;
         if (hasImages)
         {
@@ -126,6 +133,13 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
             return builder.Written;
         }
         if (synchronizedUpdates) builder.Append(BeginFrame);
+        if (kittyIds is { Count: > 0 })
+        {
+            foreach (var old in previousImages)
+                if ((everyImageChanged || !canvas.Images.Contains(old)) && kittyIds.Remove(old, out var imageId))
+                    builder.Append("\x1b_Ga=d,d=I,q=2,i=").Append(imageId).Append("\x1b\\");
+        }
+        previousProtocol = Protocol;
         if (resized) builder.Append("\x1b[0m\x1b[2J"u8);
         for (var y = 0; y < canvas.Height; y++)
         {
@@ -174,6 +188,13 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
                 continue;
             var image = canvas.Images[i];
             imagesSent++;
+            if (Protocol != ImageProtocol.Sixel)
+            {
+                var id = 0;
+                if (Protocol == ImageProtocol.Kitty) (kittyIds ??= [])[image] = id = ++nextId;
+                NativeImageProtocol.Write(builder, image, ImagePixels, Protocol, id);
+                continue;
+            }
             var encoded = Sixels.Encode(image.Image, image.Columns * ImagePixels.Width, image.Rows * ImagePixels.Height,
                 image.Matte, Math.Min(ImagePixels.Width, ImagePixels.Height) * image.CornerRadius, image.Fit);
             builder.Append("\u001b7");
@@ -220,13 +241,13 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
     private void Mark(Canvas canvas, ImagePlacement image, byte value)
     {
         for (var row = Math.Max(0, image.Y); row < Math.Min(canvas.Height, image.Y + image.Rows); row++)
-        for (var col = Math.Max(0, image.X); col < Math.Min(canvas.Width, image.X + image.Columns); col++)
-        {
-            var index = row * canvas.Width + col;
-            // A stable image wins over a repaint request from an old, overlapping placement.
-            if (value == Protected || mask[index] != Protected)
-                mask[index] = value;
-        }
+            for (var col = Math.Max(0, image.X); col < Math.Min(canvas.Width, image.X + image.Columns); col++)
+            {
+                var index = row * canvas.Width + col;
+                // A stable image wins over a repaint request from an old, overlapping placement.
+                if (value == Protected || mask[index] != Protected)
+                    mask[index] = value;
+            }
     }
 
     private void WriteStyle(CellStyle next)
@@ -256,8 +277,8 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
         }
         if (!hasStyle || paper != cell.Background)
         {
+            WriteColor(cell.Background, true);
             paper = cell.Background;
-            WriteColor(paper, true);
         }
         hasStyle = true;
         if (hyperlinks && link != cell.Link)
@@ -287,6 +308,10 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
     {
         switch (colors)
         {
+            case ColorMode.None:
+                if (background && (color.Luminance >= .42) != (hasStyle && paper.Luminance >= .42))
+                    builder.Append(color.Luminance >= .42 ? "\x1b[7m"u8 : "\x1b[27m"u8);
+                break;
             case ColorMode.TrueColor:
                 builder.AppendColor(color, background);
                 break;

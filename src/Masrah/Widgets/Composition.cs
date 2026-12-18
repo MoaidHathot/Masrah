@@ -35,11 +35,11 @@ public sealed record BigText(string Value, bool Animated = false, TitleEffect Ef
         try
         {
             if (area.Width < Width || area.Height < Height)
-                frame.Canvas.GradientText(area.X, area.Y, Value, theme, Animated ? frame.Seconds * 0.03 : 0);
-            else PixelFont.Draw(frame.Canvas, area.X, area.Y, Value, theme, Animated ? frame.Seconds : 0, Effect, shadow: false);
+                frame.Canvas.GradientText(area.X, area.Y, Value, theme, Animated && !frame.ReducedMotion ? frame.Seconds * 0.03 : 0);
+            else PixelFont.Draw(frame.Canvas, area.X, area.Y, Value, theme, Animated && !frame.ReducedMotion ? frame.Seconds : 0, Effect, shadow: false);
         }
         finally { frame.Canvas.PopClip(); }
-        if (Animated) frame.RequestNextFrame();
+        if (Animated && !frame.ReducedMotion) frame.RequestNextFrame("BigText");
     }
 }
 
@@ -52,7 +52,7 @@ public sealed record Progress(double? Value, int Width = 30, bool IsAnimated = f
     public void Draw(Frame frame, Rect area)
     {
         if (area.IsEmpty) return;
-        var animate = IsAnimated || Value is null;
+        var animate = !frame.ReducedMotion && (IsAnimated || Value is null);
         Widgets.Progress(frame.Canvas, area.X, area.Y, area.Width, Value, IsRainbow ? Themes.Synthwave : frame.Theme,
             animate ? frame.Seconds : 0, frame.Theme.Panel);
         if (animate) frame.RequestNextFrame();

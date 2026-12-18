@@ -1,7 +1,7 @@
 namespace Masrah;
 
 /// <summary>Measures the undecorated scene. Terminal.Present separately measures actual output including the HUD.</summary>
-public sealed class Spotlight
+public sealed partial class Spotlight
 {
     private AnsiWriter? live;
     private AnsiWriter? diff;
@@ -44,7 +44,7 @@ public sealed class Spotlight
         var travel = frame.Paused || frame.Snapshot ? 1 : frame.Delta.TotalSeconds * 1.5;
         sweep += Math.Clamp(goal - sweep, -travel, travel);
         if (sweep != goal) frame.RequestNextFrame();
-        var hidden = !ShowStats && !XRay && sweep == 0;
+        var hidden = !ShowStats && !XRay && !Inspecting && sweep == 0;
         if (hidden)
         {
             samples = 0;
@@ -83,6 +83,7 @@ public sealed class Spotlight
         if (terminal is not null)
         {
             diff.Sixels = terminal.Writer.Sixels;
+            diff.Protocol = terminal.Writer.Protocol;
             diff.ImagePixels = terminal.Writer.ImagePixels;
             diff.SixelDisplayMode = terminal.Writer.SixelDisplayMode;
         }
@@ -102,9 +103,12 @@ public sealed class Spotlight
             wasVisible = false;
             return canvas;
         }
+        var encodeStart = Inspecting ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         diff.RenderUtf8(canvas);
+        if (Inspecting) EncodeTime = System.Diagnostics.Stopwatch.GetElapsedTime(encodeStart);
         full ??= new(next.Item1, next.Item2, next.Item3);
         full.Sixels = diff.Sixels;
+        full.Protocol = diff.Protocol;
         full.ImagePixels = diff.ImagePixels;
         full.SixelDisplayMode = diff.SixelDisplayMode;
         full.Invalidate();
@@ -141,18 +145,18 @@ public sealed class Spotlight
         var hot = Rgb.Hex(0x77fff0);
         var night = Rgb.Hex(0x030c19);
         for (var y = 0; y < canvas.Height; y++)
-        for (var x = 0; x < canvas.Width; x++)
-        {
-            var i = y * canvas.Width + x;
-            heat[i] = diff.Damage[i] ? 1 : frame.Paused ? 0 : heat[i] * fade;
-            var d = edge - x - (canvas.Height - y) * 0.4;
-            if (d < 0) continue;
-            ref var cell = ref overlay.Cells[i];
-            var amount = d < 1.5 && sweep < 1 ? 1 : heat[i];
-            var ink = Rgb.Lerp(night, cold, 0.15 + cell.Foreground.Luminance);
-            var paper = Rgb.Lerp(night, cold, cell.Background.Luminance);
-            cell = cell with { Foreground = Rgb.Lerp(ink, Rgb.White, amount), Background = Rgb.Lerp(paper, hot, amount * 0.85), Link = null };
-        }
+            for (var x = 0; x < canvas.Width; x++)
+            {
+                var i = y * canvas.Width + x;
+                heat[i] = diff.Damage[i] ? 1 : frame.Paused ? 0 : heat[i] * fade;
+                var d = edge - x - (canvas.Height - y) * 0.4;
+                if (d < 0) continue;
+                ref var cell = ref overlay.Cells[i];
+                var amount = d < 1.5 && sweep < 1 ? 1 : heat[i];
+                var ink = Rgb.Lerp(night, cold, 0.15 + cell.Foreground.Luminance);
+                var paper = Rgb.Lerp(night, cold, cell.Background.Luminance);
+                cell = cell with { Foreground = Rgb.Lerp(ink, Rgb.White, amount), Background = Rgb.Lerp(paper, hot, amount * 0.85), Link = null };
+            }
         if (canvas.Width >= 36 && canvas.Height >= 8)
         {
             var extended = canvas.Height >= 12;
@@ -171,6 +175,7 @@ public sealed class Spotlight
                     overlay.Set(i + 3, 7, bars[Math.Clamp((int)Math.Ceiling(8 * ratios[i]), 0, 8)], hot);
             }
         }
+        if (Inspecting) Inspect(overlay, canvas, frame);
         return overlay;
     }
 }

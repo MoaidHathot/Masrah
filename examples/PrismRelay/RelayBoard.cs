@@ -80,7 +80,9 @@ public sealed class RelayBoard
     public int Par { get; }
     public int Powered { get; private set; }
     public int GoalCount => targets.Length;
-    public bool Solved => Powered == GoalCount;
+    public bool Solved => GoalCount > 0 && Powered == GoalCount;
+    public bool Solvable => solutions.Count > 0;
+    public int SolutionCount => solutions.Count;
     internal int Orientation => orientation;
     public ReadOnlySpan<int> Rotors => rotors;
     public ReadOnlySpan<int> Targets => targets;
@@ -101,11 +103,29 @@ public sealed class RelayBoard
     private readonly int[] queue = new int[Cells * 4 * 3];
     private int tail;
 
-    public RelayBoard(int level)
+    public RelayBoard(int level) : this(level, level >= 1 && level <= LevelCount ? Rooms[level - 1]
+        : throw new ArgumentOutOfRangeException(nameof(level))) { }
+
+    public const string Tools = @"./\SZ#+RGBrgybmcw";
+    public string Share() => "PR1:" + string.Create(Cells, this, static (span, board) =>
     {
-        if (level < 1 || level > LevelCount) throw new ArgumentOutOfRangeException(nameof(level));
+        for (var i = 0; i < span.Length; i++) span[i] = board.Tile(i);
+    });
+
+    // Incomplete diagrams are valid during editing. Never enumerate an unbounded search space.
+    public static RelayBoard Import(string text)
+    {
+        var raw = text.Trim();
+        if (!raw.StartsWith("PR1:", StringComparison.Ordinal) || raw.Length != Cells + 4 || raw.AsSpan(4).ContainsAnyExcept(Tools.AsSpan()))
+            throw new FormatException("Expected PR1: and 54 optical tiles.");
+        if (raw.Skip(4).Count(c => c is '/' or '\\' or 'S' or 'Z') > 12) throw new FormatException("At most 12 rotors per circuit.");
+        return new(0, new("Workshop", "Power all the rings.", 0, Enumerable.Range(0, Rows).Select(i => raw.Substring(4 + i * Columns, Columns)).ToArray()));
+    }
+
+    private RelayBoard(int level, Layout diagram)
+    {
         Level = level;
-        layout = Rooms[level - 1];
+        layout = diagram;
         if (layout.Map.Length != Rows || layout.Map.Any(row => row.Length != Columns))
             throw new InvalidOperationException($"Invalid grid in {Title}.");
         map = string.Concat(layout.Map);
@@ -113,7 +133,7 @@ public sealed class RelayBoard
         rotors = cells.Where(i => map[i] is '/' or '\\' or 'S' or 'Z').ToArray();
         targets = cells.Where(i => char.IsAsciiLetterLower(map[i])).ToArray();
         sources = cells.Where(i => map[i] is 'R' or 'G' or 'B').ToArray();
-        if (rotors.Length is 0 or > 12 || targets.Length == 0 || layout.Scramble >= 1 << rotors.Length)
+        if (rotors.Length > 12 || level != 0 && (rotors.Length == 0 || targets.Length == 0) || layout.Scramble >= 1 << rotors.Length)
             throw new InvalidOperationException($"Invalid optics in {Title}.");
         for (var i = 0; i < rotors.Length; i++) bit[rotors[i]] = 1 << i;
 
@@ -125,8 +145,8 @@ public sealed class RelayBoard
             if (Solved) solutions.Add(mask);
         }
         Reset();
-        if (solutions.Count == 0 || Solved) throw new InvalidOperationException($"Invalid puzzle in {Title}.");
-        Par = BitOperations.PopCount((uint)NearestChanges());
+        if (level != 0 && (!Solvable || Solved)) throw new InvalidOperationException($"Invalid puzzle in {Title}.");
+        Par = Solvable ? BitOperations.PopCount((uint)NearestChanges()) : -1;
     }
 
     public char Tile(int index) => (orientation & bit[index]) == 0 ? map[index] : map[index] switch
@@ -169,7 +189,7 @@ public sealed class RelayBoard
     }
 
     /// <summary>One turn on a shortest route from the current board, or -1 if solved.</summary>
-    public int Hint() => Solved ? -1 : rotors[BitOperations.TrailingZeroCount((uint)NearestChanges())];
+    public int Hint() => Solved || !Solvable ? -1 : rotors[BitOperations.TrailingZeroCount((uint)NearestChanges())];
 
     private int NearestChanges()
     {

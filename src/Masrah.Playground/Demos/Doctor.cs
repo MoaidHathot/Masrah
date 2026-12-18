@@ -1,0 +1,40 @@
+namespace Masrah.Playground;
+
+public sealed class Doctor : Scene
+{
+    private string last = "Press a key, click, scroll or paste to test input.";
+    private readonly RgbImage target = new(2, 2, [255, 200, 20, 255, 70, 140, 60, 240, 240, 120, 80, 255]);
+    public override void OnInput(InputEvent input)
+    {
+        last = input switch
+        {
+            KeyInput k => $"Key: {k.Modifiers} {k.Key}",
+            MouseInput m => $"Pointer: {m.Kind} {m.X},{m.Y} button {m.Button}",
+            PasteInput p => $"Paste: {p.Text.Length} UTF-16 units",
+            _ => last
+        };
+    }
+    public override void Draw(Frame f)
+    {
+        var box = f.Panel(f.Bounds.Center(82, 23), " TERMINAL DIAGNOSTICS ");
+        var caps = f.Capabilities;
+        var t = f.Theme;
+        var reports = f.Reports;
+        var cell = f.CellSize is { } pixels ? $"{pixels.Width} x {pixels.Height} ({(reports?.PixelsFresh == true ? "reported" : "configured/default")})" : "unknown";
+        var terminal = Environment.GetEnvironmentVariable("TERM_PROGRAM") ?? Environment.GetEnvironmentVariable("TERM") ?? "unknown";
+        f.Text(box, $"Terminal hint   {terminal}", t.Primary, CellStyle.Bold);
+        f.Text(box.Row(1), $"Drawable cells  {f.Bounds.Width} x {f.Bounds.Height}");
+        f.Text(box.Row(2), $"Cell pixels     {cell}");
+        f.Text(box.Row(3), $"Color policy    {caps.Colors}   /   {(caps.Ascii ? "ASCII" : "Unicode")}");
+        f.Text(box.Row(4), $"Sixel report    {(reports?.DeviceAttributesReceived != true ? "unknown" : reports.Sixel ? "supported" : "not advertised")}");
+        f.Text(box.Row(5), $"Current images  {f.NativeProtocol?.ToString() ?? "block fallback"}");
+        f.Text(box.Row(6), $"Links (hint)    {caps.Hyperlinks}   Sync (hint)   {caps.SynchronizedUpdates}");
+        f.Text(box.Row(7), $"Reduced motion  {caps.ReducedMotion}   Interactive   {caps.Interactive}");
+        f.Text(box.Row(9), "VISUAL TEST   /   look for a smooth ramp and four image colors", t.Accent);
+        for (var i = 0; i < box.Width; i++) f.Canvas.Set(box.X + i, box.Y + 10, '=', t.Spectrum(i / (double)box.Width));
+        f.Text(box.Row(12), "Widths: [ABC] [abc] [123] [大x]  /  ▘▝▖▗  ⣿⣷⣤⣀  █▇▅▂");
+        f.Image(box.Row(13, 4).SplitLeft(12).Left, target, ImageFit.Stretch);
+        f.Text(box.Row(18), last, t.Success);
+        f.Text(box.Row(19), "Esc exit. Try --ascii, --color 16 or --image blocks.", t.Muted);
+    }
+}

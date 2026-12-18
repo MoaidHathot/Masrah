@@ -14,7 +14,7 @@ Push-Location $root
 try {
     & dotnet pack Masrah.slnx -c Release "-p:Version=$Version" --output $OutputDirectory --nologo
     if ($LASTEXITCODE) { throw 'Packing Masrah failed.' }
-    foreach ($id in 'Masrah', 'Masrah.Imaging.Stb', 'Masrah.Testing', 'Masrah.Playground') {
+    foreach ($id in Get-Content (Join-Path $PSScriptRoot 'package-ids.txt')) {
         $file = Join-Path $OutputDirectory "$id.$Version.nupkg"
         if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing $file" }
     }

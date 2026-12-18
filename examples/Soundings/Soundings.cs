@@ -5,8 +5,9 @@ namespace Masrah.Examples;
 public enum Shot { Tour = -1, Flight, Waterline, Dive }
 
 /// <summary>One continuous camera move from the Seattle skyline into Puget Sound.</summary>
-public sealed class Soundings : Scene
+public sealed partial class Soundings : Scene
 {
+    partial void DrawVectors(Frame frame, double seconds, bool dark, bool showers, ref bool rendered);
     private readonly Tabs shots = Tabs.Create("camera").Options("1 Flight", "2 Waterline", "3 Dive");
     private readonly CommandPalette helm;
     private readonly FieldGuide guide = new();
@@ -137,14 +138,19 @@ public sealed class Soundings : Scene
         }
         if (double.IsNaN(pingAt)) pingAt = f.Seconds;
 
-        var surface = f.Surface(w, rows);
-        if (bay is null || bay.Width != surface.Width || bay.Height != surface.Height) bay = new Bay(w, rows);
         // Only the recording re-cues traffic, while the camera is entirely underwater.
         // Live crossings keep their own clocks through every camera loop.
         var seconds = film ? (time >= 14 ? time - 20 : time) : f.Seconds;
         var showers = rain || film && time is >= 7.9 and < 12;
-        bay.Draw(surface, (float)depth, seconds, night || film && time >= 14, showers, serial, ping, (float)(f.Seconds - pingAt));
-        surface.Present(f.Canvas, 0, 0, f.Theme.Background);
+        var rendered = false;
+        DrawVectors(f, seconds, night || film && time >= 14, showers, ref rendered);
+        if (!rendered)
+        {
+            var surface = f.Surface(w, rows);
+            if (bay is null || bay.Width != surface.Width || bay.Height != surface.Height) bay = new Bay(w, rows);
+            bay.Draw(surface, (float)depth, seconds, night || film && time >= 14, showers, serial, ping, (float)(f.Seconds - pingAt));
+            surface.Present(f.Canvas, 0, 0, f.Theme.Background);
+        }
         f.Canvas.Register(f.Bounds.Row(0, rows), "sound");
         Dock(f, w, rows, showers);
         guide.Draw(f, rows);

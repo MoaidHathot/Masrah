@@ -38,7 +38,7 @@ public sealed record TerminalCapabilities(ColorMode Colors, bool Interactive, bo
             || program is "iTerm.app" or "WezTerm" or "vscode" or "ghostty"
             || term.Contains("kitty", StringComparison.OrdinalIgnoreCase)
             || term.StartsWith("foot", StringComparison.OrdinalIgnoreCase));
-        var interactive = !outputRedirected && !inputRedirected && !dumb && !Enabled("CI") && colors != ColorMode.None;
+        var interactive = !outputRedirected && !inputRedirected && !dumb && !Enabled("CI") && !options.Plain;
         var synchronized = Set("WT_SESSION") || program is "WezTerm" or "ghostty" or "iTerm.app"
             || term.Contains("kitty", StringComparison.OrdinalIgnoreCase)
             || term.StartsWith("foot", StringComparison.OrdinalIgnoreCase);

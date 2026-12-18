@@ -33,6 +33,8 @@ internal static class ListNavigation
 public abstract class ListControl : Control
 {
     private int count, selected, offset;
+    private bool scrolling;
+    public override bool CapturesPointer => true;
     public override int Height { get; }
     public override bool CanFocus => Enabled && Count != 0;
     public int Count => count;
@@ -60,6 +62,18 @@ public abstract class ListControl : Control
     public override bool Handle(InputEvent input, ControlContext context)
     {
         if (Count == 0) return false;
+        if (input is MouseInput mouse)
+        {
+            if (Click(input)) scrolling = Count > context.Area.Height && context.Area.Width > 1 && mouse.X == context.Area.Right - 1;
+            if (scrolling && mouse.Button == 0)
+            {
+                var position = Math.Clamp((mouse.Y - context.Area.Y) / (double)Math.Max(1, context.Area.Height - 1), 0, 1);
+                SelectedIndex = (int)Math.Round((Count - 1) * position);
+                offset = (int)Math.Round(Math.Max(0, Count - context.Area.Height) * position);
+                scrolling = mouse.Kind != MouseKind.Release;
+                return true;
+            }
+        }
         if (Click(input))
         {
             if ((uint)context.Index >= Count) return true;
@@ -152,13 +166,18 @@ public class SelectionList : ListControl
     }
 }
 
-public sealed record Command(string Label, Action Execute);
-
 public sealed class Menu : SelectionList
 {
+    private readonly Command[] snapshot;
     public Menu(string id, params Command[] commands) : base(id, commands.Select(c => c.Label), height: Math.Max(1, commands.Length))
     {
-        var snapshot = commands.ToArray();
-        Invoked += index => snapshot[index].Execute();
+        snapshot = commands.ToArray();
+        Invoked += index => snapshot[index].TryExecute();
+    }
+    protected override void DrawRow(Frame f, Rect row, int index, Rgb ink)
+    {
+        var command = snapshot[index];
+        command.Bind(f);
+        base.DrawRow(f, row, index, command.CanExecute ? ink : f.Theme.Muted);
     }
 }

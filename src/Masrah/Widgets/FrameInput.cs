@@ -10,23 +10,27 @@ public interface IControlInput
 {
     bool Editing => false;
     bool CapturesInput => false;
+    bool CapturesPointer => false;
+    bool Sensitive => false;
     bool Handle(InputEvent input, ControlContext context);
 }
 
-public sealed class FrameInput
+public sealed partial class FrameInput
 {
-    private readonly record struct Target(string Id, Rect Area, IControlInput? Handler);
+    private readonly record struct Target(string Id, Rect Area, IControlInput? Handler, FocusGroup Group);
     private readonly List<Target> controls = [];
     private readonly Dictionary<string, int> positions = new(StringComparer.Ordinal);
     private readonly HashSet<string> activated = new(StringComparer.Ordinal);
     private string? restoreFocus;
     private string? captured;
+    private readonly List<string> parents = [];
     private bool drawing, focusChanged;
 
     /// <summary>Events left for the scene after interception and control routing.</summary>
     public IReadOnlyList<InputEvent> Events { get; private set; } = Array.Empty<InputEvent>();
     public string? Focused { get; private set; }
     public string? Hovered { get; private set; }
+    internal string? LastTarget { get; private set; }
     public int MouseX { get; private set; } = -1;
     public int MouseY { get; private set; } = -1;
     public bool Editing { get; private set; }
@@ -53,9 +57,9 @@ public sealed class FrameInput
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         if (!positions.TryAdd(id, controls.Count)) throw new ArgumentException($"Duplicate control ID: {id}", nameof(id));
-        controls.Add(new(id, area, handler));
+        controls.Add(new(id, area, handler, group));
         if (handler?.CapturesInput == true) Capture(id);
-        Focused ??= id;
+        if (handler is not Control { CanFocus: false }) Focused ??= id;
         if (id == Focused) Editing = handler?.Editing == true;
         return new(Focused == id, Hovered == id, Activated(id));
     }
@@ -64,13 +68,22 @@ public sealed class FrameInput
 
     private void Capture(string id)
     {
-        if (captured == id) return;
+        if (captured == id || parents.Contains(id)) return;
         if (captured is null) restoreFocus = Focused;
+        else parents.Add(captured);
+        pointer = released = null;
         captured = Focused = id;
+        Editing = controls[positions[id]].Handler?.Editing == true;
     }
 
     private void Release()
     {
+        if (parents.Count != 0)
+        {
+            captured = Focused = parents[^1];
+            parents.RemoveAt(parents.Count - 1);
+            return;
+        }
         Focused = restoreFocus;
         captured = restoreFocus = null;
     }
@@ -81,34 +94,51 @@ public sealed class FrameInput
         positions.Clear();
         activated.Clear();
         captured = restoreFocus = Focused = Hovered = null;
+        parents.Clear();
+        pointer = released = lastClick = null;
+        group = default;
         Editing = false;
     }
 
-    internal void Start() => activated.Clear();
+    internal void Start()
+    {
+        activated.Clear();
+        released = null;
+        down = twice = false;
+        (previousX, previousY) = (MouseX, MouseY);
+    }
 
     // Dispatch in arrival order. A click/Tab can change the destination of later keys
     // in the very same terminal read (including inspector and scene shortcuts).
-    internal bool Route(InputEvent input, Canvas canvas, double seconds)
+    internal bool Route(InputEvent input, Canvas canvas, double seconds, double elapsed)
     {
         var index = -1;
         var click = input is MouseInput { Kind: MouseKind.Press, Button: 0 };
+        string? dragTarget = null;
         if (input is MouseInput m)
         {
             (MouseX, MouseY) = (m.X, m.Y);
             Hovered = canvas.HitTest(m.X, m.Y, out index);
+            Track(m, index, elapsed);
+            if (pointer is not null && m.Kind is MouseKind.Move or MouseKind.Release)
+            {
+                var owner = Find(pointer);
+                if (owner >= 0 && controls[owner].Handler?.CapturesPointer == true) dragTarget = pointer;
+                if (m is { Kind: MouseKind.Release, Button: 0 or 3 })
+                {
+                    endDrag = Motion(true);
+                    released = pointer;
+                    pointer = null;
+                }
+            }
         }
         var modal = captured is not null;
-        var id = modal || input is not MouseInput ? Focused : Hovered;
+        var id = modal || input is not MouseInput ? Focused : dragTarget ?? Hovered;
+        LastTarget = id;
         var n = Find(id);
         if (!modal && input is KeyInput { Key: ConsoleKey.Tab } tab && controls.Count > 0)
         {
-            for (var i = 0; i < controls.Count; i++)
-            {
-                n = tab.Shift ? (n <= 0 ? controls.Count - 1 : n - 1) : (n + 1) % controls.Count;
-                if (controls[n].Handler is Control { CanFocus: false }) continue;
-                Focus(controls[n].Id);
-                break;
-            }
+            Tab(n, tab.Shift);
             return true;
         }
         if (n < 0)
@@ -118,6 +148,8 @@ public sealed class FrameInput
         }
 
         var target = controls[n];
+        if (!modal && input is MouseInput { Kind: MouseKind.Move or MouseKind.Release, Button: 0 }
+            && dragTarget != target.Id && target.Handler?.CapturesPointer == true) return false;
         if (target.Handler is Control { CanFocus: false }) return modal;
         if (click && !modal) Focus(target.Id);
         var handled = target.Handler?.Handle(input, new(target.Area, index, seconds, canvas.Ascii,
@@ -130,6 +162,7 @@ public sealed class FrameInput
             Editing = restored >= 0 && controls[restored].Handler?.Editing == true;
         }
         if (handled || modal) return true;
+        if (target.Group.Spatial && !Editing && input is KeyInput arrow && Spatial(target, arrow.Key)) return true;
         if (click || input is KeyInput { Key: ConsoleKey.Enter } ||
             !Editing && input is KeyInput { Key: ConsoleKey.Spacebar })
         {
@@ -143,7 +176,9 @@ public sealed class FrameInput
     {
         Events = events;
         drawing = true;
+        labels?.Clear();
         focusChanged = false;
+        group = default;
         controls.Clear();
         positions.Clear();
     }
@@ -151,15 +186,19 @@ public sealed class FrameInput
     internal bool Finish()
     {
         drawing = false;
+        if (pointer != null && Find(pointer) < 0) pointer = null;
         if (controls.Count == 0 && Focused is null) return false;
         var before = Focused;
         var index = Find(Focused);
-        if (captured is not null && (index < 0 || controls[index].Handler?.CapturesInput != true))
+        for (var i = parents.Count - 1; i >= 0; i--)
+            if (Find(parents[i]) is var p && (p < 0 || controls[p].Handler?.CapturesInput != true)) parents.RemoveAt(i);
+        while (captured is not null && (index < 0 || controls[index].Handler?.CapturesInput != true))
         {
             Release();
             index = Find(Focused);
         }
-        if (index < 0 && controls.Count > 0) index = 0;
+        if (index < 0 || controls[index].Handler is Control { CanFocus: false })
+            index = controls.FindIndex(static t => t.Handler is not Control { CanFocus: false });
         Focused = index < 0 ? null : controls[index].Id;
         Editing = index >= 0 && controls[index].Handler?.Editing == true;
         return focusChanged || before != Focused;

@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Responsive terminal workspaces, resizable panels, data grids, editors and inspectors for Masrah.</Description>
+  </PropertyGroup>
+  <ItemGroup><ProjectReference Include="../Masrah/Masrah.csproj" /></ItemGroup>
+</Project>

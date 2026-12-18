@@ -60,7 +60,8 @@ Validation runs on submit, in order per field. Return an error string or null. I
 - `TextInput.Create`, `.Multiline` and `.Password` share `TextField` editing. Length limits count UTF-16 units, respecting grapheme boundaries on truncation. Single-line paste flattens newlines. Multiline text uses explicit newlines and scrolls the cursor into view. Arrow keys move by grapheme; Ctrl+Left/Right move by word. Shift extends selection. Ctrl+A selects all, Ctrl+Z undoes, Ctrl+Y redoes. Home/End move along the line. Paste is provided by the terminal.
 - `Checkbox`, `Toggle`, `RadioGroup`, `Tabs` and `Select` expose `.Value`. Use unique nonempty option strings. Arrows move within a group; Enter/Space opens a dropdown, Enter commits, Escape cancels. `SelectionList` accepts `multiple: true`; Space, Enter or click toggles marked row indices. `Menu` invokes a `Command` on activation.
 - `Stack.Vertical`, `Stack.Horizontal` and `Panel.Rounded` accept controls as `IWidget` children. Use `.Gap(...)` for spacing. `f.Widget(widget, rect)` clips rendering and hit regions. `f.Render(widget)` fills the stage. The original `f.Field`, `f.Button`, `Widgets.Field` and `Widgets.Button` APIs remain available for immediate-mode and custom terminal hosts.
-- Draw a `Dialog` or `CommandPalette` each frame with `f.Center(...)`. Call `.Open()` on demand. One popup owns input; Escape closes it and returns focus. Use `f.Tooltip(id, text)` each draw for hover hints. Call `f.Notify(message, duration)` once for a timed banner. See [Reel Club](../src/Masrah.Playground/Demos/ScreeningRoom.cs).
+- Draw a `Dialog` or `CommandPalette` each frame with `f.Center(...)`. Call `.Open()` on demand. Draw nested popups in parent-to-child order; the top popup owns input. Escape closes one level and restores focus. Use `f.Tooltip(id, text)` each draw for hover hints. Call `f.Notify(message, duration)` once for a timed banner. See [Reel Club](../src/Masrah.Playground/Demos/ScreeningRoom.cs).
+- See [Workspaces](Workspaces.md) for commands, pointer capture, navigation, focus groups, async work, layout, data grids and richer input.
 
 ## Rich content
 
@@ -103,3 +104,22 @@ Console.WriteLine(form.Result!.Text("model")); // Large
 ```
 
 `Type` sends key events; `Paste` sends a single paste event. `ClickAt`, `Hover`, `Wheel` and `Render(params InputEvent[])` cover pointer positioning and multi-event batches. `Advance` controls the stage clock; asynchronous user code uses its own clock.
+
+### Regression tests and replay
+
+`StageTest.Drag` emits press, move and release. `ExpectIdle` checks redraw requests and bytes on the next draw; `ExpectChangedCellsBelow(n)` checks the last delta. `ExpectNoOverflow` checks registered bounds and continuation cells; `ExpectNoOverlappingControls` checks different IDs' hit regions. Apply these where the layout is meant to be non-overlapping and fully visible. A scrolling form may deliberately register offscreen fields for Tab order.
+
+```csharp
+var trace = new Replay { Seed = 42 };
+var original = StageTest.Create<MyScene>();
+original.Stage.Observer = trace;
+original.Click("go");
+original.Advance(1.Seconds());
+var reproduced = StageTest.Create<MyScene>();
+trace.Play(reproduced);
+reproduced.ExpectVisible("Complete");
+```
+
+`Replay.Save(stream)` and `Replay.Load(stream)` handle a versioned JSON trace. `Mark` adds explicit application markers to a frame; supply a replay callback to inject fixture data. A seed is metadata for your test to consume. Configure the same environment, initial state and clock-dependent services. Opt into `RedactText` to also remove ordinary text and paste. Mark custom private editors with `IControlInput.Sensitive`; provide `substitute` when the test needs placeholder input for redacted events.
+
+Call `app.ExpectSnapshot(path, update: true)` once to write an approved baseline. Normal tests use `app.ExpectSnapshot(path)`. Equal-size mismatches produce `path.diff.png`, including the old and new colors and a red change marker. Use synthetic fixture data for both recordings and screenshots.

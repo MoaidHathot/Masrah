@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><Description>CPU triangle renderer, lighting, picking and mesh readers for Masrah pixel surfaces.</Description></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../Masrah/Masrah.csproj" /></ItemGroup>
+</Project>

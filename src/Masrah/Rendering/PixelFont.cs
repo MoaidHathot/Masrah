@@ -70,6 +70,8 @@ public static class PixelFont
     public static int Measure(string text) => Math.Max(0, text.Length * GlyphWidth - 1);
 
     public static bool Supports(char ch) => Glyphs.ContainsKey(char.ToUpperInvariant(ch));
+    public static bool IsSet(char ch, int x, int y) => (uint)x < 5 && (uint)y < 7 &&
+        Glyphs.TryGetValue(char.ToUpperInvariant(ch), out var glyph) && glyph[y][x] == '1';
 
     // The 5x7 bitmap rows of a glyph ("1" = ink), for drawing into images.
     public static string[]? Bitmap(char ch) => Glyphs.TryGetValue(char.ToUpperInvariant(ch), out var rows) ? [.. rows] : null;

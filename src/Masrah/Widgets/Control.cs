@@ -16,6 +16,8 @@ public abstract class Control : IWidget, IControlInput
     public virtual int Height => 1;
     public virtual bool Editing => false;
     public virtual bool CapturesInput => false;
+    public virtual bool CapturesPointer => false;
+    public virtual bool Sensitive => false;
     public virtual bool CanFocus => Enabled;
     public abstract void Draw(Frame frame, Rect area);
     public virtual bool Handle(InputEvent input, ControlContext context) => false;
@@ -126,6 +128,8 @@ public sealed class TextInput : FormField<string, TextInput>
     public override bool Editing => true;
     public bool IsMultiline => editor.Multiline;
     public bool IsPassword => editor.Masked;
+    public override bool Sensitive => IsPassword;
+    public override bool CapturesPointer => true;
 
     private TextInput(string id, int maxLength, int rows, bool masked) : base(id, "")
     {

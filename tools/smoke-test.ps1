@@ -16,7 +16,7 @@ $oldFeed = $env:MASRAH_SMOKE_FEED
 $oldDeps = $env:MASRAH_SMOKE_DEPS
 Push-Location $root
 try {
-    foreach ($id in 'Masrah', 'Masrah.Imaging.Stb', 'Masrah.Testing', 'Masrah.Playground') {
+    foreach ($id in Get-Content (Join-Path $PSScriptRoot 'package-ids.txt')) {
         $file = Join-Path $Feed "$id.$Version.nupkg"
         $zip = [IO.Compression.ZipFile]::OpenRead($file)
         try {
@@ -29,6 +29,8 @@ try {
                 if (!$zip.GetEntry('tools/net10.0/any/Masrah.dll') -or !$zip.GetEntry('tools/net10.0/any/DotnetToolSettings.xml')) {
                     throw 'Incomplete playground tool'
                 }
+            } elseif ($id -eq 'Masrah.Templates') {
+                if (@($zip.Entries | Where-Object FullName -Match 'template.json$').Count -ne 6) { throw 'Expected six templates.' }
             } elseif (!$zip.GetEntry("lib/net10.0/$id.dll")) { throw "Missing assembly: $id" }
             if ($id -eq 'Masrah' -and $xml.SelectNodes("//*[local-name()='dependency']").Count -ne 0) { throw 'Core has runtime package dependencies.' }
         } finally { $zip.Dispose() }
@@ -38,7 +40,7 @@ try {
     if ($LASTEXITCODE) { throw 'Tool installation failed.' }
     $exe = Join-Path $tool $(if ($IsWindows) { 'masrah.exe' } else { 'masrah' })
     $list = & $exe --list
-    if ($LASTEXITCODE -or @($list).Count -ne 15 -or $list[0] -notmatch '^soundings\s') { throw 'Unexpected gallery contents.' }
+    if ($LASTEXITCODE -or @($list).Count -ne 29 -or $list[0] -notmatch '^soundings\s') { throw 'Unexpected gallery contents.' }
     $prism = & $exe prism --level 8 --snapshot --ascii --plain
     if ($LASTEXITCODE -or ($prism -join "`n") -notmatch 'Supernova') { throw 'Prism Relay failed to render.' }
     $acre = & $exe acre --view tunnel --snapshot --ascii --plain
@@ -51,13 +53,32 @@ try {
     if ($LASTEXITCODE -or ($shot -join "`n") -notmatch 'ELLIOTT BAY') { throw 'Train failed to render.' }
     $code = & $exe widgets --show-code --snapshot --ascii --plain
     if ($LASTEXITCODE -or ($code -join "`n") -notmatch 'Controls.cs') { throw 'Embedded C# source unavailable.' }
-    # A .NET app with no project references exercises all three packages, including
+    # A .NET app with no project references exercises all library packages, including
     # the optional external decoder. Isolate package restores from earlier builds.
     $env:MASRAH_SMOKE_FEED = $Feed
     $env:MASRAH_SMOKE_DEPS = (& dotnet nuget locals global-packages --list --force-english-output) -replace '^global-packages:\s*',''
     $config = Join-Path $root 'tools/package-test.config'
     & dotnet run --project tests/PackageSmoke -c Release "-p:MasrahVersion=$Version" "-p:RestoreConfigFile=$config" "-p:RestorePackagesPath=$temp/packages"
     if ($LASTEXITCODE) { throw 'Packaged-library consumer failed.' }
+    $hive = Join-Path $temp 'hive'
+    & dotnet new install (Join-Path $Feed "Masrah.Templates.$Version.nupkg") --debug:custom-hive $hive
+    if ($LASTEXITCODE) { throw 'Template installation failed.' }
+    foreach ($name in 'masrah', 'masrah-app', 'masrah-dashboard', 'masrah-animation', 'masrah-cli', 'masrah-game') {
+        $project = Join-Path $temp $name
+        & dotnet new $name --name HelloStage --output $project --debug:custom-hive $hive
+        if ($LASTEXITCODE) { throw "Could not generate $name" }
+        & dotnet run --project $project -c Release "-p:RestoreConfigFile=$config" "-p:RestorePackagesPath=$temp/packages" -- --test
+        if ($LASTEXITCODE) { throw "Failed to run $name" }
+    }
+    $generated = Join-Path $temp 'studio'
+    New-Item -ItemType Directory -Path $generated | Out-Null
+    & $exe studio --export (Join-Path $generated 'Program.cs')
+    if ($LASTEXITCODE) { throw 'Studio source export failed.' }
+    $projectFile = Join-Path $generated 'Scene.csproj'
+    Set-Content -LiteralPath $projectFile -Value "<Project Sdk='Microsoft.NET.Sdk'><PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup><ItemGroup><PackageReference Include='Masrah.Creative' Version='[$Version]' /></ItemGroup></Project>" -NoNewline
+    $rendered = & dotnet run --project $projectFile -c Release "-p:RestoreConfigFile=$config" "-p:RestorePackagesPath=$temp/packages"
+    if ($LASTEXITCODE -or !$rendered) { throw 'Generated Studio program failed.' }
+    Write-Host 'Generated animation built and ran against the packaged library.'
     Write-Host 'Local tool and package smoke checks passed.'
 } finally {
     $env:MASRAH_SMOKE_FEED = $oldFeed

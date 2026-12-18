@@ -1,0 +1,18 @@
+:root{color-scheme:dark;background:#050c18;color:#f3f8ff;font:16px system-ui,sans-serif;--a:#66f3d3;--line:#24364b}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 20% 0,#102844,transparent 65%);min-height:100vh}
+main{width:min(96vw,1500px, max(700px,143vh));margin:auto;padding:1.2rem 0}
+header,nav,#transport,#actions,label{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+header{margin:0 0 1.1rem;gap:1.6rem}h1{font-size:1.8rem;letter-spacing:-1px;margin:0}h1 span{color:var(--a);font-weight:500}
+#meter{margin-left:auto;font:14px ui-monospace,monospace;color:var(--a);font-variant-numeric:tabular-nums}
+button,select{border:1px solid var(--line);border-radius:7px;background:#101f33;color:#eef7ff;font:inherit;font-size:.91rem;padding:.52rem .85rem;cursor:pointer}
+button:hover,select:hover{border-color:var(--a)}button[aria-pressed=true]{background:var(--a);color:#072632;font-weight:650}
+button:focus-visible,canvas:focus-visible,select:focus-visible{outline:2px solid #ffce7f;outline-offset:2px}
+#player{border:1px solid var(--line);border-radius:13px;overflow:hidden;background:#080e1a;box-shadow:0 18px 80px #0005}
+#screen{position:relative;aspect-ratio:136/81;margin:auto;max-width:100%;--ratio:1.679}
+#screen.puzzle{aspect-ratio:3/2;--ratio:1.5}canvas{position:absolute;inset:0;width:100%;height:100%}
+#art{height:94.44444%;pointer-events:none}#terminal{touch-action:manipulation}
+#transport{padding:.8rem 1rem;border-top:1px solid var(--line);color:#afc2d8;font-size:.88rem;gap:.75rem}
+#transport strong{color:var(--a);margin-right:auto;font-size:1rem}#actions{margin:1.1rem 0 .75rem}#keys{color:#b3c7dd;line-height:1.6;font-size:.9rem}
+#player:fullscreen{display:flex;flex-direction:column;justify-content:center;border:0;border-radius:0}
+#player:fullscreen #screen{width:min(100vw,calc((100vh - 5rem)*var(--ratio)));flex-shrink:1}
+@media(max-width:780px){main{padding-top:.5rem}header{gap:.65rem}#meter{font-size:12px}button,select{padding:.4rem .5rem;font-size:.82rem}#transport{padding:.6rem}#transport strong{width:100%}#actions{gap:.35rem}}

@@ -255,6 +255,8 @@ internal sealed class SixelCache<T>(Func<ReadOnlySpan<byte>, T> store)
     private readonly Dictionary<Key, T> cache = new();
     private readonly Queue<(Key Key, int Length)> order = new();
     private int retained;
+    public int Count => cache.Count;
+    public int Retained => retained;
 
     public T Encode(RgbImage image, int width, int height, Rgb matte, float radius, ImageFit fit)
     {

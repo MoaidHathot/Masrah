@@ -55,66 +55,67 @@ public sealed partial class PixelSurface(int columns, int rows)
         if (radius <= 0) return;
         var bound = (int)MathF.Ceiling(radius * 2.2f);
         for (var py = Math.Max(0, (int)y - bound); py <= Math.Min(Height - 1, (int)y + bound); py++)
-        for (var px = Math.Max(0, (int)x - bound); px <= Math.Min(Width - 1, (int)x + bound); px++)
-        {
-            if (this.depth is { } z && depth > z[py * Width + px] + 0.08f) continue;
-            var dx = px + 0.5f - x;
-            var dy = py + 0.5f - y;
-            Pixels[py * Width + px] += color * (MathF.Exp(-(dx * dx + dy * dy) / (radius * radius)) * intensity);
-        }
+            for (var px = Math.Max(0, (int)x - bound); px <= Math.Min(Width - 1, (int)x + bound); px++)
+            {
+                if (this.depth is { } z && depth > z[py * Width + px] + 0.08f) continue;
+                var dx = px + 0.5f - x;
+                var dy = py + 0.5f - y;
+                Pixels[py * Width + px] += color * (MathF.Exp(-(dx * dx + dy * dy) / (radius * radius)) * intensity);
+            }
     }
 
     public void Present(Canvas canvas, int x, int y, Rgb paper, PixelMode mode = PixelMode.Quadrants)
     {
         var target = canvas.Clip.Intersect(new Rect(x, y, Columns, Rows));
         if (target.IsEmpty) return;
-        if (canvas.Ascii) mode = PixelMode.Ascii;
+        canvas.PreparePixels(target);
+        if (canvas.Ascii || canvas.Monochrome) mode = PixelMode.Ascii;
         var paperColor = paper.ToVector();
         Span<Vector3> quadrants = stackalloc Vector3[4];
         for (var row = target.Y - y; row < target.Bottom - y; row++)
-        for (var col = target.X - x; col < target.Right - x; col++)
-        {
-            if (mode == PixelMode.Braille)
+            for (var col = target.X - x; col < target.Right - x; col++)
             {
-                var dots = Braille(col, row, paperColor, out var ink);
-                canvas.SetPixelCell(x + col, y + row, dots == 0 ? ' ' : (char)(0x2800 + dots), ToRgb(ink), paper);
-                continue;
+                if (mode == PixelMode.Braille)
+                {
+                    var dots = Braille(col, row, paperColor, out var ink);
+                    canvas.SetPixelCell(x + col, y + row, dots == 0 ? ' ' : (char)(0x2800 + dots), ToRgb(ink), paper);
+                    continue;
+                }
+                var index = row * 4 * Width + col * 2;
+                quadrants[0] = (Pixels[index] + Pixels[index + Width]) * 0.5f;
+                quadrants[1] = (Pixels[index + 1] + Pixels[index + Width + 1]) * 0.5f;
+                index += Width * 2;
+                quadrants[2] = (Pixels[index] + Pixels[index + Width]) * 0.5f;
+                quadrants[3] = (Pixels[index + 1] + Pixels[index + Width + 1]) * 0.5f;
+                if (mode == PixelMode.Ascii)
+                {
+                    var average = (quadrants[0] + quadrants[1] + quadrants[2] + quadrants[3]) * 0.25f;
+                    var brightness = Vector3.Dot(average, new Vector3(0.2126f, 0.7152f, 0.0722f));
+                    var glyph = " .:-=+*#%@"[Math.Clamp((int)(brightness * 13), 0, 9)];
+                    canvas.SetPixelCell(x + col, y + row, glyph, ToRgb(average * 1.4f), paper);
+                    continue;
+                }
+                // The first partition is always the two horizontal halves. Most
+                // gradients stop here and never need the general mask fitter.
+                var mask = 3;
+                var front = (quadrants[0] + quadrants[1]) * 0.5f;
+                var back = (quadrants[2] + quadrants[3]) * 0.5f;
+                var error = mode == PixelMode.HalfBlocks ? 0 :
+                    Vector3.DistanceSquared(quadrants[0], front) + Vector3.DistanceSquared(quadrants[1], front) +
+                    Vector3.DistanceSquared(quadrants[2], back) + Vector3.DistanceSquared(quadrants[3], back);
+                for (var candidate = 1; candidate < 8; candidate++)
+                {
+                    // Quiet gradients do not need changing quadrant partitions.
+                    if (error < 0.0025f) break;
+                    if (candidate == 3) continue;
+                    var next = Fit(quadrants, candidate, out var foreground, out var background);
+                    if (next >= error * 0.92f) continue;
+                    (mask, error, front, back) = (candidate, next, foreground, background);
+                }
+                var fg = ToRgb(front);
+                var bg = ToRgb(back);
+                canvas.SetPixelCell(x + col, y + row, fg == bg ? ' ' : Blocks[mask], fg, bg);
             }
-            var index = row * 4 * Width + col * 2;
-            quadrants[0] = (Pixels[index] + Pixels[index + Width]) * 0.5f;
-            quadrants[1] = (Pixels[index + 1] + Pixels[index + Width + 1]) * 0.5f;
-            index += Width * 2;
-            quadrants[2] = (Pixels[index] + Pixels[index + Width]) * 0.5f;
-            quadrants[3] = (Pixels[index + 1] + Pixels[index + Width + 1]) * 0.5f;
-            if (mode == PixelMode.Ascii)
-            {
-                var average = (quadrants[0] + quadrants[1] + quadrants[2] + quadrants[3]) * 0.25f;
-                var brightness = Vector3.Dot(average, new Vector3(0.2126f, 0.7152f, 0.0722f));
-                var glyph = " .:-=+*#%@"[Math.Clamp((int)(brightness * 13), 0, 9)];
-                canvas.SetPixelCell(x + col, y + row, glyph, ToRgb(average * 1.4f), paper);
-                continue;
-            }
-            // The first partition is always the two horizontal halves. Most
-            // gradients stop here and never need the general mask fitter.
-            var mask = 3;
-            var front = (quadrants[0] + quadrants[1]) * 0.5f;
-            var back = (quadrants[2] + quadrants[3]) * 0.5f;
-            var error = mode == PixelMode.HalfBlocks ? 0 :
-                Vector3.DistanceSquared(quadrants[0], front) + Vector3.DistanceSquared(quadrants[1], front) +
-                Vector3.DistanceSquared(quadrants[2], back) + Vector3.DistanceSquared(quadrants[3], back);
-            for (var candidate = 1; candidate < 8; candidate++)
-            {
-                // Quiet gradients do not need changing quadrant partitions.
-                if (error < 0.0025f) break;
-                if (candidate == 3) continue;
-                var next = Fit(quadrants, candidate, out var foreground, out var background);
-                if (next >= error * 0.92f) continue;
-                (mask, error, front, back) = (candidate, next, foreground, background);
-            }
-            var fg = ToRgb(front);
-            var bg = ToRgb(back);
-            canvas.SetPixelCell(x + col, y + row, fg == bg ? ' ' : Blocks[mask], fg, bg);
-        }
     }
 
     private int Braille(int x, int y, Vector3 paper, out Vector3 ink)
@@ -252,15 +253,15 @@ public sealed partial class Sketch(PixelSurface surface)
         var right = Math.Min(Width - 1, (int)MathF.Ceiling(cx + rx) + 1);
         var bottom = Math.Min(Height - 1, (int)MathF.Ceiling(cy + ry) + 1);
         for (var y = top; y <= bottom; y++)
-        for (var x = left; x <= right; x++)
-        {
-            var nx = (x + 0.5f - cx) / rx;
-            var ny = (y + 0.5f - cy) / ry;
-            var d = (MathF.Sqrt(nx * nx + ny * ny) - 1) * MathF.Min(rx, ry);
-            var coverage = Math.Clamp(0.5f - d, 0, 1);
-            if (coverage > 0)
-                Surface.Blend(x, y, color(nx, ny), coverage * alpha);
-        }
+            for (var x = left; x <= right; x++)
+            {
+                var nx = (x + 0.5f - cx) / rx;
+                var ny = (y + 0.5f - cy) / ry;
+                var d = (MathF.Sqrt(nx * nx + ny * ny) - 1) * MathF.Min(rx, ry);
+                var coverage = Math.Clamp(0.5f - d, 0, 1);
+                if (coverage > 0)
+                    Surface.Blend(x, y, color(nx, ny), coverage * alpha);
+            }
     }
 
     // Coverage is evaluated at the pixel center with a one-pixel smooth edge.
@@ -273,12 +274,12 @@ public sealed partial class Sketch(PixelSurface surface)
         var right = Math.Min(Width - 1, (int)MathF.Ceiling(x1) + 1);
         var bottom = Math.Min(Height - 1, (int)MathF.Ceiling(y1) + 1);
         for (var y = top; y <= bottom; y++)
-        for (var x = left; x <= right; x++)
-        {
-            var d = distance(x + 0.5f, y + 0.5f);
-            var coverage = Math.Clamp(0.5f - d, 0, 1);
-            if (coverage > 0)
-                Surface.Blend(x, y, color, coverage * alpha);
-        }
+            for (var x = left; x <= right; x++)
+            {
+                var d = distance(x + 0.5f, y + 0.5f);
+                var coverage = Math.Clamp(0.5f - d, 0, 1);
+                if (coverage > 0)
+                    Surface.Blend(x, y, color, coverage * alpha);
+            }
     }
 }

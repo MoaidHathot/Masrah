@@ -49,7 +49,7 @@ internal sealed partial class Bay
         }
     }
 
-    private void Harbor(Sketch pen, int skip, float phase, bool night, bool rain)
+    private void Harbor(Sketch pen, int skip, float phase, bool night, bool rain, bool vectors = false)
     {
         var shift = skip * 180f / Height;
         if (shift >= Horizon) return;
@@ -104,6 +104,7 @@ internal sealed partial class Bay
             a.Glow(color, x, y + .7f, 2, night ? .65f : .23f);
         }
         a.Disc(0xfff7c5, WheelX, WheelY, 2);
+        if (vectors) return;
         Lighthouse(frame, a, shift, phase, night, rain);
         Reflections(frame, a, skip, phase, night, elevator);
     }

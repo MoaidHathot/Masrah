@@ -86,9 +86,16 @@ public sealed class TerminalInput(TerminalReports reports)
                 state = State.Ground;
                 var code = ch switch
                 {
-                    'A' => ConsoleKey.UpArrow, 'B' => ConsoleKey.DownArrow, 'C' => ConsoleKey.RightArrow,
-                    'D' => ConsoleKey.LeftArrow, 'H' => ConsoleKey.Home, 'F' => ConsoleKey.End,
-                    'P' => ConsoleKey.F1, 'Q' => ConsoleKey.F2, 'R' => ConsoleKey.F3, 'S' => ConsoleKey.F4,
+                    'A' => ConsoleKey.UpArrow,
+                    'B' => ConsoleKey.DownArrow,
+                    'C' => ConsoleKey.RightArrow,
+                    'D' => ConsoleKey.LeftArrow,
+                    'H' => ConsoleKey.Home,
+                    'F' => ConsoleKey.End,
+                    'P' => ConsoleKey.F1,
+                    'Q' => ConsoleKey.F2,
+                    'R' => ConsoleKey.F3,
+                    'S' => ConsoleKey.F4,
                     _ => ConsoleKey.None
                 };
                 if (code != ConsoleKey.None)
@@ -223,6 +230,18 @@ public sealed class TerminalInput(TerminalReports reports)
                 "4" or "8" => ConsoleKey.End,
                 "5" => ConsoleKey.PageUp,
                 "6" => ConsoleKey.PageDown,
+                "11" => ConsoleKey.F1,
+                "12" => ConsoleKey.F2,
+                "13" => ConsoleKey.F3,
+                "14" => ConsoleKey.F4,
+                "15" => ConsoleKey.F5,
+                "17" => ConsoleKey.F6,
+                "18" => ConsoleKey.F7,
+                "19" => ConsoleKey.F8,
+                "20" => ConsoleKey.F9,
+                "21" => ConsoleKey.F10,
+                "23" => ConsoleKey.F11,
+                "24" => ConsoleKey.F12,
                 _ => ConsoleKey.None
             },
             _ => ConsoleKey.None

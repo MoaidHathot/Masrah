@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -56,13 +56,13 @@ async function until(predicate, description, limit = 10000) {
 }
 const wait = label => until(async () => (await text()).includes(label), label);
 
-async function start(scene, native = false, external = null) {
+async function start(scene, native = false, external = null, extraEnv = {}) {
   await reset(120, 40, native);
   bytes = renderedBytes = packets = 0;
   queue = Promise.resolve();
   const args = external ?? [dll, scene, '--duration', '35', '--fps', '20'];
   const proc = pty.spawn(dotnet, args, {
-    cols: 120, rows: 40, name: 'xterm-256color', cwd: root, env,
+    cols: 120, rows: 40, name: 'xterm-256color', cwd: root, env: { ...env, ...extraEnv },
     ...(process.platform === 'win32' && native ? { useConptyDll: true } : {})
   });
   active = proc;
@@ -101,7 +101,8 @@ async function finish(key = 'q') {
 
 async function previews() {
   const demos = run(['--list']).trimEnd().split(/\r?\n/).map(line => line.split(/\s/)[0]);
-  assert.equal(demos.length, 15);
+  assert.equal(demos.length, 29);
+  assert.equal(new Set(demos).size, demos.length);
   assert.equal(demos[0], 'soundings');
   for (const name of [...demos, 'source', 'sunset']) {
     const args = name === 'source' ? ['train', '--show-code'] : name === 'sunset' ? ['train', '--film'] : [name];
@@ -194,6 +195,104 @@ async function live() {
   await finish();
   console.log('PASS Prism Relay rotation, undo, hint, pointer solve and progression');
 
+  await start('workshop');
+  await wait('PRISM WORKSHOP');
+  active.write('th ');
+  await wait('CIRCUIT ONLINE');
+  active.write('tn');
+  await wait('NO SOLUTION');
+  active.write('u');
+  await wait('PAR 1');
+  await finish('\x1b');
+  console.log('PASS workshop solver, edit, clear and restore');
+
+  await start('lumina');
+  await wait('ULTRAVIOLET');
+  active.write('bjk');
+  await wait('Burst 02 fired');
+  active.write('gf');
+  await wait('Both cues fired');
+  await finish('\x1b');
+
+  await start('atelier');
+  await wait('FESTIVAL PASS DESIGNER');
+  active.write('\x1bOS');
+  await wait('STEP 2 / 3');
+  active.write('\x1bOR');
+  await wait('ISSUE FESTIVAL PASS');
+  active.write('\t\r');
+  await wait('Pass 001 issued');
+  await finish('\x1b');
+
+  await start('skyport');
+  await wait('NETWORK OPS');
+  active.write('\x1bOS');
+  await wait('001 DISPATCHED');
+  active.resize(72, 24);
+  await wait('Compact desk');
+  await finish('\x1b');
+  console.log('PASS remapped cues, guarded ticket workflow and compact operations desk');
+
+  await start('studio');
+  await wait('MASRAH STUDIO');
+  active.write('a');
+  await wait('Layer added');
+  active.write('k');
+  await wait('Keyframe set');
+  active.write('\x1b[24~');
+  await wait('SPOTLIGHT / INSPECT');
+  active.write('\x1b[24~');
+  await until(async () => !(await text()).includes('SPOTLIGHT / INSPECT'), 'close inspector');
+  await finish('\x1b');
+  console.log('PASS Studio layer creation, keyframe and inspector');
+
+  await start(null, false, [dll, 'prism', '--inline', '30', '--no-motion'], { NO_COLOR: '1' });
+  await wait('FIRST LIGHT');
+  assert.equal(await page.evaluate(() => window.term.buffer.active.type), 'normal');
+  active.write(' ');
+  await wait('CIRCUIT ONLINE');
+  await finish();
+  assert.match(await text(), /CIRCUIT ONLINE/);
+  console.log('PASS interactive NO_COLOR and inline scrollback');
+
+  const scratch = await mkdtemp(path.join(dir, 'capture-'));
+  try {
+    await start('studio');
+    await wait('MASRAH STUDIO');
+    const project = path.join(scratch, 'edit.json');
+    active.write('a');
+    await wait('Layer added');
+    active.write('\x1b[17~');
+    await wait('Existing: open JSON');
+    active.write(`\x1b[200~${project}\x1b[201~\r`);
+    await wait('Wrote ');
+    assert.equal(JSON.parse(await readFile(project, 'utf8')).Layers.length, 7);
+    active.write('b');
+    await wait('Layer added');
+    active.write('\x1b[17~');
+    await wait('Existing: open JSON');
+    active.write(`\x1b[200~${project}\x1b[201~\r`);
+    await wait('Project loaded.');
+    assert.doesNotMatch(await text(), /Box 8/);
+    await finish('\x1b');
+    console.log('PASS Studio save and reload through the live file prompt');
+
+    const trace = path.join(scratch, 'solve.masrah');
+    await start(null, false, [dll, 'prism', '--record', trace]);
+    await wait('FIRST LIGHT');
+    active.write(' ');
+    await wait('CIRCUIT ONLINE');
+    await finish();
+    assert.match(run(['prism', '--replay', trace]), /CIRCUIT ONLINE/);
+    for (const extension of ['svg', 'png', 'gif', 'cast', 'html', 'ansi']) {
+      const file = path.join(scratch, 'stage.' + extension);
+      const sequence = ['html','gif','cast'].includes(extension) ? ['--frames', '2'] : [];
+      run(['workshop', '--export', file, '--width', '80', '--height', '24', ...sequence]);
+      assert.ok((await readFile(file)).length > 200, 'empty ' + extension);
+    }
+    console.log('PASS live recording, replay, PNG, SVG, GIF, cast, HTML and ANSI export');
+  } finally { await rm(scratch, { recursive: true, force: true }); }
+
   await start('train');
   await wait('SEATTLE');
   await wait('NIGHT');
@@ -266,7 +365,7 @@ async function live() {
   await finish('\x1b');
   console.log('PASS form validation, command palette, dropdown, switches, masked field and modal focus');
 
-  const prompt = path.join(root, 'examples/Prompt/bin/Release/net10.0/Prompt.dll');
+  const prompt = process.env.MASRAH_PROMPT_DLL || path.join(root, 'examples/Prompt/bin/Release/net10.0/Prompt.dll');
   await start(null, false, [prompt]);
   await wait('Video URL');
   active.write('\r');

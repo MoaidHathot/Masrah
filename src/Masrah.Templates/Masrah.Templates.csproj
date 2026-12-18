@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Masrah CLI, application, game, animation and dashboard starters for dotnet new.</Description>
+    <PackageType>Template</PackageType>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PrepareStarters</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+  <ItemGroup>
+    <Starter Include="masrah;masrah-cli;masrah-animation;masrah-app;masrah-dashboard;masrah-game" />
+  </ItemGroup>
+  <Target Name="PrepareStarters">
+    <PropertyGroup>
+      <StarterDir>$(IntermediateOutputPath)starters/</StarterDir>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(StarterDir)MasrahExample.csproj" Overwrite="true" Lines="&lt;Project Sdk='Microsoft.NET.Sdk'&gt;
+        &lt;PropertyGroup&gt;&lt;TargetFramework&gt;net10.0&lt;/TargetFramework&gt;&lt;OutputType&gt;Exe&lt;/OutputType&gt;&lt;ImplicitUsings&gt;enable&lt;/ImplicitUsings&gt;&lt;Nullable&gt;enable&lt;/Nullable&gt;&lt;/PropertyGroup&gt;
+        &lt;ItemGroup&gt;&lt;PackageReference Include='Masrah' Version='$(Version)' /&gt;&lt;PackageReference Include='Masrah.Testing' Version='$(Version)' /&gt;&lt;/ItemGroup&gt;
+        &lt;/Project&gt;" />
+    <WriteLinesToFile File="$(StarterDir)%(Starter.Identity).json" Overwrite="true"
+      Lines="{ &quot;author&quot;: &quot;Moaid Hathot&quot;, &quot;classifications&quot;: [&quot;Console&quot;,&quot;Terminal&quot;], &quot;name&quot;: &quot;Masrah | %(Starter.Identity)&quot;, &quot;identity&quot;: &quot;Masrah.Starter.%(Starter.Identity)&quot;, &quot;shortName&quot;: &quot;%(Starter.Identity)&quot;, &quot;sourceName&quot;: &quot;MasrahExample&quot;, &quot;tags&quot;: {&quot;language&quot;:&quot;C#&quot;,&quot;type&quot;:&quot;project&quot;} }" />
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="$(StarterDir)%(Starter.Identity).json" PackagePath="content/%(Starter.Identity)/.template.config/template.json" />
+      <TfmSpecificPackageFile Include="$(StarterDir)MasrahExample.csproj" PackagePath="content/%(Starter.Identity)/MasrahExample.csproj" />
+      <TfmSpecificPackageFile Include="%(Starter.Identity).cs" PackagePath="content/%(Starter.Identity)/Program.cs" />
+      <TfmSpecificPackageFile Include="Starter.cs" PackagePath="content/%(Starter.Identity)/Starter.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

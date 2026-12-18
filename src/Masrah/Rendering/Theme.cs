@@ -5,7 +5,8 @@ public sealed record Theme(string Name, Rgb Background, Rgb Surface, Rgb Primary
 {
     public Theme(string name, Rgb background, Rgb surface, Rgb primary, Rgb secondary, Rgb accent, Rgb text, Rgb muted)
         : this(name, background, surface, primary, secondary, accent, text, muted,
-            Rgb.Hex(0x6BF2A8), Rgb.Hex(0xFFD36E), Rgb.Hex(0xFF6B81)) { }
+            Rgb.Hex(0x6BF2A8), Rgb.Hex(0xFFD36E), Rgb.Hex(0xFF6B81))
+    { }
 
     public static IReadOnlyList<Theme> All { get; } =
     [
@@ -61,6 +62,10 @@ public sealed record Theme(string Name, Rgb Background, Rgb Surface, Rgb Primary
 
 public static class Themes
 {
+    public static Theme HighContrast { get; } = new("HIGH CONTRAST", Rgb.Black, Rgb.Hex(0x171717), Rgb.Hex(0xffff00),
+        Rgb.White, Rgb.Hex(0x00ffff), Rgb.White, Rgb.Hex(0xd0d0d0), Rgb.Hex(0x66ffbb), Rgb.Hex(0xffef77), Rgb.Hex(0xff91a8));
+    public static Theme ColorSafe { get; } = new("COLOR SAFE", Rgb.Hex(0x06131e), Rgb.Hex(0x162c42), Rgb.Hex(0x56b4e9),
+        Rgb.Hex(0xe69f00), Rgb.Hex(0xcc79a7), Rgb.White, Rgb.Hex(0xc4cddd), Rgb.Hex(0x5fdbbb), Rgb.Hex(0xf0e442), Rgb.Hex(0xff9451));
     public static Theme Matinee => Theme.All[0];
     public static Theme Popcorn => Theme.All[1];
     public static Theme Synthwave => Theme.All[2];

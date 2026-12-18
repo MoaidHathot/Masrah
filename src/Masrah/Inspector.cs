@@ -1,0 +1,76 @@
+using System.Diagnostics;
+
+namespace Masrah;
+
+public sealed partial class Spotlight
+{
+    private readonly double[] history = new double[120];
+    private readonly List<string> reasons = [];
+    private int count, cursor;
+    public bool Inspecting { get; set; }
+    public string? Selection { get; private set; }
+    public string? InputRoute { get; internal set; }
+    public IReadOnlyList<string> ActiveAnimations => reasons;
+    public TimeSpan UpdateTime { get; private set; }
+    public TimeSpan DrawTime { get; private set; }
+    public TimeSpan EncodeTime { get; private set; }
+    public void Select(string? id) => Selection = id;
+    internal void Requested(string reason) { if (reasons.Count < 64 && !reasons.Contains(reason)) reasons.Add(reason); }
+    internal long BeginTiming() { reasons.Clear(); return Stopwatch.GetTimestamp(); }
+    internal void Measure(long start, long draw)
+    {
+        UpdateTime = Stopwatch.GetElapsedTime(start, draw);
+        DrawTime = Stopwatch.GetElapsedTime(draw);
+        history[cursor] = (UpdateTime + DrawTime).TotalMilliseconds;
+        cursor = (cursor + 1) % history.Length;
+        count = Math.Min(history.Length, count + 1);
+    }
+    public double Percentile(double percentile)
+    {
+        if (count == 0) return 0;
+        Span<double> sorted = stackalloc double[count];
+        history.AsSpan(0, count).CopyTo(sorted);
+        sorted.Sort();
+        return sorted[Math.Clamp((int)Math.Ceiling(count * percentile / 100) - 1, 0, count - 1)];
+    }
+    private void Inspect(Canvas target, Canvas scene, Frame frame)
+    {
+        var t = frame.Theme;
+        var input = frame.Input;
+        var id = Selection ?? input.Hovered ?? input.Focused;
+        ControlInfo? selected = null;
+        for (var i = 0; i < input.ControlCount; i++)
+        {
+            var info = input.Inspect(i);
+            if (info.Id == id) selected = info;
+            var area = info.Area.Intersect(target.Bounds);
+            if (area.IsEmpty) continue;
+            if (area.Height >= 2) target.Box(area, info.Id == id ? t.Accent : t.Primary);
+            target.Text(area.X, area.Y, $"{i + 1}:{info.Id}", t.Background, CellStyle.Bold, area.Width, t.Primary);
+        }
+        foreach (var hit in scene.Hotspots)
+            if (!hit.Area.IsEmpty) target.Set(hit.Area.X, hit.Area.Y, '+', t.Accent);
+        var width = Math.Min(51, target.Width);
+        var box = new Rect(target.Width - width, 0, width, Math.Min(target.Height, 13));
+        target.Box(box, t.Accent, t.Panel);
+        var areaText = box.Inset(1, 1);
+        void Row(int row, string value)
+        {
+            if (row < areaText.Height) target.Text(areaText.X, areaText.Y + row, value, t.Text, maxWidth: areaText.Width);
+        }
+        Row(0, "SPOTLIGHT / INSPECT    click pick    F12 close");
+        Row(1, $"Update {UpdateTime.TotalMilliseconds:F2}ms  Layout+draw {DrawTime.TotalMilliseconds:F2}ms");
+        Row(2, $"CPU p95 {Percentile(95):F2}ms   Diff {EncodeTime.TotalMilliseconds:F2}ms");
+        Row(3, $"Sixel cache {diff!.CachedSixels} packets / {diff.CachedSixelBytes} B");
+        Row(4, $"Focus {input.Focused}   Group {input.FocusedGroup}");
+        Row(5, $"Input: {InputRoute}   Modal: {input.Modal}");
+        Row(6, $"{input.ControlCount} controls   {scene.Hotspots.Count} hit regions");
+        if (selected is { } item)
+        {
+            Row(7, $"{item.Role} #{item.Id}  {item.Label}");
+            Row(8, $"At {item.Area.X},{item.Area.Y}    {item.Area.Width} x {item.Area.Height}");
+        }
+        Row(9, "Motion: " + string.Join(", ", reasons));
+        Row(10, $"{frame.Capabilities.Colors}   {frame.NativeProtocol?.ToString() ?? "cell graphics"}");
+    }
+}

@@ -30,6 +30,8 @@ public sealed class TextField : IControlInput
     public int SelectionStart => Math.Min(anchor, Cursor);
     public int SelectionLength => Math.Abs(anchor - Cursor);
     bool IControlInput.Editing => true;
+    bool IControlInput.CapturesPointer => true;
+    bool IControlInput.Sensitive => Masked;
 
     public void Set(string? value, double now = 0)
     {
@@ -155,12 +157,17 @@ public sealed class TextField : IControlInput
             case MouseInput { Kind: MouseKind.Press, Button: 0 } m:
                 Move(Column(context.Index, m.X - context.Area.X - 2, context.Ascii), m.Modifiers.HasFlag(ConsoleModifiers.Shift));
                 return true;
+            case MouseInput { Kind: MouseKind.Move, Button: 0 } m:
+                var index = context.Hit ? context.Index : Multiline && m.Y < context.Area.Y ? 0 : LineStart(Cursor);
+                Move(Column(index, m.X - context.Area.X - 2, context.Ascii), true);
+                return true;
             default: return false;
         }
     }
 
     public void SelectAll() { anchor = 0; Cursor = Text.Length; }
     public void MoveTo(int column) => Move(column, false);
+    public void SelectTo(int column) => Move(column, true);
     public void MoveToColumn(int start, int column) => MoveTo(Column(start, column, false));
     public int FirstVisible(int width) => VisibleStart(width, false);
 

@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../src/Masrah/Masrah.csproj" />
+    <ProjectReference Include="../src/Masrah.Workspaces/Masrah.Workspaces.csproj" />
     <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
     <Compile Include="../examples/NightTrain/City.cs" Link="City.cs" />
   </ItemGroup>

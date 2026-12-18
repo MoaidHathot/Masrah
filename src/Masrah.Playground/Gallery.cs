@@ -4,24 +4,47 @@ namespace Masrah.Playground;
 
 public sealed class Gallery(bool film = false)
 {
-    private sealed record Exhibit(string Key, string Name, Scene Scene);
+    private sealed record Exhibit(string Key, string Name, Func<Scene> Get, Action<Stage> Register)
+    {
+        public Scene Scene => Get();
+    }
+    private static Exhibit Show<T>(string key, string name, Func<T> create) where T : Scene
+    {
+        T? scene = null;
+        T Get() => scene ??= create();
+        return new(key, name, Get, stage => stage.RegisterScene<T>(Get));
+    }
     private readonly Exhibit[] exhibits =
     [
-        new("soundings", "Soundings", new Soundings(film: film)),
-        new("train", "Midnight Express", new City(film)),
-        new("particles", "Firefly Garden", new Particles()),
-        new("plasma", "Chromatic Tide", new Plasma()),
-        new("aquarium", "Blue Lagoon", new Aquarium()),
-        new("solar-system", "Orbital Atlas", new SolarSystem()),
-        new("raytracing", "Glasshouse", new Raytracing()),
-        new("dashboard", "Mission Control", new Dashboard()),
-        new("widgets", "Box Office", new Controls()),
-        new("images", "Travel Journal", new Images()),
-        new("transitions", "Encores", new Encores()),
-        new("forms", "Reel Club", new ScreeningRoom()),
-        new("station", "King Street", new Station()),
-        new("acre", "Lanterns of Acre", new Acre()),
-        new("prism", "Prism Relay", new PrismRelay(film: film))
+        Show("soundings", "Soundings", () => new Soundings(film: film)),
+        Show("train", "Midnight Express", () => new City(film)),
+        Show("particles", "Firefly Garden", () => new Particles()),
+        Show("plasma", "Chromatic Tide", () => new Plasma()),
+        Show("aquarium", "Blue Lagoon", () => new Aquarium()),
+        Show("solar-system", "Orbital Atlas", () => new SolarSystem()),
+        Show("raytracing", "Glasshouse", () => new Raytracing()),
+        Show("dashboard", "Mission Control", () => new Dashboard()),
+        Show("widgets", "Box Office", () => new Controls()),
+        Show("images", "Travel Journal", () => new Images()),
+        Show("transitions", "Encores", () => new Encores()),
+        Show("forms", "Reel Club", () => new ScreeningRoom()),
+        Show("station", "King Street", () => new Station()),
+        Show("acre", "Lanterns of Acre", () => new Acre()),
+        Show("prism", "Prism Relay", () => new PrismRelay(film: film)),
+        Show("workshop", "Prism Workshop", () => new PrismWorkshop()),
+        Show("doctor", "Terminal Diagnostics", () => new Doctor()),
+        Show("studio", "Masrah Studio", () => new MasrahStudio()),
+        Show("flight", "Flight Deck", () => new FlightDeck()),
+        Show("observatory", "Observatory", () => new Observatory()),
+        Show("afterglow", "Afterglow", () => new Afterglow()),
+        Show("switchyard", "Switchyard", () => new Switchyard()),
+        Show("workbench", "Workbench", () => new Workbench()),
+        Show("city", "Circuit City", () => new CircuitCity()),
+        Show("archive", "The Archive", () => new Archive()),
+        Show("backstage", "Backstage", () => new Backstage()),
+        Show("lumina", "Lumina", () => new Lumina()),
+        Show("atelier", "Nightfall Atelier", () => new Atelier()),
+        Show("skyport", "Skyport", () => new Skyport())
     ];
     private Stage stage = null!;
     private int current;
@@ -45,9 +68,10 @@ public sealed class Gallery(bool film = false)
         if (exhibits[current].Scene is Soundings bay) bay.Configure(options.View, options.Night, options.Serial, options.Rain);
         if (exhibits[current].Scene is Acre acre) acre.Configure(options.AcreView, options.Night, options.Serial);
         if (exhibits[current].Scene is PrismRelay relay && options.Level is int level) relay.Load(level);
+        if (exhibits[current].Scene is MasrahStudio studio) studio.PreviewSequence = options.Frames > 1;
         stage = Stage.Create().WithThemes(Themes.Aurora, Themes.Synthwave, Themes.Ember, Themes.Glacier)
             .WithDisplay(options.Display).EnableDiagnostics().Intercept(Handle).Overlay(Overlay);
-        foreach (var exhibit in exhibits) stage.AddScene(exhibit.Scene);
+        foreach (var exhibit in exhibits) exhibit.Register(stage);
         stage.NavigateTo(exhibits[current].Scene.GetType());
         if (options.Duration is { } seconds) stage.WithDuration(TimeSpan.FromSeconds(seconds));
         stage.Diagnostics.XRay = options.XRay;
@@ -80,14 +104,15 @@ public sealed class Gallery(bool film = false)
         const string shared = "Source.Shared.";
         var illustrated = exhibits[current].Scene is Soundings or Acre;
         var files = assembly.GetManifestResourceNames().Where(n => n.EndsWith(".cs", StringComparison.Ordinal) &&
-                (n.StartsWith(prefix, StringComparison.Ordinal) || illustrated && n.StartsWith(shared, StringComparison.Ordinal)))
+                (n.StartsWith(prefix, StringComparison.Ordinal) || illustrated && n.StartsWith(shared, StringComparison.Ordinal)
+                    || n == "Source.Showroom.cs" && exhibits[current].Scene is Lumina or Atelier or Skyport or MasrahStudio))
             .OrderByDescending(n => n.EndsWith($".{name}.cs", StringComparison.Ordinal)).ThenBy(n => n, StringComparer.Ordinal).ToArray();
         if (files.Length == 0) throw new InvalidOperationException($"Missing embedded source: {name}");
         var sourceLines = new List<string>();
         foreach (var file in files)
         {
             using var reader = new StreamReader(assembly.GetManifestResourceStream(file)!);
-            var start = file.StartsWith(shared, StringComparison.Ordinal) ? shared.Length : prefix.Length;
+            var start = file == "Source.Showroom.cs" ? "Source.".Length : file.StartsWith(shared, StringComparison.Ordinal) ? shared.Length : prefix.Length;
             if (files.Length > 1) sourceLines.Add("// " + file[start..]);
             sourceLines.AddRange(reader.ReadToEnd().ReplaceLineEndings("\n").Split('\n'));
         }
@@ -119,7 +144,7 @@ public sealed class Gallery(bool film = false)
         var soundings = exhibits[current].Scene as Soundings;
         var acre = exhibits[current].Scene as Acre;
         if (!source && (soundings?.Capturing == true || acre?.Capturing == true) && key.Key is not (ConsoleKey.F1 or ConsoleKey.F2)) return false;
-        var interactive = exhibits[current].Scene is Controls or ScreeningRoom or Station;
+        var interactive = exhibits[current].Scene is Controls or ScreeningRoom or Station or PrismWorkshop or MasrahStudio or Workbench or CircuitCity or Archive or Lumina or Atelier or Skyport;
         if (key.Key == ConsoleKey.F1 || key.Char == '?' && !interactive)
         {
             menu = true; selection = current; pausedBefore = stage.Paused; stage.Paused = true;

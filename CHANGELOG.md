@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.3.0-alpha.1
+
+- Added three hands-on exhibits: `lumina` for commands, `atelier` for controls and `skyport` for responsive workspaces. The gallery now contains 29 exhibits.
+- Studio adds a clickable toolbar, on-canvas shape selection, grid snapping, retiming, per-layer easing, pose copy/paste, starter projects, duplicate/rename, focus mode and PNG export.
+- WebStage now draws Soundings from the original C# paths at device resolution. The player includes quality, frame-rate, playback and fullscreen controls.
+- Added scoped commands, focus groups, nested modals, pointer capture, drag selection, cancellable operations, bounded streaming, navigation history and typed results. Scene factories let the gallery load editors and simulations only on demand.
+- Added interactive monochrome output, inline keyboard sessions, Kitty and iTerm2 image transport, PNG output and animated GIF decoding in the optional Stb adapter. `--plain` still requests an escape-free snapshot.
+- Added 2D cameras, transformed clipping and picking, dirty-region artwork caching, retargetable layouts, explicit motion policies and bounded fixed-step updates.
+- Added optional Workspaces, Creative, ThreeD, Export and Globalization libraries plus six project templates. Extended Testing with trace replay, cell snapshots and visual differences. `F12` inspects focus, hit regions, input and timing.
+- Added `workshop`, `studio`, `flight`, `observatory`, `switchyard`, `workbench`, `afterglow`, `city`, `archive`, `backstage` and `doctor`; added a standalone WebAssembly example. Soundings remains first.
 - Added `prism`, an eight-room optical puzzle with keyboard and mouse controls, color mixing, undo, shortest-route hints and a replay. Use `prism --level 8` to try the finale.
 - Added `acre`, a three-view tour of the Old Port, Khan al-Umdan and the Templars' Tunnel. Includes interactive illustrated postcards, sunset and moonlight, animated lanterns and a parallel ray-cast tunnel.
 

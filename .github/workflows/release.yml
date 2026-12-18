@@ -62,15 +62,15 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
-      - name: Require exactly the expected four archives
+      - name: Require exactly the expected archives
         shell: bash
         env:
           VERSION: ${{ needs.validate.outputs.version }}
         run: |
           set -euo pipefail
           files=(packages/*.nupkg)
-          test "${#files[@]}" = 4
-          for id in Masrah Masrah.Imaging.Stb Masrah.Testing Masrah.Playground; do
+          test "${#files[@]}" = 10
+          for id in Masrah Masrah.Imaging.Stb Masrah.Testing Masrah.Workspaces Masrah.Creative Masrah.Export Masrah.Globalization Masrah.ThreeD Masrah.Playground Masrah.Templates; do
             test -f "packages/$id.$VERSION.nupkg"
           done
       - name: Exchange GitHub OIDC identity with NuGet.org
@@ -85,7 +85,7 @@ jobs:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
         run: |
           set -euo pipefail
-          for id in Masrah Masrah.Imaging.Stb Masrah.Testing Masrah.Playground; do
+          for id in Masrah Masrah.Imaging.Stb Masrah.Testing Masrah.Workspaces Masrah.Creative Masrah.Export Masrah.Globalization Masrah.ThreeD Masrah.Playground Masrah.Templates; do
             dotnet nuget push "packages/$id.$VERSION.nupkg" --source https://api.nuget.org/v3/index.json --no-symbols --skip-duplicate
           done
 
@@ -127,4 +127,4 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
           args=(--verify-tag --title "Masrah $VERSION" --generate-notes)
           if [[ "$VERSION" == *-* ]]; then args+=(--prerelease); fi
-          gh release create "$tag" "${args[@]}" --notes "Explore Puget Sound: \`dnx Masrah.Playground@$VERSION -- soundings\`"
+          gh release create "$tag" "${args[@]}" --notes "Explore the gallery: \`dnx Masrah.Playground@$VERSION\`. Try \`lumina\`, \`atelier\`, \`skyport\` or \`studio\` after \`--\`. Start a project with \`dotnet new install Masrah.Templates@$VERSION\`."

@@ -7,12 +7,11 @@ internal interface IPopup
 
 public sealed partial class Frame
 {
-    private IPopup? popup;
-    private Rect anchor;
+    private readonly List<(IPopup Source, Rect Anchor)> popups = [];
     private string? tip, notice;
     private TimeSpan expires;
 
-    internal void Popup(IPopup source, Rect area) => (popup, anchor) = (source, area);
+    internal void Popup(IPopup source, Rect area) => popups.Add((source, area));
 
     public void Tooltip(string id, string text)
     {
@@ -29,11 +28,14 @@ public sealed partial class Frame
     {
         if (notice is not null && Elapsed >= expires) notice = null;
         if (notice is not null) RedrawAfter(expires - Elapsed);
-        if (popup is not null)
+        if (popups.Count != 0)
         {
-            Canvas.Hotspots.Clear();
-            popup.Paint(this, anchor);
-            popup = null;
+            foreach (var (source, anchor) in popups)
+            {
+                Canvas.Hotspots.Clear();
+                source.Paint(this, anchor);
+            }
+            popups.Clear();
         }
         else
         {
@@ -120,6 +122,7 @@ public sealed class CommandPalette : Control, IPopup
     private readonly Command[] commands;
     private readonly List<Command> matches = [];
     private int index;
+    private (int X, int Y)? at;
     public bool IsOpen { get; private set; }
     public override bool CapturesInput => IsOpen;
     public override bool Editing => true;
@@ -129,10 +132,12 @@ public sealed class CommandPalette : Control, IPopup
     public CommandPalette(string id, params Command[] commands) : base(id) => this.commands = commands.ToArray();
     public void Open()
     {
+        at = null;
         IsOpen = true;
         query.Set("");
         Filter();
     }
+    public void OpenAt(int x, int y) { Open(); at = (x, y); }
     public void Close() => IsOpen = false;
     private void Filter()
     {
@@ -140,6 +145,15 @@ public sealed class CommandPalette : Control, IPopup
         matches.Clear();
         foreach (var command in commands)
             if (command.Label.Contains(query.Text, StringComparison.OrdinalIgnoreCase)) matches.Add(command);
+        if (query.Text.Length == 0) return;
+        foreach (var command in commands)
+        {
+            if (command.Label.Contains(query.Text, StringComparison.OrdinalIgnoreCase)) continue;
+            var i = 0;
+            foreach (var c in command.Label)
+                if (char.ToUpperInvariant(c) == char.ToUpperInvariant(query.Text[i]) && ++i == query.Text.Length)
+                { matches.Add(command); break; }
+        }
     }
 
     public override bool Handle(InputEvent input, ControlContext context)
@@ -148,10 +162,10 @@ public sealed class CommandPalette : Control, IPopup
         else if (input is KeyInput { Key: ConsoleKey.Enter } || Click(input))
         {
             var item = Click(input) ? context.Index : index;
-            if ((uint)item < matches.Count)
+            if ((uint)item < matches.Count && matches[item].CanExecute)
             {
                 Close();
-                matches[item].Execute();
+                matches[item].TryExecute();
             }
         }
         else if (input is KeyInput { Key: ConsoleKey.UpArrow or ConsoleKey.DownArrow or ConsoleKey.PageDown or ConsoleKey.PageUp } or MouseInput)
@@ -163,7 +177,14 @@ public sealed class CommandPalette : Control, IPopup
     public override void Draw(Frame f, Rect area)
     {
         if (!IsOpen || !Enabled) return;
-        area = area.Center(Width, Height);
+        if (at is { } point)
+        {
+            var bounds = area;
+            area = bounds.Center(Width, Math.Min(Height, commands.Length + 5));
+            area = area with { X = Math.Clamp(point.X, bounds.X, bounds.Right - area.Width), Y = Math.Clamp(point.Y, bounds.Y, bounds.Bottom - area.Height) };
+        }
+        else area = area.Center(Width, Height);
+        foreach (var command in commands) command.Bind(f);
         f.Input.Register(Id, area, this);
         f.Popup(this, area);
     }
@@ -182,7 +203,10 @@ public sealed class CommandPalette : Control, IPopup
             var row = body.Row(i + 2);
             var (ink, paper) = Colors(f, new(true, false, false), first + i == index);
             f.Canvas.Fill(row, paper);
-            f.Text(row, matches[first + i].Label, ink);
+            var command = matches[first + i];
+            f.Text(row, command.Label, command.CanExecute ? ink : t.Muted);
+            if (command.Gesture is { } gesture && row.Width > DisplayText.Width(command.Label) + gesture.Length)
+                f.Text(row.SplitLeft(row.Width - gesture.Length).Right, gesture, ink);
             f.Canvas.Register(row, Id, first + i);
         }
     }

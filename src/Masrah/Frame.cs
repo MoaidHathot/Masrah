@@ -10,7 +10,9 @@ public sealed partial class Frame
     private readonly List<PixelSurface> surfaces = [];
     private CancellationTokenSource? lifetime;
     private int nextSurface;
-    internal Frame(Stage stage) => this.stage = stage;
+    internal Frame(Stage stage) => (this.stage, Wake) = (stage, stage.Invalidate);
+    /// <summary>Safe to copy to a background producer. Never retain Frame itself.</summary>
+    public Action Wake { get; }
 
     public Canvas Canvas { get; private set; } = new(1, 1);
     public Rect Bounds => Canvas.Bounds;
@@ -26,13 +28,16 @@ public sealed partial class Frame
     public bool Resized { get; private set; }
     public TerminalCapabilities Capabilities { get; internal set; } = new(ColorMode.TrueColor, false, false, false, false);
     public CellPixels? CellSize { get; internal set; }
-    public bool ReducedMotion => stage.ReducedMotion;
+    public TerminalReports? Reports { get; internal set; }
+    public ImageProtocol? NativeProtocol { get; internal set; }
+    public bool ReducedMotion => Motion >= MotionPolicy.Reduced;
     /// <summary>Cancelled when this scene is replaced or the live stage exits.</summary>
     public CancellationToken SceneToken => (lifetime ??= new()).Token;
     public Spotlight Diagnostics => stage.Diagnostics;
     public void NextTheme() => stage.NextTheme();
     public void Quit() => stage.Quit();
     public void RequestNextFrame() => stage.RequestNextFrame();
+    public void RequestNextFrame(string reason) => stage.RequestFrame(reason);
     public void RedrawAfter(TimeSpan delay) => stage.RedrawAfter(delay);
     public void Seek(TimeSpan time) => stage.Seek(time);
     public void NavigateTo<T>(Transition? transition = null) where T : Scene => stage.NavigateTo<T>(transition);
@@ -40,6 +45,7 @@ public sealed partial class Frame
     internal void Begin(int width, int height, bool ascii, bool native, IReadOnlyList<InputEvent> events)
     {
         nextSurface = 0;
+        Commands = null;
         Resized = width != Canvas.Width || height != Canvas.Height || Canvas.Ascii != ascii;
         Input.BeginDraw(events);
         if (Resized)
@@ -48,7 +54,8 @@ public sealed partial class Frame
             layers.Clear();
             surfaces.Clear();
         }
-        Canvas.NativeImages = native && !ascii && !Snapshot;
+        Canvas.Monochrome = Capabilities is { Interactive: true, Colors: ColorMode.None };
+        Canvas.NativeImages = native && !ascii && !Snapshot && !Canvas.Monochrome;
         Canvas.Clear(Theme.Background);
     }
 
@@ -71,8 +78,9 @@ public sealed partial class Frame
     public void Progress(Rect area, double? value)
     {
         if (area.IsEmpty) return;
-        Widgets.Progress(Canvas, area.X, area.Y, area.Width, value, Theme, Seconds, Theme.Panel);
-        RequestNextFrame();
+        var animate = Motion == MotionPolicy.Full || value is null && Motion == MotionPolicy.InteractionOnly;
+        Widgets.Progress(Canvas, area.X, area.Y, area.Width, value, Theme, animate ? Seconds : 0, Theme.Panel);
+        if (animate) RequestNextFrame("Progress");
     }
 
     public bool Button(string id, Rect area, string label, bool enabled = true)
@@ -84,8 +92,10 @@ public sealed partial class Frame
         if (Canvas.Images.Count != 0) Canvas.Occlude(area.Intersect(Canvas.Clip));
         var pressed = enabled && Input.Activated(id);
         if (enabled) Input.Register(id, area);
-        Widgets.Button(Canvas, area, label, theme, Seconds, enabled && Input.Focused == id, enabled && Input.Hovered == id, pressed, enabled, id);
-        if (enabled && !ReducedMotion) RequestNextFrame();
+        if (enabled) Input.Describe(id, "Button", label);
+        var animate = Motion == MotionPolicy.Full || Motion == MotionPolicy.InteractionOnly && (pressed || Input.Hovered == id);
+        Widgets.Button(Canvas, area, label, theme, animate ? Seconds : 0, enabled && Input.Focused == id, enabled && Input.Hovered == id, pressed, enabled, id);
+        if (enabled && animate) RequestNextFrame(id);
         if (pressed) RedrawAfter(TimeSpan.FromMilliseconds(80));
         return pressed;
     }
@@ -99,14 +109,15 @@ public sealed partial class Frame
         if (area.Intersect(Canvas.Clip).IsEmpty) return false;
         if (Canvas.Images.Count != 0) Canvas.Occlude(area.Intersect(Canvas.Clip));
         if (enabled) Input.Register(id, area, handler);
+        if (enabled) Input.Describe(id, field.Masked ? "Password" : "Field", label);
         Canvas.PushClip(area);
         try
         {
-            Widgets.DrawField(Canvas, area, label, null, field, placeholder, theme, Seconds, enabled && Input.Focused == id,
+            Widgets.DrawField(Canvas, area, label, null, field, placeholder, theme, ReducedMotion ? 0 : Seconds, enabled && Input.Focused == id,
                 enabled && Input.Hovered == id, valid, id, theme.Panel, enabled);
         }
         finally { Canvas.PopClip(); }
-        if (enabled && Input.Focused == id && !Paused) RedrawAfter(TimeSpan.FromMilliseconds(160));
+        if (enabled && Input.Focused == id && !Paused && !ReducedMotion) RedrawAfter(TimeSpan.FromMilliseconds(160));
         return enabled && Input.Activated(id);
     }
 
@@ -139,7 +150,7 @@ public sealed partial class Frame
     {
         if (area.IsEmpty) return;
         Canvas.PushClip(area);
-        try { if (actor.Draw(this, area)) RequestNextFrame(); }
+        try { if (actor.Draw(this, area)) RequestNextFrame("Actor"); }
         finally { Canvas.PopClip(); }
     }
 
@@ -147,7 +158,8 @@ public sealed partial class Frame
     public double Sample(Tween tween, double start = 0)
     {
         var local = Seconds - start;
-        if (local < tween.Length) RequestNextFrame();
+        if (Motion == MotionPolicy.None) return tween.At(tween.Repeats ? 0 : tween.Length);
+        if (local < tween.Length && (!ReducedMotion || tween.Repeats)) RequestNextFrame("Tween");
         return tween.At(ReducedMotion && !tween.Repeats ? tween.Length : local);
     }
 
@@ -204,7 +216,7 @@ public sealed partial class Frame
         if (parallel) surface.ParallelShader(shader, (float)Seconds, mouse);
         else surface.Shader(shader, (float)Seconds, mouse);
         surface.Present(Canvas, area.X, area.Y, Theme.Background, mode);
-        RequestNextFrame();
+        RequestNextFrame("Shader");
     }
 
     /// <summary>Named layers reuse buffers. Cached layers only redraw on first use, resize or invalidation.</summary>
@@ -235,8 +247,10 @@ public sealed partial class Frame
         layers.Clear();
         surfaces.Clear();
         Input.Reset();
+        Commands?.Reset();
+        Commands = null;
         Canvas.Hotspots.Clear();
-        popup = null;
+        popups.Clear();
         tip = notice = null;
     }
 }

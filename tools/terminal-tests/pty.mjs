@@ -14,7 +14,7 @@ if (process.platform === 'darwin') {
   if (info?.isFile() && !(info.mode & 0o100)) chmodSync(helper, (info.mode & 0o777) | 0o100);
 }
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-export const dll = path.join(root, 'src/Masrah.Playground/bin/Release/net10.0/Masrah.Playground.dll');
+export const dll = process.env.MASRAH_PLAYGROUND_DLL || path.join(root, 'src/Masrah.Playground/bin/Release/net10.0/Masrah.Playground.dll');
 export const dotnet = process.platform === 'win32'
   ? spawnSync('where.exe', ['dotnet.exe'], { encoding: 'utf8' }).stdout.trim().split(/\r?\n/)[0] : 'dotnet';
 export const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' };

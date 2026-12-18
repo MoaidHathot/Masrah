@@ -6,18 +6,18 @@
 
 ![Soundings: a Seattle floatplane crosses Elliott Bay, an orca breaches, and the camera dives below the waves before surfacing under the aurora.](https://raw.githubusercontent.com/MoaidHathot/Masrah/main/examples/Soundings/tour.gif)
 
-**[Soundings](https://github.com/MoaidHathot/Masrah/tree/v0.2.0-alpha.2/examples/Soundings)** is Masrah's flagship demo. Follow a pair of orcas through the kelp, click a floatplane to open its illustrated field guide, or bring in a Seattle rain shower. Stay in **Flight** at night to watch the aurora reflect on the water as orcas breach at different distances. Press **X** to see which cells changed, then **Space** to freeze the scene and watch the delta fall to zero bytes.
+**[Soundings](https://github.com/MoaidHathot/Masrah/tree/v0.3.0-alpha.1/examples/Soundings)** is Masrah's flagship demo. Follow a pair of orcas through the kelp, click a floatplane to open its illustrated field guide, or bring in a Seattle rain shower. Stay in **Flight** at night to watch the aurora reflect on the water as orcas breach at different distances. Press **X** to see which cells changed, then **Space** to freeze the scene and watch the delta fall to zero bytes.
 
 Masrah is a .NET 10 library for interactive terminal applications, procedural graphics and animation. Start with a widget, mix in a pixel shader, or take control of the cell buffer. The core has no external runtime package dependencies.
 
 ## Run the playground
 
-With the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or newer, run the [Playground](https://www.nuget.org/packages/Masrah.Playground/0.2.0-alpha.2) directly from NuGet. Soundings starts at a target of 60 FPS. Try a truecolor terminal at 120×40 or larger.
+With the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or newer, run the [Playground](https://www.nuget.org/packages/Masrah.Playground/0.3.0-alpha.1) directly from NuGet. Soundings starts at a target of 60 FPS. Try a truecolor terminal at 120×40 or larger.
 
 ```sh
-dnx Masrah.Playground@0.2.0-alpha.2
-dnx Masrah.Playground@0.2.0-alpha.2 -- soundings --view flight --night
-dnx Masrah.Playground@0.2.0-alpha.2 -- soundings --view waterline --night --rain
+dnx Masrah.Playground@0.3.0-alpha.1
+dnx Masrah.Playground@0.3.0-alpha.1 -- soundings --view flight --night
+dnx Masrah.Playground@0.3.0-alpha.1 -- soundings --view waterline --night --rain
 ```
 
 Try `-- --list` for all exhibits or `-- train` for Midnight Express. From a checkout:
@@ -48,7 +48,7 @@ Use `--no-motion`, `--no-mouse`, `--ascii`, `--image blocks`, `--fps 24` or `--c
 In a .NET 10 or newer console app, add the core library:
 
 ```sh
-dotnet add package Masrah --version 0.2.0-alpha.2
+dotnet add package Masrah --version 0.3.0-alpha.1
 ```
 
 For local development you can also reference `src/Masrah/Masrah.csproj` directly. All of the examples below use public APIs.
@@ -105,11 +105,11 @@ var result = await Form.Create("Watch a video")
 if (result is not null) Console.WriteLine(result.Text("url"));
 ```
 
-To mix controls into a scene, keep the instances and call `f.Center(form)` or `f.Widget(control, area)`. See the [controls guide](https://github.com/MoaidHathot/Masrah/blob/v0.2.0-alpha.2/docs/Controls.md) for two-way binding, async validation, overlays, virtual lists and custom input handling. Run the exhibits from NuGet or the standalone prompt from a clone:
+To mix controls into a scene, keep the instances and call `f.Center(form)` or `f.Widget(control, area)`. See the [controls guide](https://github.com/MoaidHathot/Masrah/blob/v0.3.0-alpha.1/docs/Controls.md) for two-way binding, async validation, overlays, virtual lists and custom input handling. Run the exhibits from NuGet or the standalone prompt from a clone:
 
 ```sh
-dnx Masrah.Playground@0.2.0-alpha.2 -- forms
-dnx Masrah.Playground@0.2.0-alpha.2 -- station
+dnx Masrah.Playground@0.3.0-alpha.1 -- forms
+dnx Masrah.Playground@0.3.0-alpha.1 -- station
 dotnet run --project examples/Prompt -c Release
 ```
 
@@ -171,7 +171,7 @@ Native images are negotiated at runtime, including in Windows Terminal 1.22+. St
 | --- | --- |
 | ![Form with a live preview](https://raw.githubusercontent.com/MoaidHathot/Masrah/main/docs/forms.png) | ![Tabs, table, menu and chart](https://raw.githubusercontent.com/MoaidHathot/Masrah/main/docs/station.png) |
 
-### Lanterns of Acre · new in the source tree
+### Lanterns of Acre
 
 Sail into the Old Port at sunset, watch the lamps come on at Khan al-Umdan, and follow the boardwalk through the Templars' Tunnel. Each transition opens through a pointed arch. [See the animated tour and source](examples/Acre).
 
@@ -185,7 +185,7 @@ dotnet run --project src/Masrah.Playground -c Release -- acre
 
 Press `1` / `2` / `3` for a view, `T` for the tour, `N` for night, `L` for lanterns or `G` for postcards. Move the mouse to light the tunnel walls.
 
-### Prism Relay · playable in the source tree
+### Prism Relay
 
 [Prism Relay](examples/PrismRelay) is an eight-room laser puzzle. Turn mirrors to light every receiver, split beams, and mix red, green and blue to produce white. The first room takes one turn. Can you finish the last one in six?
 
@@ -197,7 +197,39 @@ dotnet run --project src/Masrah.Playground -c Release -- prism
 
 Click a mirror or use the arrow keys and `Space`. Press `H` for a hint, `U` to undo, `I` for rules and `Enter` after solving. `--level 1` through `--level 8` jump directly to a room.
 
-All fifteen exhibits in this checkout: [soundings](examples/Soundings), [train](docs/midnight-express.gif), `particles`, `plasma`, `aquarium`, `solar-system`, `raytracing`, `dashboard`, `widgets`, `images`, `transitions`, `forms`, `station`, [acre](examples/Acre) and [prism](examples/PrismRelay).
+### Build something in the Playground
+
+The Playground has **29 exhibits**. Try the new interactive showcases:
+
+```sh
+dnx Masrah.Playground@0.3.0-alpha.1 -- lumina
+dnx Masrah.Playground@0.3.0-alpha.1 -- atelier
+dnx Masrah.Playground@0.3.0-alpha.1 -- skyport
+dnx Masrah.Playground@0.3.0-alpha.1 -- studio
+```
+
+| [Lumina · unified commands](src/Masrah.Playground/Demos/Lumina.cs) | [Nightfall Atelier · controls](src/Masrah.Playground/Demos/Atelier.cs) | [Skyport · workspaces](src/Masrah.Playground/Demos/Skyport.cs) |
+| --- | --- | --- |
+| ![Lighting console](docs/lumina.png) | ![Festival pass designer](docs/atelier.png) | ![Flight operations workspace](docs/skyport.png) |
+| Fire a cue with `B`, rebind it with `J`, then try `G F`. | Design a custom festival pass. `F4` advances; `F3` issues it. | Drag the dividers, change a gate, sort the board or dispatch a flight with `F4`. |
+
+From a clone:
+
+```sh
+dotnet run --project src/Masrah.Playground -c Release -- workshop
+dotnet run --project src/Masrah.Playground -c Release -- studio
+dotnet run --project src/Masrah.Playground -c Release -- doctor
+```
+
+| [Prism Workshop](src/Masrah.Playground/Demos/PrismWorkshop.cs) | [Masrah Studio](src/Masrah.Playground/Demos/MasrahStudio.cs) |
+| --- | --- |
+| ![Editor with a light-routing puzzle and tool tray](docs/workshop.png) | ![Keyframe editor with layers, a scene preview and a property inspector](docs/studio.png) |
+| Paint an optical circuit, press `T` to test it, share its `PR1:` code. | Drag an actor, scrub the timeline, set a keyframe with `K`. `F6` saves projects, GIFs and runnable C# source. |
+| [Flight Deck](src/Masrah.Playground/Demos/FlightDeck.cs) | [Circuit City](src/Masrah.Playground/Demos/CircuitCity.cs) |
+| ![Flight through a low-poly valley](docs/flight.png) | ![An isometric neighborhood powered by turbines](docs/circuit-city.png) |
+| Steer through the gates. `W`/`S` change speed, `V` switches to wireframe. | Build homes and turbines. Keep the power on while growing the town. |
+
+Also try `observatory` (5,000 selectable stars), `afterglow` (synthesized spectrum), `switchyard` (rail dispatcher), `workbench` (sprite editor), `archive` (offline handbook) and `backstage` (live resource monitor). `F12` opens the layout, event and timing inspector. `--list` shows everything, including the original exhibits. [Explore the controls](docs/Playground.md) or [run Soundings and Prism Relay in WebAssembly](examples/WebStage).
 
 ## Packages
 
@@ -207,6 +239,14 @@ All fifteen exhibits in this checkout: [soundings](examples/Soundings), [train](
 | `Masrah.Imaging.Stb` | Optional raster decoding via StbImageSharp |
 | `Masrah.Testing` | Headless frame, input and clock harness; test-framework independent |
 | `Masrah.Playground` | DNX / .NET tool, command `masrah`; includes the C# source for every exhibit |
+| [`Masrah.Workspaces`](docs/Workspaces.md) | Dock layouts, flex/grid, split panes, editors, property grids and data tools |
+| [`Masrah.Creative`](docs/Creative.md) | Particle pools, effects, animation clips, spectrum analysis, presentations and cues |
+| [`Masrah.ThreeD`](docs/Creative.md#3d) | Software triangle renderer, picking and mesh readers |
+| [`Masrah.Export`](docs/Creative.md#export) | Animated GIF, SVG, self-contained HTML, rasterization and asciicast v2 |
+| [`Masrah.Globalization`](docs/Workspaces.md#text-and-accessibility) | Optional system ICU adapter for visual-order text and Arabic shaping |
+| [`Masrah.Templates`](docs/Development.md#starter-projects) | Six `dotnet new` projects with a headless self-test |
+
+The new libraries use the same `Frame`, `Canvas` and `PixelSurface` types. Each extension references `Masrah` directly; install just the parts you use. See the [engineering log](docs/Evolution.md) for tradeoffs and measurements.
 
 ## Test without a console
 

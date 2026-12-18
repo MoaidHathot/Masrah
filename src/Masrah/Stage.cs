@@ -3,6 +3,13 @@ using System.Diagnostics;
 
 namespace Masrah;
 
+/// <summary>Optional observation point for replay. Sensitive inputs are represented by null.</summary>
+public interface IFrameObserver
+{
+    void BeginFrame(int width, int height, TimeSpan elapsed, bool nativeImages, bool snapshot);
+    void Input(InputEvent? input);
+}
+
 public abstract class Scene
 {
     public Stage Stage { get; internal set; } = null!;
@@ -22,10 +29,11 @@ public delegate void Composite(Canvas target, Canvas from, Canvas to, double pro
 public sealed record Transition(TimeSpan Duration, Composite Compose);
 
 /// <summary>Single-owner event loop. Post and Invalidate are safe to call from background producers.</summary>
-public sealed class Stage
+public sealed partial class Stage
 {
     private readonly Frame frame;
     private readonly Dictionary<Type, Scene> scenes = [];
+    private Dictionary<Type, Func<Scene>>? factories;
     private readonly ConcurrentQueue<object> mailbox = new();
     private readonly List<InputEvent> events = [];
     private readonly List<InputEvent> routed = [];
@@ -69,6 +77,9 @@ public sealed class Stage
     public bool ReducedMotion { get; private set; }
     public bool QuitRequested => quit;
     public bool NeedsRedraw => Volatile.Read(ref invalidated) != 0;
+    public bool Live => started && frame.Capabilities.Interactive && !quit;
+    public bool Animating => wantsFrame && !Paused;
+    public IFrameObserver? Observer { get; set; }
     public Scene? CurrentScene => current;
     public Theme Theme { get; private set; } = Themes.Aurora;
     public bool Paused
@@ -87,7 +98,8 @@ public sealed class Stage
         if (value.Fps is < 1 or > 240 || value.CellSize is { IsValid: false }) throw new ArgumentOutOfRangeException(nameof(value));
         options = value;
         headless = TerminalCapabilities.Detect(value, false, false, false,
-            key => key == "COLORTERM" ? "truecolor" : null) with { Interactive = false };
+            key => key == "COLORTERM" ? "truecolor" : null) with
+        { Interactive = false };
         ReducedMotion = value.NoMotion;
         Paused = ReducedMotion;
         return this;
@@ -147,16 +159,38 @@ public sealed class Stage
     public Stage AddScene(Scene scene)
     {
         if (scene.Stage is not null) throw new ArgumentException("Scene already has a stage.");
+        if (factories?.ContainsKey(scene.GetType()) == true) throw new ArgumentException("Scene already registered.");
         scenes.Add(scene.GetType(), scene);
         scene.Stage = this;
         pending ??= (scene, null);
         return this;
     }
+    /// <summary>Register an optional screen; construct once on first explicit navigation.</summary>
+    public Stage RegisterScene<T>(Func<T> factory) where T : Scene
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        if (scenes.ContainsKey(typeof(T))) throw new ArgumentException("Scene already registered.");
+        (factories ??= []).Add(typeof(T), factory);
+        return this;
+    }
+    private Scene Resolve(Type type)
+    {
+        if (scenes.TryGetValue(type, out var scene)) return scene;
+        if (factories == null || !factories.TryGetValue(type, out var factory))
+            throw new InvalidOperationException($"Register {type.Name} first.");
+        var created = factory();
+        if (created.Stage != null || created.GetType() != type) throw new InvalidOperationException($"Expected an unassigned {type.Name}.");
+        created.Stage = this;
+        factories.Remove(type);
+        scenes.Add(type, created);
+        return created;
+    }
     public void NavigateTo<T>(Transition? effect = null) where T : Scene
         => NavigateTo(typeof(T), effect);
     public void NavigateTo(Type sceneType, Transition? effect = null)
     {
-        if (!scenes.TryGetValue(sceneType, out var next)) throw new InvalidOperationException($"Register {sceneType.Name} first.");
+        var next = Resolve(sceneType);
+        ResetHistory();
         pending = (next, effect);
         Invalidate();
     }
@@ -166,13 +200,19 @@ public sealed class Stage
     {
         if (time < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(time));
         frame.Time = time;
+        Simulation?.Reset();
         transition = null;
         if (previousTheme is not null) Theme = themes[themeIndex];
         previousTheme = null;
         Invalidate();
     }
-    public void Quit() { quit = true; Invalidate(); }
-    public void RequestNextFrame() => wantsFrame = true;
+    public void Quit() { quit = true; ResetHistory(); Invalidate(); }
+    public void RequestNextFrame() => RequestFrame("Stage");
+    internal void RequestFrame(string reason)
+    {
+        wantsFrame = true;
+        if (Diagnostics.Inspecting) Diagnostics.Requested(reason);
+    }
     public void RedrawAfter(TimeSpan delay) => wakeAt = Math.Min(wakeAt, frame.Elapsed.TotalSeconds + delay.TotalSeconds);
 
     private void SwitchScene(int width, int height, bool ascii)
@@ -191,6 +231,7 @@ public sealed class Stage
         current?.Leave();
         current = change.Scene;
         frame.ResetScene();
+        if (nextFocus is { } focus) { frame.Input.Focus(focus); nextFocus = null; }
         current.Enter();
     }
 
@@ -216,10 +257,15 @@ public sealed class Stage
     {
         if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(nameof(width));
         if (elapsed < last) throw new ArgumentOutOfRangeException(nameof(elapsed), "Time must advance monotonically.");
+        Observer?.BeginFrame(width, height, elapsed, nativeImages, snapshot);
+        var watching = diagnostics && Diagnostics.Inspecting;
+        var startTick = watching ? Diagnostics.BeginTiming() : 0;
         Interlocked.Exchange(ref invalidated, 0);
         wantsFrame = false;
         wakeAt = double.PositiveInfinity;
         frame.Capabilities = terminal?.Capabilities ?? headless;
+        frame.Reports = terminal?.Reports;
+        frame.NativeProtocol = terminal is { NativeImages: true } ? terminal.Writer.Protocol : null;
         frame.CellSize = terminal?.Writer.ImagePixels ?? options.CellSize;
         frame.Snapshot = snapshot;
         frame.Elapsed = elapsed;
@@ -232,15 +278,36 @@ public sealed class Stage
         for (var i = 0; i < input.Count; i++)
         {
             var e = input[i];
-            if (intercept?.Invoke(e) == true) continue;
+            Observer?.Input(frame.Input.Sensitive && e is PasteInput or KeyInput { Key: not (ConsoleKey.Tab or ConsoleKey.Escape or ConsoleKey.Enter) } ? null : e);
+            if (diagnostics && Diagnostics.Inspecting && e is MouseInput { Kind: MouseKind.Press } pointer)
+            {
+                Diagnostics.Select(frame.Canvas.HitTest(pointer.X, pointer.Y, out _));
+                continue;
+            }
+            if (diagnostics && e is KeyInput { Key: ConsoleKey.F12, Control: false, Alt: false })
+            { Diagnostics.Inspecting = !Diagnostics.Inspecting; continue; }
+            if (intercept?.Invoke(e) == true) { if (watching) Diagnostics.InputRoute = "Interceptor"; continue; }
             if (e is KeyInput { Key: ConsoleKey.C, Control: true }) Quit();
-            else if (frame.Input.Route(e, frame.Canvas, frame.Seconds)) continue;
-            else if (escapeQuits && e is KeyInput { Key: ConsoleKey.Escape }) Quit();
+            else if (frame.Input.Route(e, frame.Canvas, frame.Seconds, frame.Elapsed.TotalSeconds))
+            {
+                if (watching) Diagnostics.InputRoute = frame.Input.LastTarget;
+                frame.Commands?.Reset();
+                continue;
+            }
+            else if (e is KeyInput stroke && frame.Commands?.Handle(stroke, frame.Input, elapsed.TotalSeconds) == true)
+            { if (watching) Diagnostics.InputRoute = "Command"; continue; }
+            else if (escapeQuits && e is KeyInput { Key: ConsoleKey.Escape })
+            {
+                if (CanGoBack) { Back(); continue; }
+                if (CanLeave?.Invoke() == false) continue;
+                Quit();
+            }
             if (diagnostics && !frame.Input.Editing && e is KeyInput { Control: false, Alt: false } key)
             {
                 if (key.Key == xrayKey) { Diagnostics.XRay = !Diagnostics.XRay; continue; }
                 if (key.Key == statsKey) { Diagnostics.ShowStats = !Diagnostics.ShowStats; continue; }
             }
+            if (watching) Diagnostics.InputRoute = current?.GetType().Name ?? "Draw";
             current?.OnInput(e);
             routed.Add(e);
         }
@@ -252,6 +319,12 @@ public sealed class Stage
         }
         if (!mailbox.IsEmpty) Invalidate();
         SwitchScene(width, height, ascii);
+        if (update != null && !Paused && !snapshot)
+        {
+            if (Simulation == null) update(frame.Delta);
+            else Simulation.Advance(frame.Delta, update);
+            RequestNextFrame();
+        }
         if (previousTheme is not null)
         {
             var p = Paused || snapshot ? 1 : Math.Clamp((frame.Seconds - themeStart) / 0.55, 0, 1);
@@ -261,6 +334,7 @@ public sealed class Stage
         }
         if (transition is not null && (Paused || snapshot || outgoing!.Width != width || outgoing.Height != height ||
             frame.Seconds - transitionStart >= transition.Duration.TotalSeconds)) transition = null;
+        var beforeDraw = watching ? Stopwatch.GetTimestamp() : 0;
         frame.Begin(width, height, ascii, nativeImages && transition is null, routed);
         if (current is not null) current.Draw(frame);
         else if (draw is not null) draw(frame);
@@ -277,6 +351,7 @@ public sealed class Stage
             result = composite;
             RequestNextFrame();
         }
+        if (watching) Diagnostics.Measure(startTick, beforeDraw);
         if (diagnostics) result = Diagnostics.Apply(result, frame, terminal);
         return result;
     }
@@ -287,7 +362,16 @@ public sealed class Stage
         return RunAsync(cancellationToken);
     }
 
-    public async Task<int> RunAsync(CancellationToken cancellationToken = default)
+    public Task<int> RunAsync(CancellationToken cancellationToken = default) => RunHosted(0, cancellationToken);
+
+    /// <summary>Keyboard-driven CLI region in the normal terminal buffer. Redirects produce one escape-free snapshot.</summary>
+    public Task<int> RunInlineAsync(int rows, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rows);
+        return RunHosted(rows, cancellationToken);
+    }
+
+    private async Task<int> RunHosted(int inlineRows, CancellationToken cancellationToken)
     {
         if (started) throw new InvalidOperationException("Create a new stage for each live session.");
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -296,12 +380,14 @@ public sealed class Stage
         Console.CancelKeyPress += cancel;
         try
         {
-            using var terminal = Terminal.TryOpen(options);
+            if (inlineRows > 0 && TerminalCapabilities.Detect(options) is { Interactive: true } capsInline)
+                return await InlineLoop(inlineRows, capsInline, lifetime.Token).ConfigureAwait(false);
+            using var terminal = inlineRows == 0 ? Terminal.TryOpen(options) : null;
             if (terminal is null)
             {
                 var caps = TerminalCapabilities.Detect(options);
-                var canvas = Step(100, 30, last, Array.Empty<InputEvent>(), caps.Ascii, false, true, null);
-                var snapshot = new AnsiWriter(caps.Colors).Snapshot(canvas);
+                var canvas = Step(100, inlineRows > 0 ? Math.Min(inlineRows, 160) : 30, last, Array.Empty<InputEvent>(), caps.Ascii, false, true, null);
+                var snapshot = new AnsiWriter(inlineRows > 0 ? ColorMode.None : caps.Colors).Snapshot(canvas);
                 if (Console.IsOutputRedirected)
                 {
                     using var stdout = Console.OpenStandardOutput();
@@ -316,10 +402,53 @@ public sealed class Stage
         finally
         {
             Console.CancelKeyPress -= cancel;
+            ResetHistory();
             frame.EndScene();
             current?.Leave();
             current = null;
         }
+    }
+
+    private async Task<int> InlineLoop(int rows, TerminalCapabilities caps, CancellationToken token)
+    {
+        Terminal.Acquire();
+        try
+        {
+            if (!TerminalSession.TryOpen(false, false, out var session)) throw new IOException("Could not enable terminal output.");
+            using var active = session;
+            headless = caps;
+            ReducedMotion = caps.ReducedMotion;
+            if (ReducedMotion) Paused = true;
+            var writer = new InlineWriter(caps.Colors);
+            var input = new TerminalInput(new());
+            var clock = Stopwatch.StartNew();
+            var pacer = new FramePacer(options.Fps);
+            var start = last;
+            (int Width, int Height) size = default;
+            try
+            {
+                while (!quit && !token.IsCancellationRequested && (duration is null || clock.Elapsed < duration))
+                {
+                    var now = clock.Elapsed;
+                    input.Pump(now.TotalSeconds);
+                    events.Clear();
+                    while (input.TryRead(out var e)) events.Add(e);
+                    var next = TerminalSession.Size();
+                    if (size != next || events.Count != 0 || NeedsRedraw || (start + now).TotalSeconds >= wakeAt ||
+                        wantsFrame && !Paused && pacer.IsDue(now.TotalSeconds))
+                    {
+                        size = next;
+                        var result = Step(size.Width, Math.Min(rows, size.Height), start + now, events, caps.Ascii, false, false, null);
+                        Console.Write(writer.Render(result));
+                        pacer.Presented(clock.Elapsed.TotalSeconds);
+                    }
+                    await Task.Delay(pacer.PollDelay(clock.Elapsed.TotalSeconds, wantsFrame && !Paused), token).ConfigureAwait(false);
+                }
+                return token.IsCancellationRequested ? 130 : 0;
+            }
+            finally { Console.Write(writer.Finish()); }
+        }
+        finally { Terminal.Release(); }
     }
 
     private async Task<int> RunLoopAsync(Terminal terminal, CancellationToken token)

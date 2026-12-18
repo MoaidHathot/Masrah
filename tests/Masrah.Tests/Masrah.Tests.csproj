@@ -8,6 +8,7 @@
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" PrivateAssets="all" />
     <ProjectReference Include="../../src/Masrah.Testing/Masrah.Testing.csproj" />
+    <ProjectReference Include="../../src/Masrah.Globalization/Masrah.Globalization.csproj" />
     <ProjectReference Include="../../src/Masrah.Imaging.Stb/Masrah.Imaging.Stb.csproj" />
     <ProjectReference Include="../../src/Masrah.Playground/Masrah.Playground.csproj" />
     <Using Include="Xunit" />

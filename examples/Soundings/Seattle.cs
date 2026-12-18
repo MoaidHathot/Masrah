@@ -5,6 +5,7 @@ namespace Masrah.Examples;
 internal sealed partial class Bay
 {
     private const int Horizon = 101;
+    partial void BeginSkyline();
 
     // The skyline, mountain, headlands and their broken reflections are one cached plate.
     private void PaintSeattle(bool night)
@@ -67,6 +68,7 @@ internal sealed partial class Bay
         if (night)
             for (var i = 0; i < skyMask!.Length; i++) skyMask[i] = land.Pixels[i] == light.Pixels[i];
         land.Pixels.AsSpan(0, foreground.Length).CopyTo(light.Pixels);
+        BeginSkyline();
         Skyline(art, night);
         CacheWindows(night);
         var forest = night ? 0x0b1b37 : 0x113446;

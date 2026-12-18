@@ -45,7 +45,8 @@ public readonly partial record struct Rect
     {
         if (output.Length < tracks.Length) throw new ArgumentException("Provide a rectangle per track.", nameof(output));
         var length = Math.Max(0, horizontal ? Width : Height);
-        gap = Math.Clamp(gap, 0, length / Math.Max(1, tracks.Length - 1));
+        // A gap must never consume the last available cells of a compact panel.
+        gap = Math.Clamp(gap, 0, Math.Max(0, length - tracks.Length) / Math.Max(1, tracks.Length - 1));
         var space = length - Math.Max(0, tracks.Length - 1) * gap;
         long fixedTotal = 0, weight = 0;
         foreach (var t in tracks) { fixedTotal += t.Cells; weight += t.Weight; }

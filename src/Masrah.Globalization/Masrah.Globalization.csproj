@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><Description>Opt-in Unicode bidi reordering and Arabic shaping for fixed-cell terminals via the OS ICU library.</Description></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../Masrah/Masrah.csproj" /></ItemGroup>
+</Project>

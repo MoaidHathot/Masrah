@@ -1,6 +1,11 @@
 using Masrah;
 using Masrah.Imaging.Stb;
 using Masrah.Testing;
+using Masrah.Creative;
+using Masrah.ThreeD;
+using Masrah.Workspaces;
+using Masrah.Export;
+using Masrah.Globalization;
 
 var data = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGP4z8DA8J8BAAf/Af8Bf4mnAAAAAElFTkSuQmCC");
 var photo = StbImage.TryDecode(data) ?? throw new Exception("PNG decode failed.");
@@ -33,3 +38,13 @@ test.Click("captions");
 test.Click("submit");
 if (form.Result?.Text("mode") != "Evening" || !form.Result.Flag("captions")) throw new Exception("Incorrect form submission.");
 Console.WriteLine("Package-only consumer passed: PNG, native image diff, controls and validated form.");
+var surface = new PixelSurface(32, 16);
+var world = new World3D().Add(Mesh.Cube());
+world.Draw(surface);
+if (world.Pick(32, 32) == null) throw new Exception("3D picking failed.");
+new EffectStack().Bloom().Apply(surface);
+var slider = new Slider("intensity");
+var workspace = StageTest.Create(f => f.Widget(slider, f.Bounds.Row(0)));
+workspace.Key(ConsoleKey.End);
+if (slider.Value != 1 || !workspace.Canvas.Svg().Contains("svg") || Bidi.Visual("مرحبا").Length == 0)
+    throw new Exception("Extension integration failed.");

@@ -16,7 +16,21 @@ dotnet run --project examples/Studio -c Release
 ./tools/smoke-test.ps1
 ```
 
-The pack script uses the version from `Directory.Build.props` unless given `-Version`. It writes four packages to `artifacts/packages`. Smoke tests inspect the archives, install the playground in a temporary directory and run the separate `tests/PackageSmoke` consumer without project references. Its test-only NuGet configuration resolves Masrah from those archives and other dependencies from the cache populated by the build. Use matching `-Version` values for both scripts when overriding the default.
+The pack script uses the version from `Directory.Build.props` unless given `-Version`. It writes [ten packages](../tools/package-ids.txt) to `artifacts/packages`. Smoke tests inspect the archives, install the playground in a temporary directory and run the separate `tests/PackageSmoke` consumer without project references. Its test-only NuGet configuration resolves Masrah from those archives and other dependencies from the cache populated by the build. Use matching `-Version` values for both scripts when overriding the default. For an unreleased build use a unique test version, e.g. `-Version 0.3.0-local.1`.
+
+## Starter projects
+
+After packing locally with `-Version 0.3.0-local.1`:
+
+```powershell
+dotnet new install ./artifacts/packages/Masrah.Templates.0.3.0-local.1.nupkg
+dotnet new masrah-game -n StarChase
+dotnet restore ./StarChase --source ./artifacts/packages
+dotnet run --project ./StarChase --no-restore -- --test
+dotnet run --project ./StarChase --no-restore
+```
+
+The other short names are `masrah`, `masrah-app`, `masrah-cli`, `masrah-dashboard` and `masrah-animation`. The package stamps its own version into the project files. The smoke script uses a temporary template hive, instantiates all six, executes each self-test, and compiles the Studio C# export with the Creative package.
 
 ## Terminal integration
 
@@ -30,6 +44,8 @@ npm test
 npm run preview
 npm run record
 ```
+
+`MASRAH_PLAYGROUND_DLL` and `MASRAH_PROMPT_DLL` can point the harness at an isolated build. The [WebStage](../examples/WebStage) check publishes a separate static bundle and drives it in the browser. See [the engineering log](Evolution.md) for the comparison method, new workspace benchmarks and observed results.
 
 Screenshots are written to `artifacts/preview`. `record` captures a single deterministic 240-frame `soundings --film` session at 144×46 and 12 FPS. Use `npm run record -- --train` for Midnight Express at 120×40. Both use form-feed separators. After recording Soundings, from the repository root with FFmpeg installed:
 
@@ -46,11 +62,14 @@ On Windows, `./tools/capture-windows-terminal.ps1 -Scene soundings` captures onl
 ## Benchmarks
 
 ```powershell
+dotnet run --project tools/FrameProbe -c Release
 dotnet run -c Release --project benchmarks -- --filter '*' --job short --inProcess --artifacts artifacts/benchmarks
 node tools/terminal-tests/cadence.mjs plasma 60
 node tools/terminal-tests/cadence.mjs soundings 60
 node tools/terminal-tests/cadence.mjs train 60
 ```
+
+For comparisons, build the baseline Playground to a separate directory **before** making changes. Build `tools/FrameProbe` in Release, copy only its `FrameProbe.*` files alongside the original baseline assemblies, then run `dotnet <directory>/FrameProbe.dll` in each directory. Run them serially, interleaving the order. The driver references only API available in `39f3520`. See [measurements](Evolution.md#measured-results).
 
 `ShaderBenchmarks` compares ordered and parallel execution of the same procedural field and measures presentation separately. `ImageBenchmarks` varies the number of distinct source colors in a deterministic 320×400 raster. `Encode` and `NativeFrame` start with fresh encoders; `Cached` deliberately reuses a precomputed packet. Check allocation and GC columns as well as time. Run one version at a time on a quiet machine.
 

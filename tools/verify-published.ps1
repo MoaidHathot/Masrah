@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $packages = Join-Path $root 'artifacts/packages'
-$pending = [Collections.Generic.HashSet[string]]::new([string[]]@('Masrah','Masrah.Imaging.Stb','Masrah.Testing','Masrah.Playground'))
+$pending = [Collections.Generic.HashSet[string]]::new([string[]](Get-Content (Join-Path $PSScriptRoot 'package-ids.txt')))
 $deadline = [DateTime]::UtcNow.AddMinutes(18)
 
 function Read-Contents([string] $Path) {
@@ -31,6 +31,11 @@ while ($pending.Count -and [DateTime]::UtcNow -lt $deadline) {
         $name = "$id.$Version.nupkg"
         $local = Join-Path $packages $name
         $remote = if ($CompareLocalFeed) { Join-Path $CompareLocalFeed $name } else { [IO.Path]::GetTempFileName() }
+        if ($CompareLocalFeed -and !(Test-Path -LiteralPath $remote)) {
+            $key = $id.ToLowerInvariant()
+            $v = $Version.ToLowerInvariant()
+            $remote = Join-Path $CompareLocalFeed "$key/$v/$key.$v.nupkg"
+        }
         try {
             if (!$CompareLocalFeed) {
                 $key = $id.ToLowerInvariant()

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="/"><title>Masrah / WebStage</title>
+<link rel="icon" href="data:,">
+<link rel="preload" id="webassembly" />
+<script type="importmap"></script>
+<link rel="stylesheet" href="stage.css"></head>
+<body><main>
+  <header>
+    <h1>Masrah <span lang="ar">مسرح</span></h1>
+    <nav aria-label="Exhibits"><button id="bay" aria-pressed="true">Soundings</button><button id="game" aria-pressed="false">Prism Relay</button></nav>
+    <div id="meter">.NET / WASM</div>
+  </header>
+  <section id="player">
+    <div id="screen">
+      <canvas id="art" aria-hidden="true"></canvas>
+      <canvas id="terminal" tabindex="0" aria-label="Interactive Masrah stage" aria-describedby="keys"></canvas>
+    </div>
+    <div id="transport">
+      <strong role="status">Loading .NET…</strong>
+      <label>Quality <select id="quality"><option value="native">Native</option><option value="fine">Ultra</option><option value="eco">Economy</option><option value="cells">Terminal</option></select></label>
+      <label>Target <select id="rate"><option value="60">60 FPS</option><option value="30">30 FPS</option><option value="24">24 FPS</option><option value="120">120 FPS</option></select></label>
+      <button id="pause">Pause</button><button id="full">Fullscreen</button>
+    </div>
+  </section>
+  <div id="actions"></div><p id="keys">Choose an exhibit, then focus the stage to use its keyboard controls.</p>
+</main>
+<script src="soundings.js"></script><script src="stage.js"></script><script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script></body></html>

@@ -65,6 +65,9 @@ public sealed partial class Canvas
     public int Height { get; }
     public Cell[] Cells { get; }
     public bool Ascii { get; set; }
+    public bool Monochrome { get; set; }
+    /// <summary>Optional per-canvas override for ambiguous and emoji widths. Return 0, 1 or 2.</summary>
+    public Func<string, int>? WidthPolicy { get; set; }
     public bool NativeImages { get; set; }
     public List<ImagePlacement> Images { get; } = [];
     public List<Hotspot> Hotspots { get; } = [];
@@ -137,19 +140,29 @@ public sealed partial class Canvas
         Cells[index] = Cells[index] with { Background = background };
     }
 
-    // PixelSurface has already clipped the blit and selected a single-column
-    // block, dot or ASCII glyph. Still detach any wide text under the pixel.
+    // The caller will overwrite every cell in the clipped area with single-column
+    // pixels. Only wide glyphs straddling a vertical edge can leave orphaned halves.
+    internal void PreparePixels(Rect area)
+    {
+        if (Images.Count > 0) Occlude(area);
+        if (area.X == 0 && area.Right == Width) return;
+        for (var y = area.Y; y < area.Bottom; y++)
+        {
+            if (area.X > 0 && Cells[y * Width + area.X].IsContinuation) Detach(area.X, y);
+            if (area.Right < Width && Cells[y * Width + area.Right].IsContinuation) Detach(area.Right - 1, y);
+        }
+    }
+
     internal void SetPixelCell(int x, int y, char glyph, Rgb foreground, Rgb background)
     {
-        Detach(x, y);
         Cells[y * Width + x] = new Cell(glyph, foreground, background);
     }
 
     public void Fill(int x, int y, int width, int height, Rgb background, char glyph = ' ', Rgb foreground = default)
     {
         for (var row = Math.Max(y, 0); row < Math.Min(y + height, Height); row++)
-        for (var col = Math.Max(x, 0); col < Math.Min(x + width, Width); col++)
-            Set(col, row, glyph, foreground, background);
+            for (var col = Math.Max(x, 0); col < Math.Min(x + width, Width); col++)
+                Set(col, row, glyph, foreground, background);
     }
 
     public void Fill(Rect area, Rgb background) => Fill(area.X, area.Y, area.Width, area.Height, background);
@@ -177,7 +190,7 @@ public sealed partial class Canvas
         while (enumerator.MoveNext())
         {
             var grapheme = enumerator.GetTextElement();
-            var width = DisplayText.GraphemeWidth(grapheme);
+            var width = WidthPolicy is null || Ascii ? DisplayText.GraphemeWidth(grapheme) : Math.Clamp(WidthPolicy(grapheme), 0, 2);
             if (width == 0)
                 continue;
             if (Ascii && (width == 2 || grapheme.Length > 1))
@@ -260,17 +273,17 @@ public sealed partial class Canvas
         area = area.Intersect(clip);
         Occlude(area);
         for (var row = area.Y; row < area.Bottom; row++)
-        for (var col = area.X; col < area.Right; col++)
-        {
-            var index = row * Width + col;
-            var cell = Cells[index];
-            Cells[index] = cell with
+            for (var col = area.X; col < area.Right; col++)
             {
-                Foreground = cell.Foreground.Scale(1 - amount),
-                Background = cell.Background.Scale(1 - amount * 0.6),
-                Link = null
-            };
-        }
+                var index = row * Width + col;
+                var cell = Cells[index];
+                Cells[index] = cell with
+                {
+                    Foreground = cell.Foreground.Scale(1 - amount),
+                    Background = cell.Background.Scale(1 - amount * 0.6),
+                    Link = null
+                };
+            }
     }
 
     public string ToPlainText()

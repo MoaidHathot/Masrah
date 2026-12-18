@@ -8,5 +8,10 @@
     <PackageReference Include="Masrah" Version="[$(MasrahVersion)]" />
     <PackageReference Include="Masrah.Testing" Version="[$(MasrahVersion)]" />
     <PackageReference Include="Masrah.Imaging.Stb" Version="[$(MasrahVersion)]" />
+    <PackageReference Include="Masrah.Workspaces" Version="[$(MasrahVersion)]" />
+    <PackageReference Include="Masrah.Creative" Version="[$(MasrahVersion)]" />
+    <PackageReference Include="Masrah.ThreeD" Version="[$(MasrahVersion)]" />
+    <PackageReference Include="Masrah.Export" Version="[$(MasrahVersion)]" />
+    <PackageReference Include="Masrah.Globalization" Version="[$(MasrahVersion)]" />
   </ItemGroup>
 </Project>

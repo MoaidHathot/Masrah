@@ -1,7 +1,7 @@
 namespace Masrah.Testing;
 
 /// <summary>Drives the production stage and UTF-8 writer without a console or real delays.</summary>
-public sealed class StageTest
+public sealed partial class StageTest
 {
     private int width = 100, height = 30;
     private TimeSpan time;
@@ -19,6 +19,13 @@ public sealed class StageTest
     public StageTest WithSize(int columns, int rows) { width = columns; height = rows; last = null; return this; }
     public StageTest WithTheme(Theme theme) { Stage.WithTheme(theme); last = null; return this; }
     public bool NativeImages { get; set; }
+
+    internal void PlayFrame(Replay.Step step, IReadOnlyList<InputEvent> events)
+    {
+        (width, height, time, NativeImages) = (step.Width, step.Height, TimeSpan.FromTicks(step.Ticks), step.NativeImages);
+        last = Stage.RenderAt(width, height, time, events, NativeImages, step.Snapshot);
+        Output = Writer.Render(last);
+    }
 
     public Canvas Render(params InputEvent[] input)
     {
@@ -52,6 +59,12 @@ public sealed class StageTest
     public void Tab(bool reverse = false) => Key(ConsoleKey.Tab, '\t', reverse ? ConsoleModifiers.Shift : 0);
     public void Enter() => Key(ConsoleKey.Enter, '\r');
     public void Hover(int x, int y) => Render(new MouseInput(MouseKind.Move, 3, x, y));
+    public void Drag(int x, int y, int toX, int toY)
+    {
+        Render(new MouseInput(MouseKind.Press, 0, x, y));
+        Render(new MouseInput(MouseKind.Move, 0, toX, toY));
+        Render(new MouseInput(MouseKind.Release, 0, toX, toY));
+    }
     public void Wheel(int x, int y, bool down = true) => Render(new MouseInput(down ? MouseKind.WheelDown : MouseKind.WheelUp, 0, x, y));
     public void ClickAt(int x, int y)
     {
