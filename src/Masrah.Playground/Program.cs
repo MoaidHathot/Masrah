@@ -39,6 +39,8 @@ namespace Masrah.Playground
     {
         public string Demo { get; private set; } = "soundings";
         public Shot View { get; private set; } = Shot.Tour;
+        public AcreStop AcreView { get; private set; } = AcreStop.Tour;
+        public int? Level { get; private set; }
         public bool Night { get; private set; }
         public bool Rain { get; private set; }
         public bool Serial { get; private set; }
@@ -62,9 +64,12 @@ namespace Masrah.Playground
             --list                             List all scenes
             --show-code                        Open the embedded C# source
             --xray                             Inspect changes and UTF-8 bytes
-            --film                             Scripted, 20-second Soundings or train showcase
+            --film                             20-second Soundings, Acre, train or Prism replay
+            --level 1..8                       Starting room for prism
             --view tour|flight|waterline|dive   Soundings camera
-            --night  --rain  --serial          Soundings lighting, weather and ordered shader
+            --view tour|port|khan|tunnel        Lanterns of Acre camera
+            --night  --serial                  Soundings or Acre: moonlight, ordered shader
+            --rain                             Soundings: Seattle rain
             --snapshot --width 120 --height 40 --time 0.5
             --frames N                         Export N frames, separated by form feed
             --color auto|truecolor|256|16|none   --image auto|sixel|blocks
@@ -72,6 +77,8 @@ namespace Masrah.Playground
 
             [ / ] browse  F1 gallery  F2 source  X x-ray  F stats  Space pause
             Soundings: 1/2/3 camera  T tour  R rain  N aurora  G guide  C commands  S pulse  P shader
+            Acre: 1/2/3 view  T tour  N night  L lanterns  G postcards  C commands  P shader
+            Prism: arrows/Tab select  Space/click turn  H hint  U undo  R reset  Enter next  P hold  I rules
             Train: T theme  R rain  N sunrise  +/- speed     Q / Esc quit
             """;
 
@@ -79,6 +86,7 @@ namespace Masrah.Playground
         {
             var cli = new Options();
             var hasScene = false;
+            string? view = null;
             for (var i = 0; i < args.Length; i++)
             {
                 var option = args[i];
@@ -98,7 +106,8 @@ namespace Masrah.Playground
                     case "--help" or "-h": cli.Help = true; break;
                     case "--list": cli.List = true; break;
                     case "--film": cli.Film = true; break;
-                    case "--view": cli.View = Enum.Parse<Shot>(Choice("tour", "flight", "waterline", "dive"), true); break;
+                    case "--level": cli.Level = Count(1, RelayBoard.LevelCount); break;
+                    case "--view": view = Choice("tour", "flight", "waterline", "dive", "port", "khan", "tunnel"); break;
                     case "--night": cli.Night = true; break;
                     case "--rain": cli.Rain = true; break;
                     case "--serial": cli.Serial = true; break;
@@ -124,10 +133,19 @@ namespace Masrah.Playground
                         break;
                 }
             }
-            if (cli.Demo != "soundings" && (cli.Night || cli.Rain || cli.Serial || cli.View != Shot.Tour))
-                throw new ArgumentException("--night, --rain, --serial and --view are for Soundings.");
-            if (cli.Film && cli.Demo is not ("train" or "soundings")) throw new ArgumentException("--film is for Soundings or train.");
-            if (cli.Film && cli.View != Shot.Tour) throw new ArgumentException("--film uses the full tour.");
+            if (cli.Demo != "soundings" && cli.Rain) throw new ArgumentException("--rain is for Soundings.");
+            if (cli.Demo is not ("soundings" or "acre") && (cli.Night || cli.Serial || view != null))
+                throw new ArgumentException("--night, --serial and --view are for Soundings or Acre.");
+            if (view != null)
+            {
+                if (cli.Demo == "acre" && Enum.TryParse<AcreStop>(view, true, out var stop)) cli.AcreView = stop;
+                else if (cli.Demo == "soundings" && Enum.TryParse<Shot>(view, true, out var shot)) cli.View = shot;
+                else throw new ArgumentException($"Unknown view '{view}' for {cli.Demo}.");
+            }
+            if (cli.Level.HasValue && (cli.Demo != "prism" || cli.Film))
+                throw new ArgumentException("--level is for interactive prism rooms.");
+            if (cli.Film && cli.Demo is not ("train" or "soundings" or "acre" or "prism")) throw new ArgumentException("--film is for Soundings, Acre, train or Prism.");
+            if (cli.Film && view is not (null or "tour")) throw new ArgumentException("--film uses the full tour.");
             if (cli.Film) cli.Duration ??= 20;
             return cli;
         }

@@ -38,7 +38,11 @@ try {
     if ($LASTEXITCODE) { throw 'Tool installation failed.' }
     $exe = Join-Path $tool $(if ($IsWindows) { 'masrah.exe' } else { 'masrah' })
     $list = & $exe --list
-    if ($LASTEXITCODE -or @($list).Count -ne 13 -or $list[0] -notmatch '^soundings\s') { throw 'Unexpected gallery contents.' }
+    if ($LASTEXITCODE -or @($list).Count -ne 15 -or $list[0] -notmatch '^soundings\s') { throw 'Unexpected gallery contents.' }
+    $prism = & $exe prism --level 8 --snapshot --ascii --plain
+    if ($LASTEXITCODE -or ($prism -join "`n") -notmatch 'Supernova') { throw 'Prism Relay failed to render.' }
+    $acre = & $exe acre --view tunnel --snapshot --ascii --plain
+    if ($LASTEXITCODE -or ($acre -join "`n") -notmatch "TEMPLARS' TUNNEL") { throw 'Acre failed to render.' }
     $hero = & $exe --snapshot --width 120 --height 40 --ascii --plain --night --rain
     if ($LASTEXITCODE -or ($hero -join "`n") -notmatch 'PUGET SOUND.*RAIN') { throw 'Soundings failed to render.' }
     $source = & $exe soundings --show-code --snapshot --ascii --plain

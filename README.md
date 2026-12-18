@@ -171,7 +171,33 @@ Native images are negotiated at runtime, including in Windows Terminal 1.22+. St
 | --- | --- |
 | ![Form with a live preview](https://raw.githubusercontent.com/MoaidHathot/Masrah/main/docs/forms.png) | ![Tabs, table, menu and chart](https://raw.githubusercontent.com/MoaidHathot/Masrah/main/docs/station.png) |
 
-All thirteen exhibits: [soundings](examples/Soundings), [train](docs/midnight-express.gif), `particles`, `plasma`, `aquarium`, `solar-system`, `raytracing`, `dashboard`, `widgets`, `images`, `transitions`, `forms` (Ctrl+P commands, Ctrl+R reset) and `station` (tabs, table, tree, Markdown and a million-row log).
+### Lanterns of Acre · new in the source tree
+
+Sail into the Old Port at sunset, watch the lamps come on at Khan al-Umdan, and follow the boardwalk through the Templars' Tunnel. Each transition opens through a pointed arch. [See the animated tour and source](examples/Acre).
+
+| Old Port | Khan al-Umdan | Templars' Tunnel |
+| --- | --- | --- |
+| ![Acre's harbor at sunset](examples/Acre/port.png) | ![Lanterns in the courtyard](examples/Acre/lanterns.png) | ![Ray-cast stone vault](examples/Acre/tunnel.png) |
+
+```sh
+dotnet run --project src/Masrah.Playground -c Release -- acre
+```
+
+Press `1` / `2` / `3` for a view, `T` for the tour, `N` for night, `L` for lanterns or `G` for postcards. Move the mouse to light the tunnel walls.
+
+### Prism Relay · playable in the source tree
+
+[Prism Relay](examples/PrismRelay) is an eight-room laser puzzle. Turn mirrors to light every receiver, split beams, and mix red, green and blue to produce white. The first room takes one turn. Can you finish the last one in six?
+
+![Prism Relay optical bench](examples/PrismRelay/bench.png)
+
+```sh
+dotnet run --project src/Masrah.Playground -c Release -- prism
+```
+
+Click a mirror or use the arrow keys and `Space`. Press `H` for a hint, `U` to undo, `I` for rules and `Enter` after solving. `--level 1` through `--level 8` jump directly to a room.
+
+All fifteen exhibits in this checkout: [soundings](examples/Soundings), [train](docs/midnight-express.gif), `particles`, `plasma`, `aquarium`, `solar-system`, `raytracing`, `dashboard`, `widgets`, `images`, `transitions`, `forms`, `station`, [acre](examples/Acre) and [prism](examples/PrismRelay).
 
 ## Packages
 

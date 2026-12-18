@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><IsPackable>false</IsPackable></PropertyGroup>
   <ItemGroup><ProjectReference Include="../../src/Masrah/Masrah.csproj" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/Plate.cs" Link="Plate.cs" /></ItemGroup>
 </Project>

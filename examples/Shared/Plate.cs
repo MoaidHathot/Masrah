@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace Masrah.Examples;
 
-// The illustration is laid out on a 320 x 180 sheet. An actor can have its own
+// Both illustrated tours use a 320 x 180 sheet. An actor can have its own
 // origin, rotation and scale, independent of the terminal's cell dimensions.
 internal readonly struct Plate
 {

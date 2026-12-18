@@ -101,7 +101,7 @@ async function finish(key = 'q') {
 
 async function previews() {
   const demos = run(['--list']).trimEnd().split(/\r?\n/).map(line => line.split(/\s/)[0]);
-  assert.equal(demos.length, 13);
+  assert.equal(demos.length, 15);
   assert.equal(demos[0], 'soundings');
   for (const name of [...demos, 'source', 'sunset']) {
     const args = name === 'source' ? ['train', '--show-code'] : name === 'sunset' ? ['train', '--film'] : [name];
@@ -113,7 +113,27 @@ async function previews() {
     if (name === 'source') assert.match(output, /City\.cs/);
     await shot(name);
   }
+  await acrePreviews();
   console.log('PASS gallery scenes and embedded C# snapshots');
+}
+
+async function acrePreviews() {
+  await reset(144, 46);
+  for (const [name, t] of [['port', .65], ['gate', 5.73], ['khan', 7.1], ['lanterns', 10], ['tunnel', 13.25], ['moon', 18.7]]) {
+    const data = run(['acre', '--film', '--snapshot', '--time', String(t), '--width', '144', '--height', '46', '--color', 'truecolor']);
+    await write('\x1b[?25l\x1b[H' + data.trimEnd());
+    assert.match(await text(), /OLD CITY \/ ISRAEL/);
+    await shot('acre-' + name);
+  }
+}
+
+async function prismPreviews() {
+  for (const [name, t, cols, rows] of [['start', .55, 144, 46], ['compact', 6, 80, 24], ['mix', 15.25, 144, 46], ['clear', 17.84, 144, 46]]) {
+    await reset(cols, rows);
+    const data = run(['prism', '--film', '--snapshot', '--time', String(t), '--width', String(cols), '--height', String(rows), '--color', 'truecolor']);
+    await write('\x1b[?25l\x1b[H' + data.trimEnd());
+    await shot('prism-' + name);
+  }
 }
 
 async function live() {
@@ -135,6 +155,44 @@ async function live() {
   await until(async () => /Delta\s+0 bytes/.test(await text()), 'held Soundings emits no scene changes');
   await finish();
   console.log('PASS default Soundings, weather, field guide, commands and idle diff');
+
+  await start('acre', true);
+  await wait('OLD PORT');
+  active.write('2g');
+  await wait('POSTCARDS FROM ACRE');
+  await until(async () => packets > 0 && await images() > 0, 'native Acre postcard');
+  await shot('acre-postcard');
+  active.write('gc');
+  await wait('Enter the Templars');
+  active.write('tunnel\r');
+  await wait("TEMPLARS' TUNNEL");
+  active.write('pl');
+  await wait('ORDERED');
+  active.write('x');
+  await wait('SPOTLIGHT');
+  active.write(' ');
+  await until(async () => /Delta\s+0 bytes/.test(await text()), 'Acre holds a static frame');
+  await finish();
+  console.log('PASS Acre postcards, command palette, tunnel lighting and pause');
+
+  await start('prism');
+  await wait('FIRST LIGHT');
+  active.write(' ');
+  await wait('CIRCUIT ONLINE');
+  active.write('uh');
+  await wait('HINT  /  Turn G5');
+  const bench = (await text()).split('\n');
+  const letters = bench.find(row => /A─+B─+C/.test(row));
+  const five = bench.findIndex(row => /5│/.test(row));
+  assert.ok(letters && five > 0, 'locate mirror G5 by its on-screen coordinates');
+  active.write(`\x1b[<0;${letters.indexOf('G') + 1};${five + 1}M\x1b[<0;${letters.indexOf('G') + 1};${five + 1}m`);
+  await wait('CIRCUIT ONLINE');
+  active.write('\r');
+  await wait('SWITCHBACK');
+  active.write('8');
+  await wait('SUPERNOVA');
+  await finish();
+  console.log('PASS Prism Relay rotation, undo, hint, pointer solve and progression');
 
   await start('train');
   await wait('SEATTLE');
@@ -239,13 +297,16 @@ async function live() {
 }
 
 async function film() {
-  await mkdir(path.join(dir, 'film'), { recursive: true });
   const train = process.argv.includes('--train');
+  const acre = process.argv.includes('--acre');
+  const prism = process.argv.includes('--prism');
+  const folder = prism ? 'prism-film' : acre ? 'acre-film' : 'film';
+  await mkdir(path.join(dir, folder), { recursive: true });
   const [cols, rows] = train ? [120, 40] : [144, 46];
   await reset(cols, rows);
   // A single continuous Stage is essential: the spotlight measures adjacent
   // frames, not a succession of first paints from separate snapshot processes.
-  const frames = spawnSync(dotnet, [dll, train ? 'train' : 'soundings', '--film', '--frames', '240', '--fps', '12',
+  const frames = spawnSync(dotnet, [dll, train ? 'train' : acre ? 'acre' : prism ? 'prism' : 'soundings', '--film', '--frames', '240', '--fps', '12',
     '--width', String(cols), '--height', String(rows), '--color', 'truecolor'],
     { cwd: root, env, timeout: 60000, encoding: 'utf8', maxBuffer: 96 * 1024 * 1024 });
   assert.equal(frames.status, 0, frames.stderr);
@@ -254,8 +315,8 @@ async function film() {
   for (const [index, data] of stream.entries()) {
     await write('\x1b[?25l\x1b[H' + data.trimEnd());
     if (train && index === 134) assert.match(await text(), /Delta\s+0 bytes/);
-    if (!train && index === 100) assert.match(await text(), /PUGET SOUND.*RAIN/);
-    await shot('film/' + String(index).padStart(3, '0'));
+    if (!train && index === 100) assert.match(await text(), acre ? /KHAN AL-UMDAN/ : prism ? /ULTRAVIOLET/ : /PUGET SOUND.*RAIN/);
+    await shot(folder + '/' + String(index).padStart(3, '0'));
   }
   console.log('PASS scripted recording');
 }
@@ -285,6 +346,8 @@ try {
   await page.addScriptTag({ path: require.resolve('@xterm/addon-image') });
   await page.exposeFunction('reply', data => active?.write(data));
   if (process.argv.includes('--shofli')) await shofli();
+  else if (process.argv.includes('--acre-preview')) await acrePreviews();
+  else if (process.argv.includes('--prism-preview')) await prismPreviews();
   else if (record) await film();
   else if (process.argv.includes('--preview')) await previews();
   else await live();

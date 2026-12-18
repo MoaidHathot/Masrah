@@ -6,7 +6,9 @@ Build from the repository root using the .NET 10 SDK. The solution targets `net1
 dotnet build Masrah.slnx -c Release
 dotnet test Masrah.slnx -c Release --no-build
 dotnet run --project examples/HelloWorld -c Release
+dotnet run --project examples/Acre -c Release
 dotnet run --project examples/NightTrain -c Release
+dotnet run --project examples/PrismRelay -c Release
 dotnet run --project examples/Prompt -c Release
 dotnet run --project examples/Soundings -c Release -- waterline --night --rain
 dotnet run --project examples/Studio -c Release
@@ -34,6 +36,10 @@ Screenshots are written to `artifacts/preview`. `record` captures a single deter
 ```powershell
 ffmpeg -y -framerate 12 -i artifacts/preview/film/%03d.png -filter_complex "[0:v]fps=8,scale=675:-1:flags=area,split[a][b];[a]palettegen=max_colors=144:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" -loop 0 examples/Soundings/tour.gif
 ```
+
+For Lanterns of Acre, `npm run record -- --acre` captures the 20-second tour into `artifacts/preview/acre-film`. Use the FFmpeg command above with `acre-film` as the input folder and `examples/Acre/tour.gif` as the output. `node verify.mjs --acre-preview` captures six individual views.
+
+For Prism Relay, `npm run record -- --prism` captures the deterministic hint-driven replay in `artifacts/preview/prism-film`. Use the same FFmpeg command with `prism-film` and `examples/PrismRelay/replay.gif`. `node verify.mjs --prism-preview` captures the starting position, a compact board, a mixed beam and the final celebration. The live PTY test solves a room using both Space and a mouse press on the board.
 
 On Windows, `./tools/capture-windows-terminal.ps1 -Scene soundings` captures only the Windows Terminal window it creates. Use `-XRay` to include Spotlight. This requires an interactive desktop.
 

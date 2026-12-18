@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Added `prism`, an eight-room optical puzzle with keyboard and mouse controls, color mixing, undo, shortest-route hints and a replay. Use `prism --level 8` to try the finale.
+- Added `acre`, a three-view tour of the Old Port, Khan al-Umdan and the Templars' Tunnel. Includes interactive illustrated postcards, sunset and moonlight, animated lanterns and a parallel ray-cast tunnel.
+
 ## 0.2.0-alpha.2
 
 - Soundings opens the Playground with a Puget Sound tour, a clickable field guide, breach particles, animated aurora and wind-driven rain. Use `1`/`2`/`3` for camera views and `R`/`N` for weather and light. Midnight Express remains available as `train`.

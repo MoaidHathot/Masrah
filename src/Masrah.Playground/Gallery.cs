@@ -19,7 +19,9 @@ public sealed class Gallery(bool film = false)
         new("images", "Travel Journal", new Images()),
         new("transitions", "Encores", new Encores()),
         new("forms", "Reel Club", new ScreeningRoom()),
-        new("station", "King Street", new Station())
+        new("station", "King Street", new Station()),
+        new("acre", "Lanterns of Acre", new Acre()),
+        new("prism", "Prism Relay", new PrismRelay(film: film))
     ];
     private Stage stage = null!;
     private int current;
@@ -41,6 +43,8 @@ public sealed class Gallery(bool film = false)
         current = Array.FindIndex(exhibits, e => e.Key == options.Demo);
         if (current < 0) throw new ArgumentException("Unknown scene. Use --list.");
         if (exhibits[current].Scene is Soundings bay) bay.Configure(options.View, options.Night, options.Serial, options.Rain);
+        if (exhibits[current].Scene is Acre acre) acre.Configure(options.AcreView, options.Night, options.Serial);
+        if (exhibits[current].Scene is PrismRelay relay && options.Level is int level) relay.Load(level);
         stage = Stage.Create().WithThemes(Themes.Aurora, Themes.Synthwave, Themes.Ember, Themes.Glacier)
             .WithDisplay(options.Display).EnableDiagnostics().Intercept(Handle).Overlay(Overlay);
         foreach (var exhibit in exhibits) stage.AddScene(exhibit.Scene);
@@ -73,14 +77,18 @@ public sealed class Gallery(bool film = false)
         var name = exhibits[current].Scene.GetType().Name;
         var assembly = typeof(Gallery).Assembly;
         var prefix = $"Source.{name}.";
-        var files = assembly.GetManifestResourceNames().Where(n => n.StartsWith(prefix, StringComparison.Ordinal) && n.EndsWith(".cs", StringComparison.Ordinal))
+        const string shared = "Source.Shared.";
+        var illustrated = exhibits[current].Scene is Soundings or Acre;
+        var files = assembly.GetManifestResourceNames().Where(n => n.EndsWith(".cs", StringComparison.Ordinal) &&
+                (n.StartsWith(prefix, StringComparison.Ordinal) || illustrated && n.StartsWith(shared, StringComparison.Ordinal)))
             .OrderByDescending(n => n.EndsWith($".{name}.cs", StringComparison.Ordinal)).ThenBy(n => n, StringComparer.Ordinal).ToArray();
         if (files.Length == 0) throw new InvalidOperationException($"Missing embedded source: {name}");
         var sourceLines = new List<string>();
         foreach (var file in files)
         {
             using var reader = new StreamReader(assembly.GetManifestResourceStream(file)!);
-            if (files.Length > 1) sourceLines.Add($"// {file[prefix.Length..]}");
+            var start = file.StartsWith(shared, StringComparison.Ordinal) ? shared.Length : prefix.Length;
+            if (files.Length > 1) sourceLines.Add("// " + file[start..]);
             sourceLines.AddRange(reader.ReadToEnd().ReplaceLineEndings("\n").Split('\n'));
         }
         lines = sourceLines.ToArray();
@@ -109,7 +117,8 @@ public sealed class Gallery(bool film = false)
         }
         if (input is not KeyInput key) return source;
         var soundings = exhibits[current].Scene as Soundings;
-        if (!source && soundings?.Capturing == true && key.Key is not (ConsoleKey.F1 or ConsoleKey.F2)) return false;
+        var acre = exhibits[current].Scene as Acre;
+        if (!source && (soundings?.Capturing == true || acre?.Capturing == true) && key.Key is not (ConsoleKey.F1 or ConsoleKey.F2)) return false;
         var interactive = exhibits[current].Scene is Controls or ScreeningRoom or Station;
         if (key.Key == ConsoleKey.F1 || key.Char == '?' && !interactive)
         {
@@ -119,7 +128,7 @@ public sealed class Gallery(bool film = false)
             stage.Diagnostics.XRay = stage.Diagnostics.ShowStats = false;
             return true;
         }
-        if (key.Key == ConsoleKey.F2 || key.Char is 'c' or 'C' && !interactive && soundings is null)
+        if (key.Key == ConsoleKey.F2 || key.Char is 'c' or 'C' && !interactive && soundings is null && acre is null)
         {
             if (source) source = false; else OpenSource();
             return true;
@@ -143,6 +152,8 @@ public sealed class Gallery(bool film = false)
         if (interactive) return false;
         if (key.Char is '[' or ']') { Visit(current + (key.Char == '[' ? -1 : 1)); return true; }
         if (soundings is not null) return soundings.Handle(input);
+        if (acre is not null) return acre.Handle(input);
+        if (exhibits[current].Scene is PrismRelay relay) return relay.Intercept(input);
         if (exhibits[current].Scene is City) return false;
         switch (key.Key)
         {

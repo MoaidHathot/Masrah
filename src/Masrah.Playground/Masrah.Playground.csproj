@@ -8,6 +8,16 @@
   <ItemGroup>
     <ProjectReference Include="../Masrah/Masrah.csproj" />
     <Compile Include="../../examples/NightTrain/City.cs" Link="Demos/City.cs" />
+    <Compile Include="../../examples/PrismRelay/*.cs" Exclude="../../examples/PrismRelay/Program.cs" Link="Demos/PrismRelay/%(Filename).cs" />
+    <EmbeddedResource Include="../../examples/PrismRelay/*.cs" Exclude="../../examples/PrismRelay/Program.cs">
+      <LogicalName>Source.PrismRelay.%(Filename).cs</LogicalName>
+    </EmbeddedResource>
+    <Compile Include="../../examples/Shared/Plate.cs" Link="Demos/Shared/Plate.cs" />
+    <EmbeddedResource Include="../../examples/Shared/Plate.cs" LogicalName="Source.Shared.Plate.cs" />
+    <Compile Include="../../examples/Acre/*.cs" Exclude="../../examples/Acre/Program.cs" Link="Demos/Acre/%(Filename).cs" />
+    <EmbeddedResource Include="../../examples/Acre/*.cs" Exclude="../../examples/Acre/Program.cs">
+      <LogicalName>Source.Acre.%(Filename).cs</LogicalName>
+    </EmbeddedResource>
     <Compile Include="../../examples/Soundings/*.cs" Exclude="../../examples/Soundings/Program.cs" Link="Demos/Soundings/%(Filename).cs" />
     <EmbeddedResource Include="../../examples/Soundings/*.cs" Exclude="../../examples/Soundings/Program.cs">
       <LogicalName>Source.Soundings.%(Filename).cs</LogicalName>
