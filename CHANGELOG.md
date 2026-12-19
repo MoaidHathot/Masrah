@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Soundings gulls cross the bay in one direction with staggered wingbeats and glides. WebStage now draws all six field guide illustrations at the selected scene quality and reports the actual illustration size, even when paused.
 - Added `patchwork`, a keyboard-first local Git review desk with history and file search, colored hunks, pins, session notes, pending filters and Markdown export. Run `examples/Patchwork` directly, or try `patchwork --repo .` in the source Playground.
 
 ## 0.3.0-alpha.1

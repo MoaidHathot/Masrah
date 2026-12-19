@@ -140,22 +140,47 @@ internal sealed partial class Bay
 
     private static float FerryX(double seconds) => -48 + 416 * Crossing(seconds, 41, .371, 17);
 
+    // The trailing birds are all to the right of the lead. Reset the formation
+    // only once the last wingtip has left the left edge of the 320-unit view.
+    private static readonly (float Trail, float Height, float Size)[] Flock =
+    [
+        (0, 0, 1), (11, 5, .92f), (15, -4, .78f),
+        (24, 9, 1.04f), (29, -8, .84f), (40, 12, .76f)
+    ];
+
+    private static void Gulls(Sketch sketch, double seconds, float phase, float shift, bool night)
+    {
+        var lead = 342 - 416 * Crossing(seconds, 24, .18, 53);
+        var altitude = 39 - shift + 2.8f * Sin(phase * 2);
+        var ink = night ? 0x101f3c : 0x193553;
+        for (var i = 0; i < Flock.Length; i++)
+        {
+            var (trail, height, size) = Flock[i];
+            var x = lead + trail;
+            if (x is < -7 or > 327) continue;
+            var y = altitude + height + 1.1f * Sin(phase * 3 + i * 1.7f);
+            if (y < -6) continue;
+            // Occasionally coast with outstretched wings. Each gull has its own
+            // wingbeat and glide phase, independent of its forward velocity.
+            var glide = .5f + .5f * Cos(phase * 5 + i * 2.3f);
+            var beat = (1 - glide * glide) * Sin(phase * (41 + i * 2) + i * 1.8f);
+            var tip = -1.2f + 2.9f * beat;
+            var elbow = -1.6f + 1.2f * beat;
+            var gull = new Plate(sketch, x, y, size, .11f * Sin(phase * 3 + i));
+            gull.Fill(ink, new(-5.6f, tip), new(-2.6f, elbow), new(0, -.55f),
+                new(2.6f, elbow), new(5.6f, tip), new(2.5f, elbow + 1.15f),
+                new(.35f, .9f), new(-.5f, .9f), new(-2.6f, elbow + 1.15f));
+        }
+    }
+
     private void Sky(Sketch sketch, float phase, float shift, double seconds, bool night)
     {
-        var a = new Plate(sketch, 0, -shift);
         Mountain = new(226, 69 - shift, 42, 24);
         Tower = new(61, 63 - shift, 12, 35);
         var ferryX = FerryX(seconds);
         Boat = new(ferryX, 104 - shift, 27, 7);
         Ferry(new Plate(sketch, ferryX, 110 - shift + .6f * Sin(phase * 8)), night);
-        for (var i = 0; i < 6; i++)
-        {
-            var x = 265 + 9 * i - 17 * Sin(phase);
-            var y = 39 + 3 * i + 2 * Sin(phase * 4 + i);
-            var flap = 2 * Sin(phase * 19 + i);
-            a.Line(0x193553, x - 4, y + flap - 1, x, y);
-            a.Line(0x193553, x, y, x + 4, y + flap - 1);
-        }
+        Gulls(sketch, seconds, phase, shift, night);
         var range = Math.Clamp(shift / 22, 0, 1);
         // A wider route leaves a pause between passes. This plane climbs away
         // from the viewer, gradually getting smaller and slower in projection.

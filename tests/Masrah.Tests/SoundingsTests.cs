@@ -76,6 +76,34 @@ public class SoundingsTests
     }
 
     [Fact]
+    public void GullsTravelWestAndOnlyRestartOnceOffscreen()
+    {
+        var ui = Demo("--view", "flight").WithSize(320, 92);
+        // Track the rendered flock, not the phase of any individual wing. The sky
+        // is 320 logical units wide and the gulls use a distinct blue-black ink.
+        static bool Gull(Rgb c) => c is { R: 24, G: 52, B: 82 };
+        int[] Columns() => Enumerable.Range(0, 320).Where(x => Enumerable.Range(10, 21).Any(y =>
+        {
+            var cell = ui.Canvas[x, y];
+            return Gull(cell.Background) || Gull(cell.Foreground);
+        })).ToArray();
+
+        var previous = Columns().Average();
+        for (var second = 1; second <= 15; second++)
+        {
+            ui.Advance(1.Seconds());
+            var center = Columns().Average();
+            Assert.True(center < previous, $"Reversed at {second}s: {previous} -> {center}");
+            previous = center;
+        }
+        Assert.True(previous < 60);
+        ui.Advance(4.Seconds());
+        Assert.Empty(Columns());
+        ui.Advance(3.Seconds());
+        Assert.True(Columns().Average() > 280);
+    }
+
+    [Fact]
     public void FerryAndFloatplaneHaveIndependentTracksAndStableNativeIllustrations()
     {
         var ui = Demo("--view", "flight");

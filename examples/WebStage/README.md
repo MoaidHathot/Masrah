@@ -8,6 +8,12 @@ Use the quality picker for **Native** (device resolution), **Ultra** (supersampl
 
 The standalone Blazor WebAssembly host links the original C# example sources. In Native mode, Soundings emits transformed artwork in one batched draw list. The browser caches two landscape layers, draws paths and lights at fractional coordinates, and composites reflections, weather and shafts of light. A separate high-DPI canvas presents the terminal controls and Prism Relay's changed cells. The terminal mode and diagnostics exercise the original pixel and cell passes. Tab stays available for browser focus navigation.
 
+### Field guide
+
+Press **G** or click a sighting. The six illustrations use the original C# paths at the selected artwork density, including in Economy and Ultra. Switch quality or resize while paused: the footer shows the new resolution of the **illustration**, while the player meter reports the **whole scene**. Each illustration is cached independently of the moving bay. Terminal mode uses the block-art fallback.
+
+<img src="guide.png" width="360" alt="WebStage's orca field guide rendered from vector paths at Ultra quality">
+
 To reproduce the browser check, install the dependencies described in [Development](../../docs/Development.md), then from the repository root:
 
 ```sh

@@ -22,9 +22,10 @@ Start the standalone example at a fixed viewpoint with `-- flight`, `-- waterlin
 ## Things to try
 
 - Press **1**, **2**, **3**, or click the camera tabs. **T** toggles the tour. The orange floatplane climbs away from the viewer; a smaller blue one crosses in the opposite direction behind the skyline. Both have their own flight schedules.
+- The gulls glide and flap independently as they travel west. Watch from **Flight** through a full tour cycle: the flock re-enters from the right only after the last bird has left the view.
 - Stay in **Flight** for several breaches. The orcas jump at different distances across the bay. The arc, launch spray, splashdown and wake all scale together. Press **R** for gusts of rain and expanding rings on the bay.
 - Press **N** for night. Watch the Space Needle elevator rise as its reflection moves away from shore. The Great Wheel and lighthouse lights break into scattered highlights, while the aurora casts a softer green and violet reflection across the foreground.
-- Click an orca, either floatplane, the ferry, mountain or Space Needle. **G** opens/closes the guide. Use the dropdown to change subjects. The illustration uses Sixel on capable terminals and block graphics elsewhere.
+- Click an orca, either floatplane, the ferry, mountain or Space Needle. **G** opens/closes the guide. Use the dropdown to change subjects. Illustrations use the active terminal image protocol or block graphics. [WebStage](../WebStage#field-guide) renders the same poses as vector paths in its high-resolution modes.
 - Click open water or press **S** for a sonar pulse. **C** opens the searchable command palette. **Esc** closes a popup, closes the guide or exits.
 - In **Waterline**, press **X** to watch the damage map, then **Space** to hold. Once the frame settles the scene delta reads zero bytes. **F** shows the meter without the sweep.
 - In **Dive**, **P** switches between the parallel and ordered versions of the same light shader. [Harbor.cs](Harbor.cs) caches the glass reflection paths, then samples the illuminated scene along single-bounce rays for the water. Facets on a wave share the same vertical intersection. The guide reuses image identities across frames.

@@ -21,8 +21,7 @@ internal sealed class DrawList
 
 internal readonly partial struct Plate
 {
-    // Only installed for the duration of the synchronous, single-threaded scene paint.
-    // The guide's thumbnails use the regular pixel target, even in vector mode.
+    // Only installed for the duration of a synchronous scene or illustration paint.
     [ThreadStatic] internal static DrawList? Target;
     partial void CapturePolygon(ReadOnlySpan<Vector2> points, int color, ref bool sent)
     {
@@ -54,14 +53,43 @@ internal readonly partial struct Plate
 
 public sealed partial class Soundings
 {
-    internal bool VectorMode { get; set; } = true;
+    internal readonly record struct GuidePrint(int Subject, string Title, Rect Slot, int Width, int Height);
+    internal GuidePrint? Print { get; private set; }
+    private string? quality;
+    private int artWidth, artHeight;
+
+    internal void ConfigureDisplay(string mode, int width, int height)
+    {
+        quality = mode switch { "cells" => null, "fine" => "ULTRA", "eco" => "ECONOMY", _ => "NATIVE" };
+        (artWidth, artHeight) = (width, height);
+    }
+
+    private string PlacePrint(Frame frame, Rect slot, int subject, string title)
+    {
+        // The print occupies a separate layer below the UI. Clear just the picture
+        // cells; dropdowns, palettes and other UI drawn later still occlude it.
+        for (var y = slot.Y; y < slot.Bottom; y++) frame.Canvas.Row(y).Slice(slot.X, slot.Width).Clear();
+        var width = (int)Math.Round(artWidth * (double)slot.Width / frame.Bounds.Width);
+        var height = (int)Math.Round(artHeight * (double)slot.Height / (frame.Bounds.Height - 2));
+        Print = new(subject, title, slot, width, height);
+        return $"{quality}  {width}x{height}";
+    }
+
+    internal byte[] PrintPacket(int index) => browserBay!.PrintPacket(index);
+
     internal DrawList? Vectors { get; private set; }
     private readonly DrawList batch = new();
     private Bay? browserBay;
     partial void DrawVectors(Frame frame, double seconds, bool dark, bool showers, ref bool rendered)
     {
         Vectors = null;
-        if (!VectorMode || frame.Diagnostics.Inspecting || frame.Diagnostics.XRay || frame.Diagnostics.ShowStats) return;
+        Print = null;
+        if (quality == null || frame.Diagnostics.Inspecting || frame.Diagnostics.XRay || frame.Diagnostics.ShowStats)
+        {
+            guide.ProjectIllustration = null;
+            return;
+        }
+        guide.ProjectIllustration ??= PlacePrint;
         bay = browserBay ??= new Bay(160, 45);
         batch.Clear();
         try
@@ -79,6 +107,20 @@ public sealed partial class Soundings
 
 internal sealed partial class Bay
 {
+    // Reuse the bay's 320 x 180 coordinate system. Capturing the paths requires
+    // no additional pixel surface, even for a new sighting.
+    internal byte[] PrintPacket(int index)
+    {
+        var list = new DrawList();
+        try
+        {
+            Plate.Target = list;
+            DrawSubject(pen ??= new Sketch(land), index);
+        }
+        finally { Plate.Target = null; }
+        return list.Packet();
+    }
+
     partial void BeginSkyline() => Plate.Target?.Write(-2);
     public void VectorFrame(DrawList list, float depth, double seconds, bool night, bool rain, Vector2 ping, float age)
     {

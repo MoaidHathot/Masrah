@@ -152,7 +152,7 @@ public sealed partial class Soundings : Scene
             surface.Present(f.Canvas, 0, 0, f.Theme.Background);
         }
         f.Canvas.Register(f.Bounds.Row(0, rows), "sound");
-        Dock(f, w, rows, showers);
+        Dock(f, w, rows, showers, rendered);
         guide.Draw(f, rows);
         f.Center(helm);
         if (!f.Paused) f.RequestNextFrame();
@@ -160,7 +160,7 @@ public sealed partial class Soundings : Scene
         held = f.Paused;
     }
 
-    private void Dock(Frame f, int width, int y, bool showers)
+    private void Dock(Frame f, int width, int y, bool showers, bool vector)
     {
         var t = f.Theme;
         var left = width >= 110 ? 42 : width >= 78 ? 21 : 0;
@@ -170,9 +170,10 @@ public sealed partial class Soundings : Scene
         f.Widget(shots, new Rect(left, y, tabsWidth, 1));
         var mode = f.Paused ? "HOLD" : tour ? "TOUR" : "LIVE";
         if (width >= 78) f.Canvas.Text(width - 6, y, mode, t.Accent, CellStyle.Bold);
-        if (width >= 110) f.Canvas.Text(width - 24, y, depth < .135 ? "SKY CACHE" : serial ? "ORDERED" : "PARALLEL", t.Muted);
+        if (width >= 110) f.Canvas.Text(width - 24, y, vector ? "VECTOR" : depth < .135 ? "SKY CACHE" : serial ? "ORDERED" : "PARALLEL", t.Muted);
         if (width >= 78 && showers) f.Canvas.Text(width - 13, y, "RAIN", t.Primary, CellStyle.Bold);
-        var keys = width >= 108 ? "Space hold  T tour  N night  R rain  S pulse  G guide  C commands  P shader  X x-ray  F stats  Esc exit"
+        var keys = vector && width >= 108 ? "Space hold  T tour  N night  R rain  S pulse  G guide  C commands  X x-ray  F stats  Esc close"
+            : width >= 108 ? "Space hold  T tour  N night  R rain  S pulse  G guide  C commands  P shader  X x-ray  F stats  Esc exit"
             : width >= 72 ? "Space hold  T tour  N night  R rain  G guide  C commands  X x-ray  Esc"
             : "Space hold  N night  R rain  G guide  Esc";
         f.Text(f.Bounds.Row(y + 1).Inset(1, 0), keys, t.Muted);

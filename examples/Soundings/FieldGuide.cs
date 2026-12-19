@@ -28,14 +28,9 @@ internal sealed partial class Bay
         return -1;
     }
 
-    // Reuse the scene's vector artwork at a higher resolution. Keep each resulting
-    // RGB image's identity stable so moving water never causes a Sixel re-encode.
-    public static RgbImage Illustration(int index)
+    // A single set of poses for both terminal images and the browser's path renderer.
+    internal static void DrawSubject(Sketch pen, int index)
     {
-        var p = new PixelSurface(160, 45);
-        var pen = new Sketch(p);
-        for (var y = 0; y < p.Height; y++)
-            p.Row(y).Fill(Rgb.Lerp(Rgb.Hex(0xa2ebd9), Rgb.Hex(0x1886a2), y / 180d).ToVector());
         switch (index)
         {
             case 0: Orca(new Plate(pen, 154, 100, 1.76f, .05f, -6), false); break;
@@ -45,6 +40,16 @@ internal sealed partial class Bay
             case 4: Needle(new Plate(pen, 38, -35, 2), 0x0c223d, 0xffb567); break;
             case 5: Floatplane(new Plate(pen, 145, 82, 4, mirror: true), .1f, distant: true); break;
         }
+    }
+
+    // Keep each resulting RGB image's identity stable so moving water never
+    // causes another terminal image transmission.
+    public static RgbImage Illustration(int index)
+    {
+        var p = new PixelSurface(160, 45);
+        for (var y = 0; y < p.Height; y++)
+            p.Row(y).Fill(Rgb.Lerp(Rgb.Hex(0xa2ebd9), Rgb.Hex(0x1886a2), y / 180d).ToVector());
+        DrawSubject(new Sketch(p), index);
         var rgb = new byte[p.Pixels.Length * 3];
         for (var i = 0; i < p.Pixels.Length; i++)
         {
@@ -71,6 +76,7 @@ internal sealed class FieldGuide
     private bool focus, onLeft;
     public bool Open { get; private set; }
     public bool Choosing => Open && entry.IsOpen;
+    internal Func<Frame, Rect, int, string, string>? ProjectIllustration { get; set; }
 
     public void Show(int subject, bool left)
     {
@@ -91,9 +97,18 @@ internal sealed class FieldGuide
         f.Widget(entry, body.Row(0, 2));
         var i = entry.SelectedIndex;
         var height = body.Height - 8;
-        if (height > 0) f.Image(body.Row(3, height), prints[i] ??= Bay.Illustration(i), ImageFit.Contain, cornerRadius: .8f);
+        var mode = f.Canvas.NativeImages ? f.NativeProtocol switch
+        {
+            ImageProtocol.Kitty => "KITTY", ImageProtocol.ITerm2 => "ITERM2", _ => "SIXEL"
+        } : "BLOCKS";
+        if (height > 0)
+        {
+            var area = body.Row(3, height);
+            if (ProjectIllustration is { } project) mode = project(f, area, i, Entries[i].Title);
+            else f.Image(area, prints[i] ??= Bay.Illustration(i), ImageFit.Contain, cornerRadius: .8f);
+        }
         f.Text(body.Row(body.Height - 4), Entries[i].First);
         f.Text(body.Row(body.Height - 3), Entries[i].Second);
-        f.Text(body.Row(body.Height - 1), f.Canvas.NativeImages ? "SIXEL  /  G close" : "BLOCKS  /  G close", f.Theme.Accent);
+        f.Text(body.Row(body.Height - 1), mode + "  /  G close", f.Theme.Accent);
     }
 }

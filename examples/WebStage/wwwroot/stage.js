@@ -4,7 +4,12 @@ const canvas=get('terminal'), art=get('art'), screenBox=get('screen');
 const ctx=canvas.getContext('2d');
 const statusNode=document.querySelector('[role=status]');
 const blocks=' ▘▝▀▖▌▞▛▗▚▐▜▄▙▟█';
-let puzzle=false, rows=36, frameCount=0, measuredAt=0, dirty=true;
+let puzzle=false, rows=36, frameCount=0, measuredAt=0, dirty=true, held=false;
+function updateMeter(fps) {
+  const display=art.hidden?canvas:art;
+  const state=held?'Paused':fps===undefined?'Rendering':fps?`${fps} FPS`:'Idle';
+  get('meter').textContent=`${display.width} × ${display.height}   /   ${state}`;
+}
 const cssColors=new Map();
 function paintColor(data,i) {
   const value=(data[i]<<16)|(data[i+1]<<8)|data[i+2];
@@ -41,6 +46,12 @@ window.paintStage=(data,title,solved,vectors,clear,paused)=>{
   if(statusNode.textContent!==label) statusNode.textContent=label;
   const action=paused?'Resume':'Pause';
   if(get('pause').textContent!==action) get('pause').textContent=action;
+  if(clear || held!==paused){
+    held=paused;
+    frameCount=0;
+    measuredAt=performance.now();
+    updateMeter();
+  }
   frameCount++;
 };
 
@@ -60,7 +71,7 @@ window.connectStage=bridge=>{
     ctx.textAlign='center';
     art.width=Math.min(3840,Math.max(320,Math.round(rect.width*detail)));
     art.height=Math.round(art.width*9/16);
-    bridge.invokeMethod('Refresh',quality.value!=='cells');
+    bridge.invokeMethod('Refresh',quality.value,art.width,art.height);
     wake();
   };
   function key(code, text='',shift=false){bridge.invokeMethod('Key',code,text,shift);wake();}
@@ -106,9 +117,7 @@ window.connectStage=bridge=>{
       bridge.invokeMethod('Tick',now);
     }
     if(now-measuredAt>=1000){
-      const display=art.hidden?canvas:art;
-      const fps=Math.round(1000*frameCount/(now-measuredAt));
-      get('meter').textContent=`${display.width} × ${display.height}   /   ${fps?fps+' FPS':'Idle'}`;
+      updateMeter(Math.round(1000*frameCount/(now-measuredAt)));
       measuredAt=now;frameCount=0;
     }
     requestAnimationFrame(advance);

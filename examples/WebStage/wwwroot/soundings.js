@@ -47,6 +47,32 @@ const ocean = (() => {
     }
     return i;
   }
+  // Same path protocol as the live stage. Only invoked on a new subject,
+  // placement or resolution, including when the animation clock is paused.
+  window.paintGuide = (packet, title, width, height, x, y, w, h, cols, rows) => {
+    const card = document.getElementById('guide');
+    card.hidden = !packet;
+    if (!packet) return;
+    card.setAttribute('aria-label', title);
+    Object.assign(card.style, {
+      left: `${100*x/cols}%`, top: `${100*y/rows}%`,
+      width: `${100*w/cols}%`, height: `${100*h/rows}%`
+    });
+    card.width = width;
+    card.height = height;
+    const paint = card.getContext('2d', {alpha:false});
+    paint.fillStyle = '#0b1021';
+    paint.fillRect(0, 0, width, height);
+    paint.beginPath();
+    paint.roundRect(0, 0, width, height, .8 * width / w);
+    paint.clip();
+    paint.fillStyle = gradient(paint, 0, height, '#a2ebd9', '#1886a2');
+    paint.fillRect(0, 0, width, height);
+    const scale = Math.min(width/320, height/180);
+    paint.translate((width-320*scale)/2, (height-180*scale)/2);
+    paint.scale(scale, scale);
+    paths(paint, new Float32Array(packet.buffer, packet.byteOffset, packet.byteLength/4), 0);
+  };
   function bake() {
     let i=0;
     for (const layer of layers) {

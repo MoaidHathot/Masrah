@@ -18,6 +18,8 @@ public sealed class WebStage(IJSInProcessRuntime runtime)
     private readonly byte[] cells = new byte[Width * Height * 10];
     private Stage scene = null!;
     private Soundings? bay;
+    private Soundings.GuidePrint? lastPrint;
+    private readonly Dictionary<int, byte[]> illustrations = [];
     private PrismRelay? game;
     private bool wasVector, repaint;
     private double epoch = -1;
@@ -35,9 +37,9 @@ public sealed class WebStage(IJSInProcessRuntime runtime)
     }
 
     [JSInvokable]
-    public void Refresh(bool vector)
+    public void Refresh(string quality, int artWidth, int artHeight)
     {
-        if (bay != null) bay.VectorMode = vector;
+        bay?.ConfigureDisplay(quality, artWidth, artHeight);
         repaint = true;
         scene.Invalidate();
     }
@@ -68,6 +70,19 @@ public sealed class WebStage(IJSInProcessRuntime runtime)
         var vectors = bay?.Vectors;
         if ((vectors != null) != wasVector) repaint = true;
         wasVector = vectors != null;
+        if (bay?.Print != lastPrint || repaint && lastPrint != null)
+        {
+            lastPrint = bay?.Print;
+            if (lastPrint is { } print)
+            {
+                if (!illustrations.TryGetValue(print.Subject, out var packet))
+                    illustrations[print.Subject] = packet = bay!.PrintPacket(print.Subject);
+                var slot = print.Slot;
+                runtime.InvokeVoid("paintGuide", packet, print.Title, print.Width, print.Height,
+                    slot.X, slot.Y, slot.Width, slot.Height, frame.Width, frame.Height);
+            }
+            else runtime.InvokeVoid("paintGuide");
+        }
         var offset = 0;
         for (var i = 0; i < frame.Cells.Length; i++)
         {
