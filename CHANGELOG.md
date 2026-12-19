@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added `patchwork`, a keyboard-first local Git review desk with history and file search, colored hunks, pins, session notes, pending filters and Markdown export. Run `examples/Patchwork` directly, or try `patchwork --repo .` in the source Playground.
+
 ## 0.3.0-alpha.1
 
 - Added three hands-on exhibits: `lumina` for commands, `atelier` for controls and `skyport` for responsive workspaces. The gallery now contains 29 exhibits.

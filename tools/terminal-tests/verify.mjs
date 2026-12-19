@@ -101,7 +101,7 @@ async function finish(key = 'q') {
 
 async function previews() {
   const demos = run(['--list']).trimEnd().split(/\r?\n/).map(line => line.split(/\s/)[0]);
-  assert.equal(demos.length, 29);
+  assert.equal(demos.length, 30);
   assert.equal(new Set(demos).size, demos.length);
   assert.equal(demos[0], 'soundings');
   for (const name of [...demos, 'source', 'sunset']) {
@@ -257,6 +257,27 @@ async function live() {
 
   const scratch = await mkdtemp(path.join(dir, 'capture-'));
   try {
+    await start('patchwork');
+    await wait('feature/preview');
+    active.write('b ');
+    await wait('1/18 reviewed');
+    active.write('a');
+    await wait('ANNOTATE');
+    active.write('Check waveform timing.\r');
+    await wait('NOTE   Check waveform timing.');
+    active.write('ftests\r');
+    await wait('AcceptsAnEmptyBuffer');
+    active.write('e');
+    await wait('EXPORT MARKDOWN');
+    const report = path.join(scratch, 'review.md');
+    active.write(`\x1b[200~${report}\x1b[201~\r`);
+    await wait('Exported ');
+    const notes = await readFile(report, 'utf8');
+    assert.match(notes, /\[x\].*Pinned/);
+    assert.match(notes, /Check waveform timing/);
+    await finish();
+    console.log('PASS Patchwork bookmarks, reviews, notes, file picker and Markdown export');
+
     await start('studio');
     await wait('MASRAH STUDIO');
     const project = path.join(scratch, 'edit.json');
@@ -420,6 +441,34 @@ async function film() {
   console.log('PASS scripted recording');
 }
 
+// Capture a real keyboard session rather than composing mock screenshots.
+async function patchworkTour() {
+  await mkdir(path.join(dir,'patchwork-tour'), { recursive:true });
+  await start('patchwork');
+  let index = 0;
+  async function step(keys, visible) {
+    if (keys) active.write(keys);
+    await wait(visible);
+    await queue;
+    await shot('patchwork-tour/' + String(index++).padStart(2, '0'));
+  }
+  await step('', 'feature/preview');
+  await step('b ', '1/18 reviewed');
+  await step('a', 'ANNOTATE');
+  await step('Add a silence regression test.', 'Add a silence regression test.');
+  await step('\r', 'NOTE   Add a silence');
+  await step('ftest', 'JUMP TO FILE');
+  await step('\r', 'AcceptsAnEmptyBuffer');
+  await step('1/silent', 'SEARCH HISTORY');
+  await step('\r', 'src/Audio/Samples.cs');
+  await step(' ', '2/18 reviewed');
+  await step('\x7fp', 'PINNED');
+  await step('?', 'KEYBOARD GUIDE');
+  await step('\r\x7f', 'HISTORY   18');
+  await finish();
+  console.log('PASS Patchwork keyboard tour');
+}
+
 async function shofli() {
   const assembly = process.env.SHOFLI_DLL;
   assert.ok(assembly, 'Set SHOFLI_DLL to the Masrah-based shofli.dll');
@@ -445,6 +494,7 @@ try {
   await page.addScriptTag({ path: require.resolve('@xterm/addon-image') });
   await page.exposeFunction('reply', data => active?.write(data));
   if (process.argv.includes('--shofli')) await shofli();
+  else if (process.argv.includes('--patchwork-tour')) await patchworkTour();
   else if (process.argv.includes('--acre-preview')) await acrePreviews();
   else if (process.argv.includes('--prism-preview')) await prismPreviews();
   else if (record) await film();

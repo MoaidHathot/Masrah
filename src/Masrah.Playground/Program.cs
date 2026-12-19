@@ -9,7 +9,8 @@ try
     if (Console.IsOutputRedirected) Console.OutputEncoding = new System.Text.UTF8Encoding(false);
     var cli = Options.Parse(args);
     if (cli.Help) { Console.WriteLine(Options.HelpText); return 0; }
-    var gallery = new Gallery(cli.Film);
+    var review = cli.Repository != null && !cli.List ? await Patchwork.OpenAsync(new GitRepository(cli.Repository)) : null;
+    var gallery = new Gallery(cli.Film, review);
     if (cli.List) { Console.WriteLine(gallery.List()); return 0; }
     var stage = gallery.Create(cli);
     var caps = TerminalCapabilities.Detect(cli.Display);
@@ -57,7 +58,7 @@ try
     }
     return await stage.RunAsync();
 }
-catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
+catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException or System.ComponentModel.Win32Exception)
 {
     Console.Error.WriteLine(e.Message);
     Console.Error.WriteLine("Try masrah --help");
@@ -68,6 +69,7 @@ namespace Masrah.Playground
 {
     public sealed record Options
     {
+        public string? Repository { get; private set; }
         public string Demo { get; private set; } = "soundings";
         public Shot View { get; private set; } = Shot.Tour;
         public AcreStop AcreView { get; private set; } = AcreStop.Tour;
@@ -101,6 +103,7 @@ namespace Masrah.Playground
             --list                             List all scenes
             lumina / atelier / skyport         Commands / controls / responsive workspaces
             studio                             Motion editor: H guide, F3 commands, F6 file
+            patchwork [--repo directory]       Git review desk (sample history by default)
             --show-code                        Open the embedded C# source
             --xray                             Inspect changes and UTF-8 bytes
             --inspect                          F12 layout, input and timing inspector
@@ -150,6 +153,7 @@ namespace Masrah.Playground
                     case "--": break;
                     case "--help" or "-h": cli.Help = true; break;
                     case "--list": cli.List = true; break;
+                    case "--repo": cli.Repository = Value(); break;
                     case "--film": cli.Film = true; break;
                     case "--level": cli.Level = Count(1, RelayBoard.LevelCount); break;
                     case "--view": view = Choice("tour", "flight", "waterline", "dive", "port", "khan", "tunnel"); break;
@@ -187,6 +191,7 @@ namespace Masrah.Playground
             if (new[] { cli.Output != null, cli.RecordPath != null, cli.ReplayPath != null, cli.Linear, cli.InlineRows != 0 }.Count(x => x) > 1 ||
                 cli.Snapshot && (cli.RecordPath != null || cli.ReplayPath != null || cli.InlineRows > 0))
                 throw new ArgumentException("Choose a single output mode.");
+            if (cli.Repository != null && cli.Demo != "patchwork") throw new ArgumentException("--repo is for Patchwork.");
             if (cli.Demo != "soundings" && cli.Rain) throw new ArgumentException("--rain is for Soundings.");
             if (cli.Demo is not ("soundings" or "acre") && (cli.Night || cli.Serial || view != null))
                 throw new ArgumentException("--night, --serial and --view are for Soundings or Acre.");

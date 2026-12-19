@@ -197,9 +197,22 @@ dotnet run --project src/Masrah.Playground -c Release -- prism
 
 Click a mirror or use the arrow keys and `Space`. Press `H` for a hint, `U` to undo, `I` for rules and `Enter` after solving. `--level 1` through `--level 8` jump directly to a room.
 
+### Patchwork · new on main
+
+[Patchwork](examples/Patchwork) is a keyboard-first local Git review app built with the **published Masrah core API**. Search commits, jump straight to a file, read the colored diff, pin revisions and export a Markdown checklist. It uses a three-pane desk on a wide terminal and a focused pane on compact screens.
+
+![Patchwork review desk](examples/Patchwork/desk.png)
+
+```sh
+dotnet run -c Release --project examples/Patchwork -- --repo .
+dotnet run -c Release --project examples/Patchwork -- --demo
+```
+
+Press `/` to search, `F` to jump to a file, `A` to annotate, Space to mark reviewed, `E` to export or `?` for the keyboard guide. [Watch a real keyboard session](examples/Patchwork/review.gif). Patchwork was added after `0.3.0-alpha.1` and is the 30th exhibit in the source checkout.
+
 ### Build something in the Playground
 
-The Playground has **29 exhibits**. Try the new interactive showcases:
+The published `0.3.0-alpha.1` Playground has **29 exhibits**. Try the new interactive showcases:
 
 ```sh
 dnx Masrah.Playground@0.3.0-alpha.1 -- lumina
@@ -230,6 +243,8 @@ dotnet run --project src/Masrah.Playground -c Release -- doctor
 | Steer through the gates. `W`/`S` change speed, `V` switches to wireframe. | Build homes and turbines. Keep the power on while growing the town. |
 
 Also try `observatory` (5,000 selectable stars), `afterglow` (synthesized spectrum), `switchyard` (rail dispatcher), `workbench` (sprite editor), `archive` (offline handbook) and `backstage` (live resource monitor). `F12` opens the layout, event and timing inspector. `--list` shows everything, including the original exhibits. [Explore the controls](docs/Playground.md) or [run Soundings and Prism Relay in WebAssembly](examples/WebStage).
+
+![WebStage running the high-DPI Soundings renderer](docs/webstage.png)
 
 ## Packages
 

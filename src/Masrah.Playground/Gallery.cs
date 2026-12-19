@@ -2,7 +2,7 @@ using Masrah.Examples;
 
 namespace Masrah.Playground;
 
-public sealed class Gallery(bool film = false)
+public sealed class Gallery(bool film = false, Patchwork? review = null)
 {
     private sealed record Exhibit(string Key, string Name, Func<Scene> Get, Action<Stage> Register)
     {
@@ -44,7 +44,8 @@ public sealed class Gallery(bool film = false)
         Show("backstage", "Backstage", () => new Backstage()),
         Show("lumina", "Lumina", () => new Lumina()),
         Show("atelier", "Nightfall Atelier", () => new Atelier()),
-        Show("skyport", "Skyport", () => new Skyport())
+        Show("skyport", "Skyport", () => new Skyport()),
+        Show("patchwork", "Patchwork", () => review ?? new Patchwork())
     ];
     private Stage stage = null!;
     private int current;
@@ -144,7 +145,7 @@ public sealed class Gallery(bool film = false)
         var soundings = exhibits[current].Scene as Soundings;
         var acre = exhibits[current].Scene as Acre;
         if (!source && (soundings?.Capturing == true || acre?.Capturing == true) && key.Key is not (ConsoleKey.F1 or ConsoleKey.F2)) return false;
-        var interactive = exhibits[current].Scene is Controls or ScreeningRoom or Station or PrismWorkshop or MasrahStudio or Workbench or CircuitCity or Archive or Lumina or Atelier or Skyport;
+        var interactive = exhibits[current].Scene is Controls or ScreeningRoom or Station or PrismWorkshop or MasrahStudio or Workbench or CircuitCity or Archive or Lumina or Atelier or Skyport or Patchwork;
         if (key.Key == ConsoleKey.F1 || key.Char == '?' && !interactive)
         {
             menu = true; selection = current; pausedBefore = stage.Paused; stage.Paused = true;
@@ -235,7 +236,7 @@ public sealed class Gallery(bool film = false)
             f.Text(body.Row(body.Height - 1), "Arrows / PgUp / PgDn   Esc close source", theme.Accent);
             return;
         }
-        if (c.Width > 75 && c.Height > 10)
+        if (c.Width > 75 && c.Height > 10 && exhibits[current].Scene is not Patchwork)
         {
             var hint = $" {current + 1:00}/{exhibits.Length}   F1 gallery   F2 source ";
             var row = exhibits[current].Scene is ScreeningRoom && c.Height < 39 ? c.Height - 2 : 1;

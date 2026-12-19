@@ -15,6 +15,7 @@
     <Project Path="examples/Acre/Acre.csproj" />
     <Project Path="examples/HelloWorld/HelloWorld.csproj" />
     <Project Path="examples/NightTrain/NightTrain.csproj" />
+    <Project Path="examples/Patchwork/Patchwork.csproj" />
     <Project Path="examples/PrismRelay/PrismRelay.csproj" />
     <Project Path="examples/Prompt/Prompt.csproj" />
     <Project Path="examples/Soundings/Soundings.csproj" />

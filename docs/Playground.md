@@ -4,6 +4,8 @@ From a clone: `dotnet run -c Release --project src/Masrah.Playground -- workshop
 
 ## Hands-on feature tour
 
+New on `main` after `0.3.0-alpha.1`: [Patchwork](../examples/Patchwork) reads real Git history with `patchwork --repo .`. Omit `--repo` for an offline sample. Press `?` for keys, `/` to filter, `F` for files and `Ctrl+F` to search a patch. The standalone example uses the current repository by default.
+
 | Exhibit | Try this |
 | --- | --- |
 | `lumina` | Play a live light show. Change looks with L. Fire a burst with B, the cue list, the shortcut bar, the button, F3 search or a right-click on the stage. J rebinds the burst. G then F launches the finale. G then X opens a blackout confirmation; G then R resets. Drag the mixer divider. |

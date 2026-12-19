@@ -3,7 +3,7 @@
     <OutputType>Exe</OutputType>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>masrah</ToolCommandName>
-    <Description>Explore 29 terminal exhibits including Soundings, a motion editor, interactive workspaces, games and the Spotlight inspector.</Description>
+    <Description>Explore 30 terminal exhibits including Soundings, Patchwork, a motion editor, interactive workspaces, games and the Spotlight inspector.</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Masrah/Masrah.csproj" />
@@ -14,6 +14,10 @@
     <ProjectReference Include="../Masrah.Imaging.Stb/Masrah.Imaging.Stb.csproj" />
     <ProjectReference Include="../Masrah.Testing/Masrah.Testing.csproj" />
     <Compile Include="../../examples/NightTrain/City.cs" Link="Demos/City.cs" />
+    <Compile Include="../../examples/Patchwork/*.cs" Exclude="../../examples/Patchwork/Program.cs" Link="Demos/Patchwork/%(Filename).cs" />
+    <EmbeddedResource Include="../../examples/Patchwork/*.cs" Exclude="../../examples/Patchwork/Program.cs">
+      <LogicalName>Source.Patchwork.%(Filename).cs</LogicalName>
+    </EmbeddedResource>
     <Compile Include="../../examples/PrismRelay/*.cs" Exclude="../../examples/PrismRelay/Program.cs" Link="Demos/PrismRelay/%(Filename).cs" />
     <EmbeddedResource Include="../../examples/PrismRelay/*.cs" Exclude="../../examples/PrismRelay/Program.cs">
       <LogicalName>Source.PrismRelay.%(Filename).cs</LogicalName>

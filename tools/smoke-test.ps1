@@ -40,7 +40,9 @@ try {
     if ($LASTEXITCODE) { throw 'Tool installation failed.' }
     $exe = Join-Path $tool $(if ($IsWindows) { 'masrah.exe' } else { 'masrah' })
     $list = & $exe --list
-    if ($LASTEXITCODE -or @($list).Count -ne 29 -or $list[0] -notmatch '^soundings\s') { throw 'Unexpected gallery contents.' }
+    if ($LASTEXITCODE -or @($list).Count -ne 30 -or $list[0] -notmatch '^soundings\s') { throw 'Unexpected gallery contents.' }
+    $review = & $exe patchwork --snapshot --plain --ascii
+    if ($LASTEXITCODE -or ($review -join "`n") -notmatch 'feature/preview') { throw 'Patchwork failed to render.' }
     $prism = & $exe prism --level 8 --snapshot --ascii --plain
     if ($LASTEXITCODE -or ($prism -join "`n") -notmatch 'Supernova') { throw 'Prism Relay failed to render.' }
     $acre = & $exe acre --view tunnel --snapshot --ascii --plain
