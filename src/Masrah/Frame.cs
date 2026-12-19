@@ -57,6 +57,7 @@ public sealed partial class Frame
         Canvas.Monochrome = Capabilities is { Interactive: true, Colors: ColorMode.None };
         Canvas.NativeImages = native && !ascii && !Snapshot && !Canvas.Monochrome;
         Canvas.Clear(Theme.Background);
+        Semantics?.Begin(Canvas);
     }
 
     public Rect Panel(string title) => Panel(Bounds, title);
@@ -92,7 +93,8 @@ public sealed partial class Frame
         if (Canvas.Images.Count != 0) Canvas.Occlude(area.Intersect(Canvas.Clip));
         var pressed = enabled && Input.Activated(id);
         if (enabled) Input.Register(id, area);
-        if (enabled) Input.Describe(id, "Button", label);
+        else Semantics?.Register(id, area, null, false);
+        if (enabled || Semantics != null) Input.Describe(id, "Button", label);
         var animate = Motion == MotionPolicy.Full || Motion == MotionPolicy.InteractionOnly && (pressed || Input.Hovered == id);
         Widgets.Button(Canvas, area, label, theme, animate ? Seconds : 0, enabled && Input.Focused == id, enabled && Input.Hovered == id, pressed, enabled, id);
         if (enabled && animate) RequestNextFrame(id);
@@ -109,7 +111,8 @@ public sealed partial class Frame
         if (area.Intersect(Canvas.Clip).IsEmpty) return false;
         if (Canvas.Images.Count != 0) Canvas.Occlude(area.Intersect(Canvas.Clip));
         if (enabled) Input.Register(id, area, handler);
-        if (enabled) Input.Describe(id, field.Masked ? "Password" : "Field", label);
+        else Semantics?.Register(id, area, handler, false);
+        if (enabled || Semantics != null) Input.Describe(id, field.Masked ? "Password" : "Field", label);
         Canvas.PushClip(area);
         try
         {
@@ -127,7 +130,7 @@ public sealed partial class Frame
         var visible = area.Intersect(Canvas.Clip);
         if (visible.IsEmpty) return default;
         if (Canvas.Images.Count != 0) Canvas.Occlude(visible);
-        if (!enabled) return default;
+        if (!enabled) { Semantics?.Register(id, area, handler, false); return default; }
         var state = Input.Register(id, area, handler);
         Canvas.Register(area, id);
         return state;

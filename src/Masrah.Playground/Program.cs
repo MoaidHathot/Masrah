@@ -25,10 +25,17 @@ try
         return 0;
     }
     if (cli.Output != null) { Exporter.Write(stage, cli); return 0; }
+    if (cli.Tree)
+    {
+        stage.WithSemantics().RenderAt(cli.Width, cli.Height, TimeSpan.FromSeconds(cli.Time), snapshot: true);
+        stage.Input.Semantics!.Validate();
+        Console.Write(stage.Input.Semantics.Outline());
+        return 0;
+    }
     if (cli.Linear)
     {
-        var canvas = stage.RenderAt(cli.Width, cli.Height, TimeSpan.FromSeconds(cli.Time), snapshot: true);
-        var text = stage.Input.LinearText();
+        var canvas = stage.WithSemantics().RenderAt(cli.Width, cli.Height, TimeSpan.FromSeconds(cli.Time), snapshot: true);
+        var text = string.Join(Environment.NewLine, stage.Input.Semantics!.Announcements());
         Console.WriteLine(text.Length == 0 ? canvas.ToPlainText() : text);
         return 0;
     }
@@ -36,8 +43,10 @@ try
     if (cli.RecordPath != null)
     {
         if (!caps.Interactive || cli.Snapshot) throw new ArgumentException("Recording requires a live interactive terminal.");
-        using var target = File.Open(cli.RecordPath, FileMode.CreateNew, FileAccess.Write);
-        var recorder = new Replay();
+        var save = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+        if (!OperatingSystem.IsWindows()) save.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        using var target = new FileStream(cli.RecordPath, save);
+        var recorder = new Replay { RedactText = !cli.RecordText };
         stage.Observer = recorder;
         var code = await stage.RunAsync();
         recorder.Save(target);
@@ -58,9 +67,9 @@ try
     }
     return await stage.RunAsync();
 }
-catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException or System.ComponentModel.Win32Exception)
+catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException or System.ComponentModel.Win32Exception or FormatException or NotSupportedException or OverflowException)
 {
-    Console.Error.WriteLine(e.Message);
+    Console.Error.WriteLine(DisplayText.Sanitize(e.Message));
     Console.Error.WriteLine("Try masrah --help");
     return 2;
 }
@@ -70,6 +79,9 @@ namespace Masrah.Playground
     public sealed record Options
     {
         public string? Repository { get; private set; }
+        public string? MeshPath { get; private set; }
+        public string? MeshBuffer { get; private set; }
+        public bool Tree { get; private set; }
         public string Demo { get; private set; } = "soundings";
         public Shot View { get; private set; } = Shot.Tour;
         public AcreStop AcreView { get; private set; } = AcreStop.Tour;
@@ -90,6 +102,7 @@ namespace Masrah.Playground
         public int InlineRows { get; private set; }
         public string? Output { get; private set; }
         public string? RecordPath { get; private set; }
+        public bool RecordText { get; private set; }
         public string? ReplayPath { get; private set; }
         public int Width { get; private set; } = 120;
         public int Height { get; private set; } = 40;
@@ -104,14 +117,18 @@ namespace Masrah.Playground
             lumina / atelier / skyport         Commands / controls / responsive workspaces
             studio                             Motion editor: H guide, F3 commands, F6 file
             patchwork [--repo directory]       Git review desk (sample history by default)
+            turntable [--mesh file]            Inspect .obj, .stl or .gltf with --buffer file.bin
+            --tree                             Dump a semantic frame with roles, bounds and states
             --show-code                        Open the embedded C# source
             --xray                             Inspect changes and UTF-8 bytes
             --inspect                          F12 layout, input and timing inspector
+            --probe --keyboard                 Extended capability queries / negotiate enhanced keys
             --linear                           Print semantic labels instead of a screen
             --inline rows                      Keyboard-only region in normal scrollback
             --export path                      New .png .gif .svg .html .cast .ansi file
                                                Studio also supports .cs and .json
             --record path / --replay path      Save input trace / reproduce final frame
+            --record-text                      Include ordinary text/shortcuts in a recording
             --film                             20-second Soundings, Acre, train or Prism replay
             --level 1..8                       Starting room for prism
             --view tour|flight|waterline|dive   Soundings camera
@@ -154,6 +171,9 @@ namespace Masrah.Playground
                     case "--help" or "-h": cli.Help = true; break;
                     case "--list": cli.List = true; break;
                     case "--repo": cli.Repository = Value(); break;
+                    case "--tree": cli.Tree = true; break;
+                    case "--mesh": cli.MeshPath = Value(); break;
+                    case "--buffer": cli.MeshBuffer = Value(); break;
                     case "--film": cli.Film = true; break;
                     case "--level": cli.Level = Count(1, RelayBoard.LevelCount); break;
                     case "--view": view = Choice("tour", "flight", "waterline", "dive", "port", "khan", "tunnel"); break;
@@ -164,10 +184,13 @@ namespace Masrah.Playground
                     case "--frames": cli.Frames = Count(1, 3600); cli.Snapshot = true; break;
                     case "--xray": cli.XRay = true; break;
                     case "--inspect": cli.Inspect = true; break;
+                    case "--probe": cli.Display = cli.Display with { ExtendedReports = true }; break;
+                    case "--keyboard": cli.Display = cli.Display with { EnhancedKeyboard = true }; break;
                     case "--inline": cli.InlineRows = Count(1, 160); break;
                     case "--linear": cli.Linear = true; break;
                     case "--export": cli.Output = Value(); break;
                     case "--record": cli.RecordPath = Value(); break;
+                    case "--record-text": cli.RecordText = true; break;
                     case "--replay": cli.ReplayPath = Value(); break;
                     case "--show-code": cli.Code = true; break;
                     case "--time": cli.Time = Seconds(0); break;
@@ -188,9 +211,12 @@ namespace Masrah.Playground
                         break;
                 }
             }
-            if (new[] { cli.Output != null, cli.RecordPath != null, cli.ReplayPath != null, cli.Linear, cli.InlineRows != 0 }.Count(x => x) > 1 ||
+            if ((cli.MeshPath != null || cli.MeshBuffer != null) && (cli.Demo != "turntable" || cli.MeshPath == null)) throw new ArgumentException("Use turntable --mesh path.");
+            if (cli.RecordText && cli.RecordPath == null) throw new ArgumentException("--record-text requires --record.");
+            if (new[] { cli.Output != null, cli.RecordPath != null, cli.ReplayPath != null, cli.Linear, cli.Tree, cli.InlineRows != 0 }.Count(x => x) > 1 ||
                 cli.Snapshot && (cli.RecordPath != null || cli.ReplayPath != null || cli.InlineRows > 0))
                 throw new ArgumentException("Choose a single output mode.");
+            if (cli.Demo == "doctor") cli.Display = cli.Display with { ExtendedReports = true };
             if (cli.Repository != null && cli.Demo != "patchwork") throw new ArgumentException("--repo is for Patchwork.");
             if (cli.Demo != "soundings" && cli.Rain) throw new ArgumentException("--rain is for Soundings.");
             if (cli.Demo is not ("soundings" or "acre") && (cli.Night || cli.Serial || view != null))

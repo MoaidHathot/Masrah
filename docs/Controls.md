@@ -120,6 +120,6 @@ trace.Play(reproduced);
 reproduced.ExpectVisible("Complete");
 ```
 
-`Replay.Save(stream)` and `Replay.Load(stream)` handle a versioned JSON trace. `Mark` adds explicit application markers to a frame; supply a replay callback to inject fixture data. A seed is metadata for your test to consume. Configure the same environment, initial state and clock-dependent services. Opt into `RedactText` to also remove ordinary text and paste. Mark custom private editors with `IControlInput.Sensitive`; provide `substitute` when the test needs placeholder input for redacted events.
+`Replay.Save(stream)` and `Replay.Load(stream)` handle a versioned JSON trace. `Mark` adds explicit application markers to a frame; supply a replay callback to inject fixture data. A seed is metadata for your test to consume. Configure the same environment, initial state and clock-dependent services. Starting with `0.4.0-alpha.1`, ordinary text and paste are redacted by default. Set `RedactText = false` explicitly to include them. Mark custom private editors with `IControlInput.Sensitive`; provide `substitute` when the test needs placeholder input for redacted events. For typed business messages, see [verified model replay](Runtime.md). See also [semantic locators](SemanticTools.md).
 
 Call `app.ExpectSnapshot(path, update: true)` once to write an approved baseline. Normal tests use `app.ExpectSnapshot(path)`. Equal-size mismatches produce `path.diff.png`, including the old and new colors and a red change marker. Use synthetic fixture data for both recordings and screenshots.

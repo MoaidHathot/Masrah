@@ -7,6 +7,7 @@ public sealed partial class Patchwork : Scene, IControlInput
 {
     private const string Commits = "history", Files = "files", Diff = "patch";
     private const int ActionBase = 1_000_000;
+    private const int ReviewBase = 2_000_000;
     private enum Edit { None, Search, Note, Report, Help, FindFile, FindLine }
     private readonly IReviewSource source;
     private readonly Operation<int, History> refresh;
@@ -285,7 +286,12 @@ public sealed partial class Patchwork : Scene, IControlInput
                 Move(m.Kind == MouseKind.WheelDown ? 3 : -3); return true;
             }
             if (m.Kind != MouseKind.Press || !context.Hit || m.Button != 0) return false;
-            if (context.Index >= ActionBase) commands.Commands[context.Index - ActionBase].TryExecute();
+            if (context.Index >= ReviewBase)
+            {
+                var index = context.Index - ReviewBase;
+                if ((uint)index < visible.Count) { selection = index; Review(); }
+            }
+            else if (context.Index >= ActionBase) commands.Commands[context.Index - ActionBase].TryExecute();
             else if (pane == Commits && (uint)context.Index < visible.Count) selection = context.Index;
             else if (pane == Files && (uint)context.Index < files.Length) file = context.Index;
             return true;

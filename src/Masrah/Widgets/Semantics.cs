@@ -6,13 +6,17 @@ public readonly record struct ControlInfo(string Id, string Role, string Label, 
 
 public sealed partial class FrameInput
 {
+    public SemanticTree? Semantics { get; internal set; }
     private Dictionary<string, (string Role, string Label)>? labels;
-    public bool Sensitive => Find(Focused) is var n && n >= 0 && controls[n].Handler?.Sensitive == true;
+    public bool Sensitive => Focused is { } id && (Find(id) is var n && n >= 0 && controls[n].Handler?.Sensitive == true
+        || Semantics?.Find(id)?.Is(SemanticState.Sensitive) == true);
     public int ControlCount => controls.Count;
     public void Describe(string id, string role, string label)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         (labels ??= new(StringComparer.Ordinal))[id] = (role, label);
+        if (Semantics is { } tree && tree.Find(id) is { } node)
+            tree.Describe(id, Enum.TryParse<Role>(role, true, out var kind) ? kind : node.Role, label);
     }
     public ControlInfo Inspect(int index)
     {

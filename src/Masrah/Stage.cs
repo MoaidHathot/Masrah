@@ -10,6 +10,15 @@ public interface IFrameObserver
     void Input(InputEvent? input);
 }
 
+/// <summary>Own a single application's input and presentation loop. Render via Stage.RenderAt on one logical owner.</summary>
+public interface IStageDriver
+{
+    Task<int> RunAsync(Stage stage, CancellationToken cancellationToken);
+}
+
+/// <summary>Delegates terminal leasing and cleanup to the built-in console host.</summary>
+public interface IConsoleStageDriver : IStageDriver { }
+
 public abstract class Scene
 {
     public Stage Stage { get; internal set; } = null!;
@@ -64,6 +73,10 @@ public sealed partial class Stage
     private TimeSpan last;
     private TimeSpan? duration;
     private DisplayOptions options = new(NoMouse: true);
+    private IStageDriver? driver;
+    public DisplayOptions Display => options;
+    public TimeSpan? NextWake => double.IsFinite(wakeAt) && wakeAt < TimeSpan.MaxValue.TotalSeconds ? TimeSpan.FromSeconds(wakeAt) : null;
+    public Stage WithDriver(IStageDriver? target) { driver = target; return this; }
     private TerminalCapabilities headless = new(ColorMode.TrueColor, false, false, false, false);
     internal List<object> Messages { get; } = [];
 
@@ -79,7 +92,20 @@ public sealed partial class Stage
     public bool NeedsRedraw => Volatile.Read(ref invalidated) != 0;
     public bool Live => started && frame.Capabilities.Interactive && !quit;
     public bool Animating => wantsFrame && !Paused;
-    public IFrameObserver? Observer { get; set; }
+    private IFrameObserver? observer;
+    public IFrameObserver? Observer
+    {
+        get => observer;
+        set
+        {
+            // Explicit observers also need sensitivity inherited from a region,
+            // even when there is no inspector or StageTest attached.
+            if (value != null && Input.Semantics == null) WithSemantics();
+            observer = value;
+        }
+    }
+    /// <summary>Runs on the owner loop after control and semantic state settle. Do not retain the frame.</summary>
+    public event Action<Frame>? FrameCompleted;
     public Scene? CurrentScene => current;
     public Theme Theme { get; private set; } = Themes.Aurora;
     public bool Paused
@@ -207,6 +233,17 @@ public sealed partial class Stage
         Invalidate();
     }
     public void Quit() { quit = true; ResetHistory(); Invalidate(); }
+    /// <summary>End a headless host on the owning loop. Cancels scene work and outstanding navigation.</summary>
+    public void EndSession()
+    {
+        Quit();
+        pending = null;
+        frame.EndScene();
+        var leaving = current;
+        current = null;
+        leaving?.Leave();
+        frame.Input.Reset();
+    }
     public void RequestNextFrame() => RequestFrame("Stage");
     internal void RequestFrame(string reason)
     {
@@ -259,6 +296,8 @@ public sealed partial class Stage
         if (elapsed < last) throw new ArgumentOutOfRangeException(nameof(elapsed), "Time must advance monotonically.");
         Observer?.BeginFrame(width, height, elapsed, nativeImages, snapshot);
         var watching = diagnostics && Diagnostics.Inspecting;
+        if (watching && Input.Semantics == null) Input.Semantics = inspectorTree ??= new();
+        else if (!watching && inspectorTree != null && ReferenceEquals(Input.Semantics, inspectorTree)) Input.Semantics = null;
         var startTick = watching ? Diagnostics.BeginTiming() : 0;
         Interlocked.Exchange(ref invalidated, 0);
         wantsFrame = false;
@@ -279,6 +318,11 @@ public sealed partial class Stage
         {
             var e = input[i];
             Observer?.Input(frame.Input.Sensitive && e is PasteInput or KeyInput { Key: not (ConsoleKey.Tab or ConsoleKey.Escape or ConsoleKey.Enter) } ? null : e);
+            if (e is KeyInput keyboard && frame.Input.TrackKey(keyboard)) continue;
+            // A Super/Hyper/Meta chord is not an unmodified single-letter shortcut.
+            // Custom consumers still see its complete modifier flags.
+            if (e is KeyInput extended && (extended.Flags & (KeyFlags.Super | KeyFlags.Hyper | KeyFlags.Meta)) != 0)
+            { routed.Add(e); continue; }
             if (diagnostics && Diagnostics.Inspecting && e is MouseInput { Kind: MouseKind.Press } pointer)
             {
                 Diagnostics.Select(frame.Canvas.HitTest(pointer.X, pointer.Y, out _));
@@ -342,6 +386,8 @@ public sealed partial class Stage
         frame.DrawOverlays();
         overlay?.Invoke(frame);
         if (frame.Input.Finish()) Invalidate();
+        frame.Semantics?.Complete(frame.Input.Focused, frame.Input.Modal);
+        FrameCompleted?.Invoke(frame);
         var result = frame.Canvas;
         if (transition is { } active)
         {
@@ -362,7 +408,19 @@ public sealed partial class Stage
         return RunAsync(cancellationToken);
     }
 
-    public Task<int> RunAsync(CancellationToken cancellationToken = default) => RunHosted(0, cancellationToken);
+    public Task<int> RunAsync(CancellationToken cancellationToken = default) => driver == null ? RunHosted(0, cancellationToken) : RunDriver(driver, cancellationToken);
+    public Task<int> RunConsoleAsync(CancellationToken cancellationToken = default) => RunHosted(0, cancellationToken);
+    private async Task<int> RunDriver(IStageDriver target, CancellationToken token)
+    {
+        if (started) throw new InvalidOperationException("Create a new stage for each live session.");
+        if (target is IConsoleStageDriver) return await target.RunAsync(this, token).ConfigureAwait(false);
+        started = true;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        if (duration.HasValue) timeout.CancelAfter(duration.Value);
+        try { return await target.RunAsync(this, timeout.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested) { return token.IsCancellationRequested ? 130 : 0; }
+        finally { EndSession(); }
+    }
 
     /// <summary>Keyboard-driven CLI region in the normal terminal buffer. Redirects produce one escape-free snapshot.</summary>
     public Task<int> RunInlineAsync(int rows, CancellationToken cancellationToken = default)

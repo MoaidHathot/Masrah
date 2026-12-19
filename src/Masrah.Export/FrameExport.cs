@@ -28,10 +28,12 @@ public static class FrameExport
             {
                 var cell = canvas[col, row];
                 var mask = blocks.IndexOf(cell.Glyph);
+                var sixths = cell.Cluster == null ? -1 : Sextants.Mask(cell.Cluster);
                 for (var j = 0; j < 12; j++)
                     for (var i = 0; i < 6; i++)
                     {
-                        var lit = mask >= 0 ? (mask & (1 << (j / 6 * 2 + i / 3))) != 0 : PixelFont.IsSet(cell.Glyph, i, j - 2);
+                        var lit = sixths >= 0 ? (sixths & (1 << (j / 4 * 2 + i / 3))) != 0 :
+                            mask >= 0 ? (mask & (1 << (j / 6 * 2 + i / 3))) != 0 : PixelFont.IsSet(cell.Glyph, i, j - 2);
                         var rgb = lit ? cell.Foreground : cell.Background;
                         var p = ((row * 12 + j) * width + col * 6 + i) * 3;
                         (bytes[p], bytes[p + 1], bytes[p + 2]) = (rgb.R, rgb.G, rgb.B);

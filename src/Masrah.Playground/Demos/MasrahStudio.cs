@@ -89,7 +89,7 @@ public sealed class MasrahStudio : Scene, IControlInput
             Command.Create("delete", "Delete layer", DeleteLayer).Shortcut("Ctrl+D"),
             Command.Create("undo", "Undo", Undo).Shortcut("Ctrl+Z"),
             Command.Create("redo", "Redo", Redo).Shortcut("Ctrl+Y"),
-            Command.Create("mode", "Rendering mode", () => mode = (PixelMode)(((int)mode + 1) % 4)).Shortcut("M"),
+            Command.Create("mode", "Rendering mode", () => mode = (PixelMode)(((int)mode + 1) % Enum.GetValues<PixelMode>().Length)).Shortcut("M"),
             Command.Create("effect", "Preview grading", () => effect = !effect).Shortcut("V"),
             Command.Create("file", "Save / open / export", OpenFile).Shortcut("F6"),
             Command.Create("help", "Commands", OpenMenu).Shortcut("F3"));

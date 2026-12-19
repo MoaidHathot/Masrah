@@ -158,6 +158,7 @@ public sealed class DataGrid<T> : Control
     public override void Draw(Frame f, Rect area)
     {
         var state = Register(f, area);
+        f.Semantics?.Describe(Id, Role.Table, Id);
         var t = Palette ?? f.Theme;
         area.Row(0).Split(tracks, slots, true, 1);
         var lines = Math.Max(0, area.Height - 1);
@@ -175,6 +176,10 @@ public sealed class DataGrid<T> : Control
         {
             var index = top + i;
             var item = data[order?[index] ?? index];
+            var rowId = f.Semantics == null ? null : $"{Id}/row/{order?[index] ?? index}";
+            var bounds = area.Row(i + 1);
+            if (f.Semantics != null) f.Semantics.Add(rowId!, Role.Row, "", bounds,
+                index == Row ? SemanticState.Selected : 0, SemanticAction.Select | SemanticAction.Click, Id, Id);
             for (var j = 0; j < slots.Length; j++)
             {
                 var cell = slots[j] with { Y = area.Y + i + 1 };
@@ -183,6 +188,12 @@ public sealed class DataGrid<T> : Control
                 if (index == Row) f.Canvas.Fill(cell, selected && state.Focused ? t.Primary : t.Surface);
                 var text = selected && editing ? editor.Text[editor.FirstVisible(cell.Width)..] : columns[j].Read(item);
                 f.Text(cell, text, selected && state.Focused ? t.Background : t.Text);
+                if (f.Semantics is { } tree)
+                {
+                    if (j == 0) tree.Describe(rowId!, Role.Row, text);
+                    tree.Add($"{rowId}/{j}", Role.Cell, text, cell, selected ? SemanticState.Selected : 0,
+                        SemanticAction.Click | SemanticAction.Select, rowId, Id, description: columns[j].Header);
+                }
                 if (selected && editing)
                     f.Canvas.SetBackground(cell.X + Math.Min(cell.Width - 1, DisplayText.Width(editor.Text[editor.FirstVisible(cell.Width)..editor.Cursor])), cell.Y, t.Accent);
             }

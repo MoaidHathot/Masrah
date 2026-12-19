@@ -1,6 +1,11 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Masrah/Masrah.csproj" />
+    <Project Path="src/Masrah.Elm/Masrah.Elm.csproj" />
+    <Project Path="src/Masrah.Hosting/Masrah.Hosting.csproj" />
+    <Project Path="src/Masrah.Analyzers/Masrah.Analyzers.csproj" />
+    <Project Path="src/Masrah.Automation/Masrah.Automation.csproj" />
+    <Project Path="src/Masrah.Mcp/Masrah.Mcp.csproj" />
     <Project Path="src/Masrah.Workspaces/Masrah.Workspaces.csproj" />
     <Project Path="src/Masrah.Creative/Masrah.Creative.csproj" />
     <Project Path="src/Masrah.ThreeD/Masrah.ThreeD.csproj" />
@@ -13,6 +18,7 @@
   </Folder>
   <Folder Name="/examples/">
     <Project Path="examples/Acre/Acre.csproj" />
+    <Project Path="examples/CueList/CueList.csproj" />
     <Project Path="examples/HelloWorld/HelloWorld.csproj" />
     <Project Path="examples/NightTrain/NightTrain.csproj" />
     <Project Path="examples/Patchwork/Patchwork.csproj" />

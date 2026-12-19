@@ -12,6 +12,7 @@ public static class DisplayText
     {
         if (string.IsNullOrEmpty(text))
             return string.Empty;
+        if (IsSimple(text)) return text;
         var builder = new StringBuilder(text.Length);
         foreach (var rune in text.EnumerateRunes())
         {

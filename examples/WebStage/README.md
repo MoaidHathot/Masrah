@@ -8,6 +8,8 @@ Use the quality picker for **Native** (device resolution), **Ultra** (supersampl
 
 The standalone Blazor WebAssembly host links the original C# example sources. In Native mode, Soundings emits transformed artwork in one batched draw list. The browser caches two landscape layers, draws paths and lights at fractional coordinates, and composites reflections, weather and shafts of light. A separate high-DPI canvas presents the terminal controls and Prism Relay's changed cells. The terminal mode and diagnostics exercise the original pixel and cell passes. Tab stays available for browser focus navigation.
 
+The C# adapter now runs on `Masrah.Hosting.BrowserDriver`. `Tick` consumes time, input and viewport geometry on the browser thread. A static view skips paint until input, resize, a scheduled wake or invalidation. Switching exhibits stops the old driver and cancels its scene lifetime.
+
 ### Field guide
 
 Press **G** or click a sighting. The six illustrations use the original C# paths at the selected artwork density, including in Economy and Ultra. Switch quality or resize while paused: the footer shows the new resolution of the **illustration**, while the player meter reports the **whole scene**. Each illustration is cached independently of the moving bay. Terminal mode uses the block-art fallback.

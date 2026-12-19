@@ -2,8 +2,14 @@
 
 ## Unreleased
 
+## 0.4.0-alpha.1
+
+- Added opt-in semantic trees, hierarchical test locators, real Patchwork row and checkbox interactions, semantic CLI output, failure artifacts and policy-controlled development automation over stdio MCP.
+- Added the optional Elm model loop with registered-message verification, pluggable drivers, an interactive CueList sample, and eight Roslyn diagnostics with fixes for animation scheduling and missing labels.
+- Added opt-in terminal probes, enhanced keyboard negotiation with press/repeat/release reports, and safe default input-trace redaction. Pass `--record-text` for ordinary printable events.
+- Added sextant rendering, joined panel borders, STL import and `turntable`, an interactive 3D mesh inspector. Optimized truecolor formatting, quadrant fitting, clipped fills and static table redraws.
 - Soundings gulls cross the bay in one direction with staggered wingbeats and glides. WebStage now draws all six field guide illustrations at the selected scene quality and reports the actual illustration size, even when paused.
-- Added `patchwork`, a keyboard-first local Git review desk with history and file search, colored hunks, pins, session notes, pending filters and Markdown export. Run `examples/Patchwork` directly, or try `patchwork --repo .` in the source Playground.
+- Added `patchwork`, a keyboard-first local Git review desk with history and file search, colored hunks, pins, session notes, pending filters and Markdown export. Run `examples/Patchwork` directly, or try `patchwork --repo .` in the Playground.
 
 ## 0.3.0-alpha.1
 

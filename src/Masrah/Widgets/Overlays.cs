@@ -94,6 +94,7 @@ public sealed class Dialog(string id, string title, string message) : Control(id
     {
         if (!IsOpen || !Enabled) return;
         f.Input.Register(Id, area, this);
+        f.Semantics?.Describe(Id, Role.Dialog, title, description: Message);
         f.Popup(this, area.Center(Width, Height));
     }
 
@@ -112,6 +113,8 @@ public sealed class Dialog(string id, string title, string message) : Control(id
             f.Canvas.Fill(row, paper);
             f.Text(row, label, ink, CellStyle.Bold);
             f.Canvas.Register(row, Id, index);
+            f.Semantics?.Add($"{Id}/button/{index}", Role.Button, label, row, selected ? SemanticState.Selected : 0,
+                SemanticAction.Click, Id, Id, index);
         }
     }
 }
@@ -186,6 +189,7 @@ public sealed class CommandPalette : Control, IPopup
         else area = area.Center(Width, Height);
         foreach (var command in commands) command.Bind(f);
         f.Input.Register(Id, area, this);
+        f.Semantics?.Describe(Id, Role.Dialog, "Commands");
         f.Popup(this, area);
     }
 
@@ -204,6 +208,9 @@ public sealed class CommandPalette : Control, IPopup
             var (ink, paper) = Colors(f, new(true, false, false), first + i == index);
             f.Canvas.Fill(row, paper);
             var command = matches[first + i];
+            f.Semantics?.Add($"{Id}/match/{first + i}", Role.MenuItem, command.Label, row,
+                (command.CanExecute ? 0 : SemanticState.Disabled) | (first + i == index ? SemanticState.Selected : 0),
+                SemanticAction.Click, Id, Id, first + i);
             f.Text(row, command.Label, command.CanExecute ? ink : t.Muted);
             if (command.Gesture is { } gesture && row.Width > DisplayText.Width(command.Label) + gesture.Length)
                 f.Text(row.SplitLeft(row.Width - gesture.Length).Right, gesture, ink);

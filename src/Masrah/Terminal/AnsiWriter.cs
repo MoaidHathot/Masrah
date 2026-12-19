@@ -28,6 +28,7 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
     public RenderStats Stats { get; private set; }
     public int CachedSixels => Sixels.Count;
     public int CachedSixelBytes => Sixels.Retained;
+    public bool SynchronizedUpdates { get; set; } = synchronizedUpdates;
     private CellPixels previousImagePixels;
     private bool? previousSixelMode;
 
@@ -67,6 +68,12 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
     }
 
     public string Render(Canvas canvas) => Encoding.UTF8.GetString(RenderUtf8(canvas));
+    /// <summary>Borrowed until the next encode. Await the write before rendering another frame.</summary>
+    public ReadOnlyMemory<byte> RenderMemory(Canvas canvas)
+    {
+        RenderUtf8(canvas);
+        return builder.WrittenMemory;
+    }
 
     /// <summary>UTF-8 diff, valid until the next operation on this writer. One writer per output.</summary>
     public ReadOnlySpan<byte> RenderUtf8(Canvas canvas)
@@ -132,7 +139,7 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
             Stats = new(cells.Length, 0, 0, 0);
             return builder.Written;
         }
-        if (synchronizedUpdates) builder.Append(BeginFrame);
+        if (SynchronizedUpdates) builder.Append(BeginFrame);
         if (kittyIds is { Count: > 0 })
         {
             foreach (var old in previousImages)
@@ -206,7 +213,7 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
         }
         Remember(canvas);
         if (changedCells == 0 && imagesSent == 0) builder.Clear();
-        else if (synchronizedUpdates) builder.Append(EndFrame);
+        else if (SynchronizedUpdates) builder.Append(EndFrame);
         Stats = new(cells.Length, changedCells, builder.Length, imagesSent);
         return builder.Written;
     }

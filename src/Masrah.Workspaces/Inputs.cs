@@ -74,6 +74,7 @@ public sealed class NumberInput<T> : FormField<T, NumberInput<T>> where T : stru
     protected override void DrawField(Frame frame, Rect area)
     {
         var s = Register(frame, area);
+        frame.Semantics?.Describe(Id, Role.SpinButton, Caption, actions: SemanticAction.Click | SemanticAction.Adjust);
         var (ink, paper) = Colors(frame, s);
         frame.Canvas.Fill(area, paper);
         if (editing)
@@ -130,6 +131,7 @@ public sealed class Slider : FormField<double, Slider>
     protected override void DrawField(Frame frame, Rect area)
     {
         var state = Register(frame, area.Row(0));
+        frame.Semantics?.Describe(Id, Role.Slider, Caption, actions: SemanticAction.Click | SemanticAction.Adjust);
         var ink = Colors(frame, state).Ink;
         var line = Rail(area);
         if (line.X != area.X)
@@ -167,6 +169,7 @@ public sealed class RangeSlider(string id, double low = .2, double high = .8) : 
     protected override void DrawField(Frame frame, Rect area)
     {
         var state = Register(frame, area.Row(0));
+        frame.Semantics?.Describe(Id, Role.Slider, Caption, actions: SemanticAction.Click | SemanticAction.Adjust);
         var a = area.X + (int)Math.Round((area.Width - 1) * Value.Low);
         var b = area.X + (int)Math.Round((area.Width - 1) * Value.High);
         frame.Canvas.HorizontalLine(area.X, area.Y, area.Width, frame.Theme.Muted);

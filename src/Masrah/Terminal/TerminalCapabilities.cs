@@ -3,7 +3,11 @@ namespace Masrah;
 public enum ColorMode { None, Ansi16, Ansi256, TrueColor }
 
 public sealed record DisplayOptions(string Color = "auto", string Image = "auto", bool Ascii = false,
-    bool NoMotion = false, bool Plain = false, bool NoMouse = true, CellPixels? CellSize = null, int Fps = 60);
+    bool NoMotion = false, bool Plain = false, bool NoMouse = true, CellPixels? CellSize = null, int Fps = 60)
+{
+    public bool ExtendedReports { get; init; }
+    public bool EnhancedKeyboard { get; init; }
+}
 
 public sealed record TerminalCapabilities(ColorMode Colors, bool Interactive, bool Ascii,
     bool Hyperlinks, bool ReducedMotion, bool SynchronizedUpdates = false)

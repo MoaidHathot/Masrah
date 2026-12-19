@@ -4,10 +4,11 @@ From a clone: `dotnet run -c Release --project src/Masrah.Playground -- workshop
 
 ## Hands-on feature tour
 
-New on `main` after `0.3.0-alpha.1`: [Patchwork](../examples/Patchwork) reads real Git history with `patchwork --repo .`. Omit `--repo` for an offline sample. Press `?` for keys, `/` to filter, `F` for files and `Ctrl+F` to search a patch. The standalone example uses the current repository by default.
+[Patchwork](../examples/Patchwork) reads real Git history with `patchwork --repo .`. Omit `--repo` for an offline sample. Press `?` for keys, `/` to filter, `F` for files and `Ctrl+F` to search a patch. The standalone example uses the current repository by default.
 
 | Exhibit | Try this |
 | --- | --- |
+| `turntable` | Open the orrery or use `--mesh part.stl`. Orbit with arrows or drag, Shift to pan, wheel or +/- to zoom. W wireframe, P projection, A auto-orbit, R fit, N pick, M material, L light, F6 pixel mode. |
 | `lumina` | Play a live light show. Change looks with L. Fire a burst with B, the cue list, the shortcut bar, the button, F3 search or a right-click on the stage. J rebinds the burst. G then F launches the finale. G then X opens a blackout confirmation; G then R resets. Drag the mixer divider. |
 | `atelier` | Create a personalized festival pass with the searchable city list, numeric input, date picker, range handles, tags and color picker. F4 cycles steps, F5 toggles the full preview, F3 issues a demo pass. |
 | `skyport` | Work a simulated 10,000-flight departure board. Arrows choose a cell, Space sorts, Shift+left/right resizes, Enter edits the gate. F4 dispatches, F5 filters and F6 assigns a gate. F7 selects notes on a wide screen or switches panes on a compact screen. Drag the splitters to resize. |
@@ -63,7 +64,7 @@ The `studio` exhibit is the motion editor. `examples/Studio` is still the small 
 Pass these as Playground arguments. Export and recording paths must be new.
 
 ```sh
-prism --record session.masrah
+prism --record session.masrah --record-text
 prism --replay session.masrah
 workshop --export bench.svg
 flight --time 1 --export flight.png
@@ -72,4 +73,4 @@ afterglow --fps 12 --frames 36 --export pulse.html
 train --fps 24 --frames 72 --export train.cast
 ```
 
-Replay feeds recorded input, sizes and frame times through the same scene and prints the final screen. Use the same exhibit and initial options. Recording is opt-in; regular text and paste are part of the trace. Protected editors redact payloads. File operations in the editors require a live session. Network data, wall-clock samples and external file contents are not reconstructed by an input trace. For output-only playback use HTML or asciicast. PNG/GIF use Masrah's portable pixel font; SVG/HTML preserve text. Use the browser-based [recording harness](Development.md) for screenshots with terminal fonts.
+Replay feeds recorded input, sizes and frame times through the same scene and prints the final screen. Use the same exhibit and initial options. Recording is opt-in. Regular text, including printable shortcuts and paste, requires `--record-text` in this checkout. Protected editors always redact payloads. File operations in the editors require a live session. Network data, wall-clock samples and external file contents are not reconstructed by an input trace. For output-only playback use HTML or asciicast. PNG/GIF use Masrah's portable pixel font; SVG/HTML preserve text. Use the browser-based [recording harness](Development.md) for screenshots with terminal fonts.

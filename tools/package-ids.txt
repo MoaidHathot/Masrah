@@ -6,5 +6,10 @@ Masrah.Creative
 Masrah.Export
 Masrah.Globalization
 Masrah.ThreeD
+Masrah.Elm
+Masrah.Hosting
+Masrah.Automation
+Masrah.Mcp
+Masrah.Analyzers
 Masrah.Playground
 Masrah.Templates

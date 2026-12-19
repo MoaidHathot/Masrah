@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace Masrah;
 
-public enum PixelMode { Quadrants, HalfBlocks, Braille, Ascii }
+public enum PixelMode { Quadrants, HalfBlocks, Braille, Ascii, Sextants }
 
 public readonly record struct Pixel(Vector2 UV, Vector2 Resolution, Vector2 Mouse, float Time, Vector3 Under);
 
@@ -43,13 +43,13 @@ public sealed partial class PixelSurface
     {
         if (!Matrix3x2.Invert(transform, out var inverse)) return;
         for (var y = 0; y < Height; y++)
-        for (var x = 0; x < Width; x++)
-        {
-            var p = Vector2.Transform(new Vector2(x + 0.5f, y + 0.5f), inverse);
-            if (p.X < 0 || p.Y < 0 || p.X >= image.Width || p.Y >= image.Height) continue;
-            Blend(x, y, image.Sample((p.X - 0.5f) / Math.Max(1, image.Width - 1),
-                (p.Y - 0.5f) / Math.Max(1, image.Height - 1)), opacity);
-        }
+            for (var x = 0; x < Width; x++)
+            {
+                var p = Vector2.Transform(new Vector2(x + 0.5f, y + 0.5f), inverse);
+                if (p.X < 0 || p.Y < 0 || p.X >= image.Width || p.Y >= image.Height) continue;
+                Blend(x, y, image.Sample((p.X - 0.5f) / Math.Max(1, image.Width - 1),
+                    (p.Y - 0.5f) / Math.Max(1, image.Height - 1)), opacity);
+            }
     }
 }
 
@@ -127,8 +127,8 @@ public sealed class Sprite
         tile = new Canvas(rows.Length == 0 ? 1 : rows.Max(r => r.Length), rows.Length);
         tile.ClearTransparent();
         for (var y = 0; y < rows.Length; y++)
-        for (var x = 0; x < rows[y].Length; x++)
-            if (colors.TryGetValue(rows[y][x], out var cell)) tile.Cells[y * Width + x] = cell;
+            for (var x = 0; x < rows[y].Length; x++)
+                if (colors.TryGetValue(rows[y][x], out var cell)) tile.Cells[y * Width + x] = cell;
     }
 
     public void Draw(Canvas target, int x, int y, double opacity = 1) => target.Blit(tile, x, y, opacity);

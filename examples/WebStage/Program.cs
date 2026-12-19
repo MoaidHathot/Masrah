@@ -1,5 +1,6 @@
 using Masrah;
 using Masrah.Examples;
+using Masrah.Hosting;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using Microsoft.JSInterop;
 
@@ -13,7 +14,7 @@ await app.RunAsync();
 public sealed class WebStage(IJSInProcessRuntime runtime)
 {
     private const int Width = 120, Height = 40;
-    private readonly List<InputEvent> events = [];
+    private BrowserDriver? driver;
     private readonly Cell[] previous = new Cell[Width * Height];
     private readonly byte[] cells = new byte[Width * Height * 10];
     private Stage scene = null!;
@@ -27,11 +28,13 @@ public sealed class WebStage(IJSInProcessRuntime runtime)
     [JSInvokable]
     public void Switch(bool puzzle, bool reduced)
     {
+        driver?.Stop();
         game = puzzle ? new PrismRelay() : null;
         bay = puzzle ? null : new Soundings(serial: true);
         scene = game?.Create() ?? bay!.Create();
         scene.WithDisplay(new(NoMotion: reduced));
-        events.Clear();
+        driver=new BrowserDriver(Paint);
+        _ = scene.WithDriver(driver).RunAsync();
         repaint = true;
         epoch = -1;
     }
@@ -52,21 +55,22 @@ public sealed class WebStage(IJSInProcessRuntime runtime)
         if (name.StartsWith("Key")) name = name[3..];
         if (name.StartsWith("Digit")) name = "D" + name[5..];
         if (name == "Space") name = "Spacebar";
-        if (Enum.TryParse<ConsoleKey>(name, out var key)) events.Add(new KeyInput(key, text.Length == 1 ? text[0] : '\0', shift ? ConsoleModifiers.Shift : 0));
+        if (Enum.TryParse<ConsoleKey>(name, out var key)) driver?.Send(new KeyInput(key, text.Length == 1 ? text[0] : '\0', shift ? ConsoleModifiers.Shift : 0));
     }
     [JSInvokable]
     public void Press(int x, int y)
     {
-        events.Add(new MouseInput(MouseKind.Press, 0, x, y));
-        events.Add(new MouseInput(MouseKind.Release, 0, x, y));
+        driver?.Send(new MouseInput(MouseKind.Press, 0, x, y));
+        driver?.Send(new MouseInput(MouseKind.Release, 0, x, y));
     }
     [JSInvokable]
     public void Tick(double timestamp)
     {
         if (epoch < 0) epoch = timestamp;
-        if (events.Count == 0 && !scene.NeedsRedraw && !scene.Animating && timestamp != epoch) return;
-        var frame = scene.RenderAt(Width, game != null ? Height : 36, TimeSpan.FromMilliseconds(timestamp - epoch), events);
-        events.Clear();
+        driver?.Tick(TimeSpan.FromMilliseconds(timestamp - epoch),Width,game != null ? Height : 36);
+    }
+    private void Paint(Canvas frame)
+    {
         var vectors = bay?.Vectors;
         if ((vectors != null) != wasVector) repaint = true;
         wasVector = vectors != null;

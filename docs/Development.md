@@ -16,7 +16,7 @@ dotnet run --project examples/Studio -c Release
 ./tools/smoke-test.ps1
 ```
 
-The pack script uses the version from `Directory.Build.props` unless given `-Version`. It writes [ten packages](../tools/package-ids.txt) to `artifacts/packages`. Smoke tests inspect the archives, install the playground in a temporary directory and run the separate `tests/PackageSmoke` consumer without project references. Its test-only NuGet configuration resolves Masrah from those archives and other dependencies from the cache populated by the build. Use matching `-Version` values for both scripts when overriding the default. For an unreleased build use a unique test version, e.g. `-Version 0.3.0-local.1`.
+The pack script uses the version from `Directory.Build.props` unless given `-Version`. It writes [fifteen packages](../tools/package-ids.txt) to `artifacts/packages`. Smoke tests inspect the archives, install the playground in a temporary directory and run the separate `tests/PackageSmoke` consumer without project references. Its test-only NuGet configuration resolves Masrah from those archives and other dependencies from the cache populated by the build. An intentional downstream compiler failure proves that the packaged analyzer emits MAS002. Use matching `-Version` values for both scripts when overriding the default. For an unreleased build use a unique test version, e.g. `-Version 0.4.0-dev.1`.
 
 ## Starter projects
 
@@ -41,6 +41,7 @@ cd tools/terminal-tests
 npm ci
 npx playwright install chromium
 npm test
+node verify-mcp.mjs
 npm run preview
 npm run record
 ```
@@ -63,6 +64,7 @@ On Windows, `./tools/capture-windows-terminal.ps1 -Scene soundings` captures onl
 
 ```powershell
 dotnet run --project tools/FrameProbe -c Release
+./tools/compare-frames.ps1 -Baseline artifacts/baseline-b1e3c72 -Runs 7
 dotnet run -c Release --project benchmarks -- --filter '*' --job short --inProcess --artifacts artifacts/benchmarks
 node tools/terminal-tests/cadence.mjs plasma 60
 node tools/terminal-tests/cadence.mjs soundings 60

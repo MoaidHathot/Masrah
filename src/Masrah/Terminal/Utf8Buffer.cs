@@ -23,6 +23,7 @@ internal sealed class Utf8Buffer(int capacity, bool pooled = false) : IBufferWri
     }
     public int Length { get; private set; }
     public ReadOnlySpan<byte> Written => buffer.AsSpan(0, Length);
+    public ReadOnlyMemory<byte> WrittenMemory => buffer.AsMemory(0, Length);
     public void Clear() => Length = 0;
     public void Advance(int count) => Length += count;
     public Memory<byte> GetMemory(int sizeHint = 0)
@@ -65,17 +66,30 @@ internal sealed class Utf8Buffer(int capacity, bool pooled = false) : IBufferWri
         // At most ESC[48;2;255;255;255m. Reserve once for the entire sequence.
         var bytes = GetSpan(19);
         (background ? "\x1b[48;2;"u8 : "\x1b[38;2;"u8).CopyTo(bytes);
-        var offset = 7;
-        Utf8Formatter.TryFormat(color.R, bytes[offset..], out var written);
-        offset += written;
-        bytes[offset++] = (byte)';';
-        Utf8Formatter.TryFormat(color.G, bytes[offset..], out written);
-        offset += written;
-        bytes[offset++] = (byte)';';
-        Utf8Formatter.TryFormat(color.B, bytes[offset..], out written);
-        offset += written;
-        bytes[offset++] = (byte)'m';
-        Length += offset;
+        var offset = Component(bytes, 7, color.R, (byte)';');
+        offset = Component(bytes, offset, color.G, (byte)';');
+        Length += Component(bytes, offset, color.B, (byte)'m');
+    }
+    // A channel has just 256 representations. The fourth byte stores the
+    // digit count and is overwritten by the delimiter or subsequent channel.
+    private static readonly byte[] Channels = CreateChannels();
+    private static byte[] CreateChannels()
+    {
+        var table = new byte[256 * 4];
+        for (var i = 0; i < 256; i++)
+        {
+            Utf8Formatter.TryFormat(i, table.AsSpan(4 * i, 3), out var written);
+            table[4 * i + 3] = (byte)written;
+        }
+        return table;
+    }
+    private static int Component(Span<byte> bytes, int offset, byte value, byte suffix)
+    {
+        var entry = Channels.AsSpan(value * 4, 4);
+        entry.CopyTo(bytes[offset..]);
+        offset += entry[3];
+        bytes[offset++] = suffix;
+        return offset;
     }
     public Utf8Buffer Append(char glyph)
     {

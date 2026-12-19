@@ -70,6 +70,11 @@ public sealed partial class PixelSurface(int columns, int rows)
         if (target.IsEmpty) return;
         canvas.PreparePixels(target);
         if (canvas.Ascii || canvas.Monochrome) mode = PixelMode.Ascii;
+        if (mode == PixelMode.Sextants)
+        {
+            PresentSextants(canvas, target, x, y);
+            return;
+        }
         var paperColor = paper.ToVector();
         Span<Vector3> quadrants = stackalloc Vector3[4];
         for (var row = target.Y - y; row < target.Bottom - y; row++)
@@ -138,19 +143,33 @@ public sealed partial class PixelSurface(int columns, int rows)
 
     private static float Fit(ReadOnlySpan<Vector3> colors, int mask, out Vector3 foreground, out Vector3 background)
     {
-        foreground = background = Vector3.Zero;
-        var count = 0;
-        for (var i = 0; i < 4; i++)
+        // Complementary masks have the same error. Mask 3 is already evaluated
+        // in Present. Specialize the six remaining partitions rather than doing
+        // two bit tests per quadrant per candidate. Keep the original sum order.
+        var a = colors[0]; var b = colors[1]; var c = colors[2]; var d = colors[3];
+        static float D(Vector3 pixel, Vector3 center) => Vector3.DistanceSquared(pixel, center);
+        switch (mask)
         {
-            if ((mask & (1 << i)) != 0) { foreground += colors[i]; count++; }
-            else background += colors[i];
+            case 1:
+                foreground = a; background = (b + c + d) / 3;
+                return D(b, background) + D(c, background) + D(d, background);
+            case 2:
+                foreground = b; background = (a + c + d) / 3;
+                return D(a, background) + D(c, background) + D(d, background);
+            case 4:
+                foreground = c; background = (a + b + d) / 3;
+                return D(a, background) + D(b, background) + D(d, background);
+            case 5:
+                foreground = (a + c) * .5f; background = (b + d) * .5f;
+                return D(a, foreground) + D(b, background) + D(c, foreground) + D(d, background);
+            case 6:
+                foreground = (b + c) * .5f; background = (a + d) * .5f;
+                return D(a, background) + D(b, foreground) + D(c, foreground) + D(d, background);
+            case 7:
+                foreground = (a + b + c) / 3; background = d;
+                return D(a, foreground) + D(b, foreground) + D(c, foreground);
+            default: throw new ArgumentOutOfRangeException(nameof(mask));
         }
-        foreground /= count;
-        background /= 4 - count;
-        var error = 0f;
-        for (var i = 0; i < 4; i++)
-            error += Vector3.DistanceSquared(colors[i], (mask & (1 << i)) != 0 ? foreground : background);
-        return error;
     }
 
     // Tiny changes in dark gradients do not need a new escape sequence.

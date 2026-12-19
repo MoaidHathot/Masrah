@@ -13,6 +13,9 @@ var field = new TextField();
 var result = "";
 var app = StageTest.Create(f =>
 {
+#if CHECK_ANALYZER
+    f.Button("go", f.Bounds, "Intentional duplicate");
+#endif
     f.Field("name", new Rect(3, 1, 30, 4), field, "NAME");
     if (f.Button("go", new Rect(3, 6, 30, 3), "SUBMIT")) result = $"Hello {field.Text}";
     f.Text(f.Bounds.Row(11), result);
@@ -48,3 +51,11 @@ var workspace = StageTest.Create(f => f.Widget(slider, f.Bounds.Row(0)));
 workspace.Key(ConsoleKey.End);
 if (slider.Value != 1 || !workspace.Canvas.Svg().Contains("svg") || Bidi.Visual("مرحبا").Length == 0)
     throw new Exception("Extension integration failed.");
+var counter = Masrah.Elm.Application.Create<int,int>(0).Update((m,delta)=>m+delta)
+    .View((f,m,_)=>f.Widget(Text.Create($"Value: {m}"),f.Bounds.Row(0)));
+var counted = false;
+var driver = new Masrah.Hosting.HeadlessDriver([new(TimeSpan.Zero,40,3)],_=>counted=true);
+await counter.CreateStage().WithDriver(driver).RunAsync();
+if (!counted) throw new Exception("Headless app did not render.");
+await using var session = new Masrah.Automation.AutomationSession(Stage.Create().Draw(f=>f.Button("submit", f.Bounds, "Review")));
+if (!(await session.TreeAsync()).Contains("Review") || typeof(Masrah.Mcp.MasrahServer).Assembly == null) throw new Exception("Missing automation surface.");

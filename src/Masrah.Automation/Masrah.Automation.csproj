@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><Description>Opt-in, policy-controlled semantic automation of a Masrah application supplied by its owner.</Description></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../Masrah.Testing/Masrah.Testing.csproj" /></ItemGroup>
+</Project>

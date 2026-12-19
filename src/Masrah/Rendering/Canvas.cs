@@ -66,6 +66,8 @@ public sealed partial class Canvas
     public Cell[] Cells { get; }
     public bool Ascii { get; set; }
     public bool Monochrome { get; set; }
+    /// <summary>Combine line connections when two boxes share an edge in the same cells.</summary>
+    public bool MergeBorders { get; set; }
     /// <summary>Optional per-canvas override for ambiguous and emoji widths. Return 0, 1 or 2.</summary>
     public Func<string, int>? WidthPolicy { get; set; }
     public bool NativeImages { get; set; }
@@ -145,6 +147,11 @@ public sealed partial class Canvas
     internal void PreparePixels(Rect area)
     {
         if (Images.Count > 0) Occlude(area);
+        DetachEdges(area);
+    }
+
+    private void DetachEdges(Rect area)
+    {
         if (area.X == 0 && area.Right == Width) return;
         for (var y = area.Y; y < area.Bottom; y++)
         {
@@ -160,6 +167,18 @@ public sealed partial class Canvas
 
     public void Fill(int x, int y, int width, int height, Rgb background, char glyph = ' ', Rgb foreground = default)
     {
+        // Like PreparePixels, a full run of single-column cells only needs to
+        // detach the boundary pairs. Keep image occlusion explicit for Fill.
+        if (width >= 8 && glyph is >= ' ' and <= '~')
+        {
+            var area = clip.Intersect(new(x, y, width, height));
+            if (area.IsEmpty) return;
+            DetachEdges(area);
+            var value = new Cell(glyph, foreground, background);
+            for (var row = area.Y; row < area.Bottom; row++)
+                Cells.AsSpan(row * Width + area.X, area.Width).Fill(value);
+            return;
+        }
         for (var row = Math.Max(y, 0); row < Math.Min(y + height, Height); row++)
             for (var col = Math.Max(x, 0); col < Math.Min(x + width, Width); col++)
                 Set(col, row, glyph, foreground, background);
@@ -231,6 +250,7 @@ public sealed partial class Canvas
 
     public void Box(Rect area, Rgb border, Rgb? background = null, BoxStyle style = BoxStyle.Rounded)
     {
+        if (MergeBorders) { JoinedBox(area, border, background, style); return; }
         if (area.Width < 2 || area.Height < 2)
             return;
         if (background is { } fill)

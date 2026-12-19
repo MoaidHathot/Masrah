@@ -109,6 +109,8 @@ public sealed class TextField : IControlInput
 
     public bool Handle(KeyInput key, double now)
     {
+        if (key.Kind == KeyEventKind.Release) return false;
+        if (key.IsText && key.AssociatedText is { } text) { Insert(text, now); return true; }
         // Console.ReadKey delivers a supplementary character in two key events.
         // Only publish the complete scalar, including at the length limit.
         var high = highSurrogate;

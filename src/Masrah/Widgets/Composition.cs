@@ -14,7 +14,11 @@ public sealed record Text(string Value, Rgb? Color = null, CellStyle Style = Cel
     public int Width => DisplayText.Width(Value);
     public int Height => 1;
     public Text Bold() => this with { Style = Style | CellStyle.Bold };
-    public void Draw(Frame frame, Rect area) => frame.Text(area, Value, Color, Style);
+    public void Draw(Frame frame, Rect area)
+    {
+        frame.Text(area, Value, Color, Style);
+        frame.Semantics?.Add($"$text:{frame.Semantics.Nodes.Count}", Role.Text, Value, area.Row(0));
+    }
 }
 
 public sealed record BigText(string Value, bool Animated = false, TitleEffect Effect = TitleEffect.Gradient) : IWidget
@@ -40,6 +44,7 @@ public sealed record BigText(string Value, bool Animated = false, TitleEffect Ef
         }
         finally { frame.Canvas.PopClip(); }
         if (Animated && !frame.ReducedMotion) frame.RequestNextFrame("BigText");
+        frame.Semantics?.Add($"$title:{frame.Semantics.Nodes.Count}", Role.Text, Value, area);
     }
 }
 
@@ -52,6 +57,8 @@ public sealed record Progress(double? Value, int Width = 30, bool IsAnimated = f
     public void Draw(Frame frame, Rect area)
     {
         if (area.IsEmpty) return;
+        frame.Semantics?.Add($"$progress:{frame.Semantics.Nodes.Count}", Role.ProgressBar, Value.HasValue ? $"{Value:P0}" : "Busy", area.Row(0),
+            Value.HasValue ? SemanticState.None : SemanticState.Busy);
         var animate = !frame.ReducedMotion && (IsAnimated || Value is null);
         Widgets.Progress(frame.Canvas, area.X, area.Y, area.Width, Value, IsRainbow ? Themes.Synthwave : frame.Theme,
             animate ? frame.Seconds : 0, frame.Theme.Panel);

@@ -10,7 +10,7 @@ public sealed class Terminal : IDisposable
     }
     internal static void Release() => Volatile.Write(ref leased, 0);
     private bool disposed;
-    private readonly TerminalSession session;
+    private TerminalSession session;
     private readonly DisplayOptions options;
     private readonly TerminalReports reports = new();
     private readonly Stream output;
@@ -18,7 +18,7 @@ public sealed class Terminal : IDisposable
     private (int Width, int Height) lastSize;
     private int revision = -1;
 
-    public TerminalCapabilities Capabilities { get; }
+    public TerminalCapabilities Capabilities { get; private set; }
     public AnsiWriter Writer { get; }
     public TerminalInput Input { get; }
     public (int Width, int Height) Size => lastSize;
@@ -32,7 +32,7 @@ public sealed class Terminal : IDisposable
         Capabilities = capabilities;
         Writer = new AnsiWriter(capabilities.Colors, capabilities.Hyperlinks, capabilities.SynchronizedUpdates)
         { Protocol = NativeImageProtocol.Select(options, Environment.GetEnvironmentVariable) };
-        Input = new TerminalInput(reports);
+        Input = new TerminalInput(reports) { ExtendedReports = options.ExtendedReports || options.EnhancedKeyboard };
         output = Console.OpenStandardOutput();
         probe = capabilities.Colors != ColorMode.None && !capabilities.Ascii && options.Image != "blocks";
     }
@@ -47,6 +47,7 @@ public sealed class Terminal : IDisposable
         if (!capabilities.Interactive) return null;
         Acquire();
         TerminalSession? session = null;
+        Terminal? terminal = null;
         try
         {
             if (!TerminalSession.TryOpen(true, !options.NoMouse, out session))
@@ -54,14 +55,18 @@ public sealed class Terminal : IDisposable
                 Volatile.Write(ref leased, 0);
                 return null;
             }
-            var terminal = new Terminal(session, options, capabilities);
+            terminal = new Terminal(session, options, capabilities);
             terminal.Poll(0);
             return terminal;
         }
         catch
         {
-            try { session?.Dispose(); }
-            finally { Volatile.Write(ref leased, 0); }
+            if (terminal != null) terminal.Dispose();
+            else
+            {
+                try { session?.Dispose(); }
+                finally { Release(); }
+            }
             throw;
         }
     }
@@ -72,6 +77,13 @@ public sealed class Terminal : IDisposable
         Input.Pump(now);
         var size = TerminalSession.Size();
         var resized = size != lastSize;
+        if (lastSize.Width == 0 && Input.ExtendedReports)
+        {
+            Input.ExpectReports(now + .35);
+            Console.Write(TerminalReports.CapabilityQuery);
+            if (options.ExtendedReports && probe && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TMUX"))
+                && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("STY"))) Console.Write(TerminalReports.GraphicsQuery);
+        }
         if (resized && probe)
         {
             Input.ExpectReports(now + 0.35);
@@ -83,6 +95,21 @@ public sealed class Terminal : IDisposable
         revision = reports.Revision;
         Writer.ImagePixels = reports.ImagePixels(options);
         Writer.SixelDisplayMode = reports.SixelDisplayMode;
+        // Respect an explicit negative report. Only toggle a mode that is reset
+        // and changeable; never reset a synchronized update owned by an outer host.
+        if (reports.Mode(2026) is { } sync)
+        {
+            Writer.SynchronizedUpdates = sync == 2;
+            if (Capabilities.SynchronizedUpdates != Writer.SynchronizedUpdates)
+                Capabilities = Capabilities with { SynchronizedUpdates = Writer.SynchronizedUpdates };
+        }
+        if (options.EnhancedKeyboard && !reports.KeyboardEnabled && reports.KittyKeyboardFlags.HasValue)
+            Console.Write(reports.EnableKeyboard());
+        if (options.Image == "auto" && reports.KittyGraphics is bool supported)
+        {
+            if (supported) Writer.Protocol = ImageProtocol.Kitty;
+            else if (Writer.Protocol == ImageProtocol.Kitty) Writer.Protocol = ImageProtocol.Sixel;
+        }
         return true;
     }
 
@@ -94,14 +121,33 @@ public sealed class Terminal : IDisposable
         return Writer.Stats;
     }
 
+    /// <summary>Temporarily restore the shell while running an external interaction on the owner loop.</summary>
+    public void Suspend(Action whileSuspended)
+    {
+        ArgumentNullException.ThrowIfNull(whileSuspended);
+        ObjectDisposedException.ThrowIf(disposed, this);
+        try { if (reports.KeyboardEnabled) Console.Write(reports.RestoreKeyboard()); }
+        finally { session.Dispose(); }
+        try { whileSuspended(); }
+        finally
+        {
+            if (!disposed)
+            {
+                if (!TerminalSession.TryOpen(true, !options.NoMouse, out session)) throw new IOException("Could not resume terminal session.");
+                lastSize = default; revision = -1; Writer.Invalidate();
+                Poll(0);
+            }
+        }
+    }
+
     public void Dispose()
     {
         if (disposed) return;
         disposed = true;
         try
         {
-            try { output.Dispose(); }
-            finally { session.Dispose(); }
+            try { if (reports.KeyboardEnabled) Console.Write(reports.RestoreKeyboard()); }
+            finally { try { output.Dispose(); } finally { session.Dispose(); } }
         }
         finally { Volatile.Write(ref leased, 0); }
     }

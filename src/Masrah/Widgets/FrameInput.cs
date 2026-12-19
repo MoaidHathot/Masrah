@@ -58,6 +58,7 @@ public sealed partial class FrameInput
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         if (!positions.TryAdd(id, controls.Count)) throw new ArgumentException($"Duplicate control ID: {id}", nameof(id));
         controls.Add(new(id, area, handler, group));
+        Semantics?.Register(id, area, handler, group: group.Name);
         if (handler?.CapturesInput == true) Capture(id);
         if (handler is not Control { CanFocus: false }) Focused ??= id;
         if (id == Focused) Editing = handler?.Editing == true;
@@ -95,6 +96,7 @@ public sealed partial class FrameInput
         activated.Clear();
         captured = restoreFocus = Focused = Hovered = null;
         parents.Clear();
+        heldKeys?.Clear(); keyEvents?.Clear();
         pointer = released = lastClick = null;
         group = default;
         Editing = false;
@@ -102,6 +104,7 @@ public sealed partial class FrameInput
 
     internal void Start()
     {
+        keyEvents?.Clear();
         activated.Clear();
         released = null;
         down = twice = false;

@@ -6,18 +6,18 @@
 
 ![Soundings: a Seattle floatplane crosses Elliott Bay, an orca breaches, and the camera dives below the waves before surfacing under the aurora.](https://raw.githubusercontent.com/MoaidHathot/Masrah/main/examples/Soundings/tour.gif)
 
-**[Soundings](https://github.com/MoaidHathot/Masrah/tree/v0.3.0-alpha.1/examples/Soundings)** is Masrah's flagship demo. Follow a pair of orcas through the kelp, click a floatplane to open its illustrated field guide, or bring in a Seattle rain shower. Stay in **Flight** at night to watch the aurora reflect on the water as orcas breach at different distances. Press **X** to see which cells changed, then **Space** to freeze the scene and watch the delta fall to zero bytes.
+**[Soundings](https://github.com/MoaidHathot/Masrah/tree/v0.4.0-alpha.1/examples/Soundings)** is Masrah's flagship demo. Follow a pair of orcas through the kelp, click a floatplane to open its illustrated field guide, or bring in a Seattle rain shower. Stay in **Flight** at night to watch the aurora reflect on the water as orcas breach at different distances. Press **X** to see which cells changed, then **Space** to freeze the scene and watch the delta fall to zero bytes.
 
 Masrah is a .NET 10 library for interactive terminal applications, procedural graphics and animation. Start with a widget, mix in a pixel shader, or take control of the cell buffer. The core has no external runtime package dependencies.
 
 ## Run the playground
 
-With the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or newer, run the [Playground](https://www.nuget.org/packages/Masrah.Playground/0.3.0-alpha.1) directly from NuGet. Soundings starts at a target of 60 FPS. Try a truecolor terminal at 120×40 or larger.
+With the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or newer, run the [Playground](https://www.nuget.org/packages/Masrah.Playground/0.4.0-alpha.1) directly from NuGet. Soundings starts at a target of 60 FPS. Try a truecolor terminal at 120×40 or larger.
 
 ```sh
-dnx Masrah.Playground@0.3.0-alpha.1
-dnx Masrah.Playground@0.3.0-alpha.1 -- soundings --view flight --night
-dnx Masrah.Playground@0.3.0-alpha.1 -- soundings --view waterline --night --rain
+dnx Masrah.Playground@0.4.0-alpha.1
+dnx Masrah.Playground@0.4.0-alpha.1 -- soundings --view flight --night
+dnx Masrah.Playground@0.4.0-alpha.1 -- soundings --view waterline --night --rain
 ```
 
 Try `-- --list` for all exhibits or `-- train` for Midnight Express. From a checkout:
@@ -48,7 +48,7 @@ Use `--no-motion`, `--no-mouse`, `--ascii`, `--image blocks`, `--fps 24` or `--c
 In a .NET 10 or newer console app, add the core library:
 
 ```sh
-dotnet add package Masrah --version 0.3.0-alpha.1
+dotnet add package Masrah --version 0.4.0-alpha.1
 ```
 
 For local development you can also reference `src/Masrah/Masrah.csproj` directly. All of the examples below use public APIs.
@@ -105,11 +105,11 @@ var result = await Form.Create("Watch a video")
 if (result is not null) Console.WriteLine(result.Text("url"));
 ```
 
-To mix controls into a scene, keep the instances and call `f.Center(form)` or `f.Widget(control, area)`. See the [controls guide](https://github.com/MoaidHathot/Masrah/blob/v0.3.0-alpha.1/docs/Controls.md) for two-way binding, async validation, overlays, virtual lists and custom input handling. Run the exhibits from NuGet or the standalone prompt from a clone:
+To mix controls into a scene, keep the instances and call `f.Center(form)` or `f.Widget(control, area)`. See the [controls guide](https://github.com/MoaidHathot/Masrah/blob/v0.4.0-alpha.1/docs/Controls.md) for two-way binding, async validation, overlays, virtual lists and custom input handling. Run the exhibits from NuGet or the standalone prompt from a clone:
 
 ```sh
-dnx Masrah.Playground@0.3.0-alpha.1 -- forms
-dnx Masrah.Playground@0.3.0-alpha.1 -- station
+dnx Masrah.Playground@0.4.0-alpha.1 -- forms
+dnx Masrah.Playground@0.4.0-alpha.1 -- station
 dotnet run --project examples/Prompt -c Release
 ```
 
@@ -197,28 +197,59 @@ dotnet run --project src/Masrah.Playground -c Release -- prism
 
 Click a mirror or use the arrow keys and `Space`. Press `H` for a hint, `U` to undo, `I` for rules and `Enter` after solving. `--level 1` through `--level 8` jump directly to a room.
 
-### Patchwork · new on main
+### Interactive development tools
+
+The Playground has **31 exhibits**. Inspect a semantic UI, check terminal capabilities or explore a 3D mesh:
+
+```sh
+dnx Masrah.Playground@0.4.0-alpha.1 -- patchwork --tree
+dnx Masrah.Playground@0.4.0-alpha.1 -- doctor --keyboard
+dnx Masrah.Playground@0.4.0-alpha.1 -- turntable
+```
+
+![Turntable: interactive 3D mesh inspector](docs/turntable.png)
+
+Drag to orbit, Shift+drag to pan, and use the wheel to zoom. `W` switches to wireframe, `P` changes projection, `N` picks a mesh, `L` changes the lighting and `F6` cycles rendering modes. Add `--mesh path.stl` to open a model.
+
+From a clone, run `dotnet run -c Release --project examples/CueList` to try the local automation sample. The semantic tree lets tests referencing the Patchwork example operate on specific items by name across layouts:
+
+```csharp
+using Masrah;
+using Masrah.Examples;
+using Masrah.Testing;
+
+var app = StageTest.Create<Patchwork>().WithSize(120, 40);
+var history = app.GetByRole(Role.List, "Commit history");
+var row = history.GetByRole(Role.ListItem, "feat: stream waveform previews");
+row.GetByRole(Role.Checkbox, "Reviewed").Check();
+app.GetByRole(Role.Table, "Changed files").GetByRole(Role.Row, "tests/WaveformTests.cs").Select();
+app.ExpectVisible("AcceptsAnEmptyBuffer");
+```
+
+See [semantic testing and automation](docs/SemanticTools.md), [declarative apps, replay and hosting](docs/Runtime.md) and the [design and measurements](docs/SemanticRoadmap.md).
+
+### Patchwork
 
 [Patchwork](examples/Patchwork) is a keyboard-first local Git review app built with the **published Masrah core API**. Search commits, jump straight to a file, read the colored diff, pin revisions and export a Markdown checklist. It uses a three-pane desk on a wide terminal and a focused pane on compact screens.
 
 ![Patchwork review desk](examples/Patchwork/desk.png)
 
 ```sh
-dotnet run -c Release --project examples/Patchwork -- --repo .
-dotnet run -c Release --project examples/Patchwork -- --demo
+dnx Masrah.Playground@0.4.0-alpha.1 -- patchwork --repo .
+dnx Masrah.Playground@0.4.0-alpha.1 -- patchwork
 ```
 
-Press `/` to search, `F` to jump to a file, `A` to annotate, Space to mark reviewed, `E` to export or `?` for the keyboard guide. [Watch a real keyboard session](examples/Patchwork/review.gif). Patchwork was added after `0.3.0-alpha.1` and is the 30th exhibit in the source checkout.
+Press `/` to search, `F` to jump to a file, `A` to annotate, Space to mark reviewed, `E` to export or `?` for the keyboard guide. [Watch a real keyboard session](examples/Patchwork/review.gif).
 
 ### Build something in the Playground
 
-The published `0.3.0-alpha.1` Playground has **29 exhibits**. Try the new interactive showcases:
+Try the interactive showcases:
 
 ```sh
-dnx Masrah.Playground@0.3.0-alpha.1 -- lumina
-dnx Masrah.Playground@0.3.0-alpha.1 -- atelier
-dnx Masrah.Playground@0.3.0-alpha.1 -- skyport
-dnx Masrah.Playground@0.3.0-alpha.1 -- studio
+dnx Masrah.Playground@0.4.0-alpha.1 -- lumina
+dnx Masrah.Playground@0.4.0-alpha.1 -- atelier
+dnx Masrah.Playground@0.4.0-alpha.1 -- skyport
+dnx Masrah.Playground@0.4.0-alpha.1 -- studio
 ```
 
 | [Lumina · unified commands](src/Masrah.Playground/Demos/Lumina.cs) | [Nightfall Atelier · controls](src/Masrah.Playground/Demos/Atelier.cs) | [Skyport · workspaces](src/Masrah.Playground/Demos/Skyport.cs) |
@@ -261,7 +292,17 @@ Also try `observatory` (5,000 selectable stars), `afterglow` (synthesized spectr
 | [`Masrah.Globalization`](docs/Workspaces.md#text-and-accessibility) | Optional system ICU adapter for visual-order text and Arabic shaping |
 | [`Masrah.Templates`](docs/Development.md#starter-projects) | Six `dotnet new` projects with a headless self-test |
 
-The new libraries use the same `Frame`, `Canvas` and `PixelSurface` types. Each extension references `Masrah` directly; install just the parts you use. See the [engineering log](docs/Evolution.md) for tradeoffs and measurements.
+New in `0.4.0-alpha.1`:
+
+| Package | Purpose |
+| --- | --- |
+| `Masrah.Elm` | Typed models, reducers, cancellable effects, history and verified message traces |
+| `Masrah.Hosting` | Console, headless, browser, stream and remote drivers |
+| `Masrah.Automation` | Policy-controlled interaction with a dedicated application instance |
+| `Masrah.Mcp` | Local stdio MCP server using the official .NET SDK |
+| `Masrah.Analyzers` | Roslyn diagnostics and code fixes for C# applications |
+
+The rendering libraries share `Frame`, `Canvas` and `PixelSurface`. The development-only MCP package builds on Automation and Testing. The compiler package has no application runtime dependency. See the [engineering log](docs/Evolution.md) for tradeoffs and measurements.
 
 ## Test without a console
 

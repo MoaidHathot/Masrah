@@ -77,6 +77,8 @@ jobs:
       - name: Install the test browser
         working-directory: tools/terminal-tests
         run: npx playwright install --with-deps chromium
+      - name: Verify the local MCP development host
+        run: node tools/terminal-tests/verify-mcp.mjs
       - name: Verify live input, resizing, X-ray, Sixel and exit
         working-directory: tools/terminal-tests
         run: npm test

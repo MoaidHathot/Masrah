@@ -6,7 +6,9 @@ public sealed partial class StageTest
     private int width = 100, height = 30;
     private TimeSpan time;
     private Canvas? last;
-    private StageTest(Stage stage) => Stage = stage;
+    private StageTest(Stage stage) => Stage = stage.Input.Semantics == null ? stage.WithSemantics() : stage;
+    public SemanticTree Tree { get { _ = Canvas; return Stage.Input.Semantics!; } }
+    public StageTest WithValues(bool enabled = true) { Stage.WithSemantics(enabled); last = null; return this; }
     public Stage Stage { get; }
     public AnsiWriter Writer { get; } = new();
     public Canvas Canvas => last ?? Render();

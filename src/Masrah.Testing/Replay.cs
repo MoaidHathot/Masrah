@@ -7,12 +7,15 @@ namespace Masrah.Testing;
 public sealed class Replay : IFrameObserver
 {
     public sealed record Entry(string Kind, int Code = 0, int Scalar = 0, ConsoleModifiers Modifiers = 0,
-        int X = 0, int Y = 0, string? Text = null);
+        int X = 0, int Y = 0, string? Text = null)
+    {
+        public KeyEventKind EventKind { get; init; }
+    }
     public sealed record Step(int Width, int Height, long Ticks, bool NativeImages, bool Snapshot, List<Entry> Events);
     public int Version { get; init; } = 1;
     public int Seed { get; init; }
     public List<Step> Steps { get; init; } = [];
-    public bool RedactText { get; init; }
+    public bool RedactText { get; init; } = true;
     public void BeginFrame(int width, int height, TimeSpan elapsed, bool nativeImages, bool snapshot)
         => Steps.Add(new(width, height, elapsed.Ticks, nativeImages, snapshot, []));
     public void Mark(string value) => Steps[^1].Events.Add(new("mark", Text: value));
@@ -21,7 +24,9 @@ public sealed class Replay : IFrameObserver
         Steps[^1].Events.Add(input switch
         {
             MouseInput m => new("mouse", (int)m.Kind, m.Button, m.Modifiers, m.X, m.Y),
-            KeyInput k when !RedactText || !k.IsText => new("key", (int)k.Key, k.Char, k.Modifiers),
+            KeyInput k when !RedactText || !k.IsText && k.Char < ' ' && k.CodePoint == 0 && k.AssociatedText == null =>
+                k.Enhanced ? new("extended", (int)k.Key, k.Char, k.Modifiers, k.CodePoint, (int)k.Flags, k.AssociatedText ?? "") { EventKind = k.Kind }
+                : new("key", (int)k.Key, k.Char, k.Modifiers),
             PasteInput p when !RedactText => new("paste", Text: p.Text),
             _ => new("redacted")
         });
@@ -44,6 +49,8 @@ public sealed class Replay : IFrameObserver
                 {
                     "mouse" => new MouseInput((MouseKind)e.Code, e.Scalar, e.X, e.Y, e.Modifiers),
                     "key" => new KeyInput((ConsoleKey)e.Code, checked((char)e.Scalar), e.Modifiers),
+                    "extended" => new KeyInput((ConsoleKey)e.Code, checked((char)e.Scalar), e.Modifiers)
+                    { Enhanced = true, CodePoint = e.X, Flags = (KeyFlags)e.Y, Kind = e.EventKind, AssociatedText = string.IsNullOrEmpty(e.Text) ? null : e.Text },
                     "paste" => new PasteInput(e.Text ?? ""),
                     "redacted" => substitute?.Invoke(),
                     _ => throw new InvalidDataException("Unexpected replay event.")

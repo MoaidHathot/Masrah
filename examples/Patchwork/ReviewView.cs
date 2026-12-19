@@ -5,6 +5,10 @@ namespace Masrah.Examples;
 
 public sealed partial class Patchwork
 {
+    partial void DescribeDesk(Frame frame);
+    partial void DescribeRevision(Frame frame, Revision revision, Rect row, int index, bool selected, bool done);
+    partial void DescribeFile(Frame frame, ChangedFile change, Rect row, int index);
+    partial void DescribeButton(Frame frame, Rect chip, string focus, int index);
     private static readonly Rgb Base = Rgb.Hex(0x080e1b), Slate = Rgb.Hex(0x101b30), Inset = Rgb.Hex(0x162541),
         Line = Rgb.Hex(0x314664), White = Rgb.Hex(0xeaf2ff), Muted = Rgb.Hex(0x91a6c4),
         Mint = Rgb.Hex(0x54efc2), Blue = Rgb.Hex(0x68cffa), Violet = Rgb.Hex(0xbd9bff),
@@ -109,6 +113,8 @@ public sealed partial class Patchwork
             var paper = current ? Rgb.Hex(0x223d58) : item.Contains(f.Input.MouseX, f.Input.MouseY) ? Inset : Slate;
             c.Fill(item, paper);
             c.Register(item, Commits, i);
+            c.Register(new Rect(item.X, item.Y, 1, 1), Commits, ReviewBase + i);
+            DescribeRevision(f, r, item, i, current, done);
             c.Set(item.X, item.Y, current ? '>' : done ? '*' : c.Ascii ? 'o' : '●', color);
             c.Set(item.X, item.Y + 1, c.Ascii ? '|' : '│', current ? Mint : Line);
             var text = item.SplitLeft(2).Right;
@@ -145,6 +151,7 @@ public sealed partial class Patchwork
             var rect = body.Row(i - filesTop);
             if (i == file) c.Fill(rect, Rgb.Hex(0x203856));
             c.Register(rect, Files, i);
+            DescribeFile(f, change, rect, i);
             var marker = change.Binary ? '#' : change.Added == 0 ? '-' : change.Removed == 0 ? '+' : '~';
             c.Set(rect.X, rect.Y, marker, marker == '+' ? Mint : marker == '-' ? Pink : Blue);
             var suffix = change.Binary ? "binary" : $"+{change.Added} -{change.Removed}";
@@ -273,6 +280,7 @@ public sealed partial class Patchwork
         if (!CapturesInput || focus == Commits) f.Input.Register(Commits, historyArea, this);
         if (!CapturesInput || focus == Files) f.Input.Register(Files, fileArea, this);
         if (!CapturesInput || focus == Diff) f.Input.Register(Diff, diffArea, this);
+        DescribeDesk(f);
         if (!historyArea.IsEmpty) DrawHistory(f, historyArea);
         if (!fileArea.IsEmpty) DrawFiles(f, fileArea);
         if (!diffArea.IsEmpty) DrawPatch(f, diffArea);
@@ -288,6 +296,7 @@ public sealed partial class Patchwork
             c.Fill(chip, active ? Mint : Inset);
             c.Text(x + 1, chip.Y, key, active ? Base : commands.Commands[i].CanExecute ? White : Muted, CellStyle.Bold);
             c.Register(chip, focus, ActionBase + i);
+            DescribeButton(f, chip, focus, i);
             x = chip.Right + 1;
         }
         f.Text(f.Bounds.Row(c.Height - 1).Inset(1, 0), "1 History   2 Files   3 Patch   J/K move   F file   Ctrl+F find   N next hunk   Tab cycle   ? Help   Q quit", Muted);

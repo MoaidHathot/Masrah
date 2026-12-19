@@ -54,10 +54,16 @@ return await Stage.Create().WithFixedUpdate(120).Update(fire.Update).Draw(f =>
 
 ## 3D
 
+`Viewer3D` is a reusable focusable widget. Construct it once with one or more meshes, then call `f.Widget(viewer, area)`. Manipulate its `World`, subscribe to `Picked`, read `Selected`, or use `Load` and `Fit` when replacing content. It supports auto-orbit, mouse orbit, Shift+drag pan, keyboard adjustments, projection, zoom, wireframe, ambient light and material changes. Try `turntable`, `turntable --mesh model.stl`, `--mesh model.obj`, or `--mesh model.gltf --buffer model.bin`. The example only opens explicitly supplied local paths.
+
+`MeshReader.Stl(bytes)` and `LoadStl(path)` accept ASCII and binary STL including binary files with `solid` headers. The binary byte count must match the declared triangle count. Each triangle uses three vertices; normals come from its winding. The default limit is 250,000 triangles and 128 MiB input. This is a CPU rasterizer: use lower-detail models for interactive rotation.
+
 `Masrah.ThreeD` has a CPU triangle renderer. Use `new World3D().Add(Mesh.Cube().Material(Material.Metal(Rgb.Cyan))).Add(Light.Directional(1, -1, -1))`, then `world.Draw(surface)` and `world.Pick(pixelX, pixelY)`. Camera coordinates are right-handed, Y up. Set `OrthographicHeight` for orthographic projection. Positions and UVs are clipped before division, depth runs from 0 to 1, and texture interpolation is perspective-correct. Mesh transforms are `Matrix4x4` values. Use `Wireframe`, point lights, `Mesh.Sphere` or `Mesh.Parametric`. [Flight Deck](../src/Masrah.Playground/Demos/FlightDeck.cs) is a working example.
 
 `MeshReader.Obj` accepts positions, UVs and convex faces, including negative relative indices. `MeshReader.Gltf` reads a dense glTF 2.0 triangle primitive from JSON and a caller-supplied buffer 0. It supports float POSITION/TEXCOORD_0, offsets, strides and unsigned indices. These are geometry readers, not full scene importers: supply materials, transforms and textures explicitly. No file or network locations are resolved.
 
 ## Export
+
+`PixelMode.Sextants` uses a 2×3 filled bitmap per terminal cell. The source remains a 2×4 surface, resampled vertically with area weights. U+1FB00–U+1FB3B require font coverage and a single cell per symbol. Use ASCII or quadrants when necessary. `PixelMode` is selectable with M in Studio or F6 in Turntable. `canvas.JoinedBox` combines shared-edge junctions. Place the second box at `first.Right - 1` or `first.Bottom - 1` so the edges occupy the same cells, or opt into `canvas.MergeBorders` for ordinary boxes. The most recent stroke sets the weight of a mixed junction.
 
 `Png.Write(stream, rgbImage)` is in core because the terminal transport needs it. `Masrah.Export` adds `surface.Raster()`, `canvas.Raster()`, `canvas.Svg()`, `GifWriter`, `FrameExport.Html` and `FrameExport.Asciicast`. GIF uses a 256-entry RGB332 palette and centisecond delays. `Masrah.Imaging.Stb` can stream decoded frames with `StbImage.Gif(data)`. For animations consume each borrowed canvas before the next render; avoid collecting references to `Stage.RenderAt` buffers. [Exporter.cs](../src/Masrah.Playground/Exporter.cs) shows a streaming iterator. See [the Playground guide](Playground.md) for CLI commands.

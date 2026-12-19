@@ -101,7 +101,7 @@ async function finish(key = 'q') {
 
 async function previews() {
   const demos = run(['--list']).trimEnd().split(/\r?\n/).map(line => line.split(/\s/)[0]);
-  assert.equal(demos.length, 30);
+  assert.equal(demos.length, 31);
   assert.equal(new Set(demos).size, demos.length);
   assert.equal(demos[0], 'soundings');
   for (const name of [...demos, 'source', 'sunset']) {
@@ -138,6 +138,25 @@ async function prismPreviews() {
 }
 
 async function live() {
+  await start(null, false, [dll, 'doctor', '--keyboard', '--duration', '35']);
+  await wait('TERMINAL DIAGNOSTICS');
+  active.write('\x1b[?0u');
+  await wait('Active: True');
+  active.write('\x1b[97;1:1u');
+  await wait('Press: A');
+  active.write('\x1b[97;1:3u');
+  await wait('Release: A');
+  await finish('q');
+  console.log('PASS enhanced keyboard negotiation, press and release');
+
+  await start('turntable');
+  await wait('KINETIC ORRERY');
+  active.write('wp');
+  await wait('Orthographic');
+  await wait('Wireframe');
+  await finish('\x1b');
+  console.log('PASS 3D viewer projection and wireframe');
+
   await start(null, true, [dll, '--duration', '35', '--fps', '24']);
   await wait('PUGET SOUND');
   active.write('2nr');
@@ -299,7 +318,7 @@ async function live() {
     console.log('PASS Studio save and reload through the live file prompt');
 
     const trace = path.join(scratch, 'solve.masrah');
-    await start(null, false, [dll, 'prism', '--record', trace]);
+    await start(null, false, [dll, 'prism', '--record', trace, '--record-text']);
     await wait('FIRST LIGHT');
     active.write(' ');
     await wait('CIRCUIT ONLINE');

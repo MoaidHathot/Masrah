@@ -69,8 +69,8 @@ jobs:
         run: |
           set -euo pipefail
           files=(packages/*.nupkg)
-          test "${#files[@]}" = 10
-          for id in Masrah Masrah.Imaging.Stb Masrah.Testing Masrah.Workspaces Masrah.Creative Masrah.Export Masrah.Globalization Masrah.ThreeD Masrah.Playground Masrah.Templates; do
+          test "${#files[@]}" = 15
+          for id in Masrah Masrah.Imaging.Stb Masrah.Testing Masrah.Workspaces Masrah.Creative Masrah.Export Masrah.Globalization Masrah.ThreeD Masrah.Elm Masrah.Hosting Masrah.Automation Masrah.Mcp Masrah.Analyzers Masrah.Playground Masrah.Templates; do
             test -f "packages/$id.$VERSION.nupkg"
           done
       - name: Exchange GitHub OIDC identity with NuGet.org
@@ -85,7 +85,7 @@ jobs:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
         run: |
           set -euo pipefail
-          for id in Masrah Masrah.Imaging.Stb Masrah.Testing Masrah.Workspaces Masrah.Creative Masrah.Export Masrah.Globalization Masrah.ThreeD Masrah.Playground Masrah.Templates; do
+          for id in Masrah Masrah.Imaging.Stb Masrah.Testing Masrah.Workspaces Masrah.Creative Masrah.Export Masrah.Globalization Masrah.ThreeD Masrah.Elm Masrah.Hosting Masrah.Automation Masrah.Mcp Masrah.Analyzers Masrah.Playground Masrah.Templates; do
             dotnet nuget push "packages/$id.$VERSION.nupkg" --source https://api.nuget.org/v3/index.json --no-symbols --skip-duplicate
           done
 
@@ -127,4 +127,4 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
           args=(--verify-tag --title "Masrah $VERSION" --generate-notes)
           if [[ "$VERSION" == *-* ]]; then args+=(--prerelease); fi
-          gh release create "$tag" "${args[@]}" --notes "Explore the gallery: \`dnx Masrah.Playground@$VERSION\`. Try \`lumina\`, \`atelier\`, \`skyport\` or \`studio\` after \`--\`. Start a project with \`dotnet new install Masrah.Templates@$VERSION\`."
+          gh release create "$tag" "${args[@]}" --notes "Explore the gallery: \`dnx Masrah.Playground@$VERSION\`. Try \`patchwork --tree\`, \`turntable\`, \`doctor --keyboard\` or \`studio\` after \`--\`. Start a project with \`dotnet new install Masrah.Templates@$VERSION\`. See the [changelog](https://github.com/$GH_REPO/blob/$tag/CHANGELOG.md) for release notes."

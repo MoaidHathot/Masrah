@@ -3,7 +3,7 @@
     <OutputType>Exe</OutputType>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>masrah</ToolCommandName>
-    <Description>Explore 30 terminal exhibits including Soundings, Patchwork, a motion editor, interactive workspaces, games and the Spotlight inspector.</Description>
+    <Description>Explore 31 terminal exhibits including Soundings, Patchwork, a motion editor, a 3D viewer, workspaces, games and the Spotlight inspector.</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Masrah/Masrah.csproj" />

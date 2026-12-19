@@ -5,7 +5,7 @@ public sealed class Station : Scene
 {
     private static readonly string[] Stops = ["Seattle", "Tacoma", "Olympia", "Vancouver", "Portland"];
     private readonly Tabs tabs = Tabs.Create("views").Options("Trains", "Routes", "Journal", "Log", "Filter");
-    private readonly Table schedule = new("trains", 100_000,
+    private readonly Table schedule = new Table("trains", 100_000,
         [new("TIME", 6), new("DESTINATION", Track.Fill()), new("TRAIN", 8), new("GATE", 5)],
         (i, column) => column switch
         {
@@ -13,7 +13,7 @@ public sealed class Station : Scene
             1 => Stops[i % Stops.Length],
             2 => $"NW{i + 1:00000}",
             _ => $"{i % 12 + 1:00}"
-        });
+        }).CacheRows(64);
     private readonly TreeView routes = new("routes",
         new TreeNode("Cascades", new TreeNode("Seattle"), new TreeNode("Tacoma"), new TreeNode("Portland")),
         new TreeNode("Coast", new TreeNode("Olympia"), new TreeNode("Vancouver")));

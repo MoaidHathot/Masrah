@@ -103,6 +103,9 @@ public abstract class ChoiceStrip<TSelf>(string id) : ChoiceControl<TSelf>(id) w
             var cell = new Rect(row.X + left, row.Y, row.Width * (i + 1) / slots - left, 1);
             var selected = index == SelectedIndex;
             var (ink, paper) = Colors(f, state, selected);
+            f.Semantics?.Add($"{Id}/option/{index}", Radio ? Role.Radio : Role.Tab, Items[index], cell,
+                selected ? SemanticState.Selected | (Radio ? SemanticState.Checked : 0) : 0,
+                SemanticAction.Select | SemanticAction.Click, Id, Id, index);
             f.Canvas.Fill(cell, paper);
             if (CanFocus) f.Canvas.Register(cell, Id, index);
             if (Radio && cell.Width > 4)
@@ -190,6 +193,8 @@ public sealed class Select(string id) : ChoiceControl<Select>(id), IPopup
             f.Canvas.Fill(row, paper);
             f.Text(row, Items[first + i], ink);
             f.Canvas.Register(row, Id, first + i);
+            f.Semantics?.Add($"{Id}/option/{first + i}", Role.Option, Items[first + i], row,
+                SelectedIndex == first + i ? SemanticState.Selected : 0, SemanticAction.Select | SemanticAction.Click, Id, Id, first + i);
         }
     }
 }

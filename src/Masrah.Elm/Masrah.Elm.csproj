@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><Description>Typed model, update and view applications with cancellable effects, history and deterministic message verification.</Description></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../Masrah/Masrah.csproj" /></ItemGroup>
+</Project>

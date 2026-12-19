@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace Masrah.ThreeD;
 
-public static class MeshReader
+public static partial class MeshReader
 {
     /// <summary>OBJ positions, texture coordinates and convex faces (including negative relative indices).</summary>
     public static Mesh Obj(TextReader source)

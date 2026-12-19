@@ -6,7 +6,8 @@ namespace Masrah;
 public sealed class FormValues : ReadOnlyDictionary<string, object?>
 {
     internal FormValues(IEnumerable<FormField> fields) : base(fields.Where(x => x.Enabled)
-        .ToDictionary(x => x.Id, x => x.UntypedValue, StringComparer.Ordinal)) { }
+        .ToDictionary(x => x.Id, x => x.UntypedValue, StringComparer.Ordinal))
+    { }
     public T Get<T>(string id) => (T)this[id]!;
     public string Text(string id) => Get<string>(id);
     public bool Flag(string id) => Get<bool>(id);
@@ -99,6 +100,8 @@ public sealed class Form : IWidget
 
     public void Draw(Frame f, Rect area)
     {
+        using var region = f.Semantics?.Group($"$form:{f.Semantics.Nodes.Count}", title, area, Role.Form,
+            Busy ? SemanticState.Busy : SemanticState.None);
         foreach (var field in fields)
         {
             field.RefreshBinding();

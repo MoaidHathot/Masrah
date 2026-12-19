@@ -4,12 +4,22 @@ namespace Masrah;
 
 public abstract record InputEvent;
 
+public enum KeyEventKind { Press, Repeat, Release }
+[Flags]
+public enum KeyFlags { None = 0, Shift = 1, Alt = 2, Control = 4, Super = 8, Hyper = 16, Meta = 32, CapsLock = 64, NumLock = 128 }
+
 public sealed record KeyInput(ConsoleKey Key, char Char = '\0', ConsoleModifiers Modifiers = 0) : InputEvent
 {
+    public KeyEventKind Kind { get; init; }
+    public KeyFlags Flags { get; init; }
+    public int CodePoint { get; init; }
+    public string? AssociatedText { get; init; }
+    public bool Enhanced { get; init; }
     public bool Control => Modifiers.HasFlag(ConsoleModifiers.Control);
     public bool Shift => Modifiers.HasFlag(ConsoleModifiers.Shift);
     public bool Alt => Modifiers.HasFlag(ConsoleModifiers.Alt);
-    public bool IsText => Char >= ' ' && !char.IsControl(Char) && !Control && !Alt;
+    public bool IsText => Kind != KeyEventKind.Release && (AssociatedText != null || Char >= ' ' && !char.IsControl(Char)) && !Control && !Alt
+        && (Flags & (KeyFlags.Super | KeyFlags.Hyper | KeyFlags.Meta)) == 0;
 }
 
 public enum MouseKind { Press, Release, Move, WheelUp, WheelDown }
@@ -22,7 +32,7 @@ public sealed record PasteInput(string Text) : InputEvent;
 // Multiplexes keyboard input, SGR mouse reports, bracketed paste and terminal replies.
 // It stays active for the whole session so a delayed or fragmented terminal reply can
 // never be mistaken for a shortcut.
-public sealed class TerminalInput(TerminalReports reports)
+public sealed partial class TerminalInput(TerminalReports reports)
 {
     private const string PasteEnd = "\x1b[201~";
     private readonly Queue<InputEvent> events = new();
@@ -32,7 +42,10 @@ public sealed class TerminalInput(TerminalReports reports)
     private double started;
     private double reportWindow;
 
-    private enum State { Ground, Escape, Csi, Ss3, Discard, Paste }
+    private enum State { Ground, Escape, Csi, Ss3, Discard, Paste, Reply, Terminator }
+    private char replyKind;
+    private bool oversized;
+    public bool ExtendedReports { get; set; }
 
     public void ExpectReports(double until) => reportWindow = Math.Max(reportWindow, until);
 
@@ -55,6 +68,28 @@ public sealed class TerminalInput(TerminalReports reports)
         var ch = key.KeyChar == '\0' && key.Key == ConsoleKey.Escape ? '\x1b' : key.KeyChar;
         switch (state)
         {
+            case State.Reply:
+            case State.Terminator:
+                // Outside the response window, ESC P can also mean Alt+P. Keep
+                // that chord unless the next byte really starts a device reply.
+                if (state == State.Reply && sequence.Length == 0 && started >= reportWindow &&
+                    (replyKind == 'P' && ch != '>' || replyKind == '_' && ch != 'G'))
+                {
+                    EmitAltPrefix(); Feed(key, now); return;
+                }
+                if (ch == '\x9c' || state == State.Terminator && ch == '\\')
+                {
+                    if (!oversized) reports.AcceptString(replyKind, sequence.ToString());
+                    sequence.Clear(); state = State.Ground;
+                }
+                else if (ch == '\x1b') state = State.Terminator;
+                else
+                {
+                    if (state == State.Terminator || sequence.Length >= 512) oversized = true;
+                    if (!oversized) sequence.Append(ch);
+                    state = State.Reply;
+                }
+                return;
             case State.Paste:
                 paste.Append(ch);
                 if (ch == '~' && paste.Length >= PasteEnd.Length && paste.ToString(paste.Length - PasteEnd.Length, PasteEnd.Length) == PasteEnd)
@@ -72,12 +107,14 @@ public sealed class TerminalInput(TerminalReports reports)
                 }
                 return;
             case State.Ground:
-                if (ch == '\x1b') { state = State.Escape; started = now; }
+                if (ExtendedReports && ch is '\x90' or '\x9f') BeginReply(ch == '\x90' ? 'P' : '_', now);
+                else if (ch == '\x1b') { state = State.Escape; started = now; }
                 else if (ch == '\x9b') { state = State.Csi; sequence.Clear(); started = now; }
                 else Emit(key, false);
                 return;
             case State.Escape:
-                if (ch == '[') { state = State.Csi; sequence.Clear(); started = now; }
+                if (ExtendedReports && ch is 'P' or '_') BeginReply(ch, now);
+                else if (ch == '[') { state = State.Csi; sequence.Clear(); started = now; }
                 else if (ch == 'O') { state = State.Ss3; started = now; }
                 else if (ch == '\x1b') { events.Enqueue(new KeyInput(ConsoleKey.Escape, '\x1b', 0)); started = now; }
                 else { state = State.Ground; Emit(key, true); }
@@ -136,10 +173,24 @@ public sealed class TerminalInput(TerminalReports reports)
         }
     }
 
+    private void BeginReply(char kind, double now)
+    {
+        state = State.Reply; started = now; replyKind = kind; oversized = false; sequence.Clear();
+    }
+    private void EmitAltPrefix()
+    {
+        state = State.Ground;
+        events.Enqueue(new KeyInput(replyKind == 'P' ? ConsoleKey.P : ConsoleKey.OemMinus, replyKind, ConsoleModifiers.Alt));
+    }
+
     public void Expire(double now)
     {
         switch (state)
         {
+            case State.Reply when sequence.Length == 0 && started >= reportWindow && now - started >= .06:
+                EmitAltPrefix(); break;
+            case State.Reply or State.Terminator when now - started >= 1:
+                state = State.Ground; sequence.Clear(); break;
             case State.Escape when now - started >= (started < reportWindow ? 0.35 : 0.06):
                 state = State.Ground;
                 events.Enqueue(new KeyInput(ConsoleKey.Escape, '\x1b', 0));
@@ -203,6 +254,7 @@ public sealed class TerminalInput(TerminalReports reports)
 
     private void DecodeKey(string payload)
     {
+        if (payload.EndsWith('u') || payload.Contains(':')) { DecodeEnhanced(payload); return; }
         var final = payload[^1];
         var fields = payload[..^1].Split(';');
         var modifiers = (ConsoleModifiers)0;
@@ -215,6 +267,10 @@ public sealed class TerminalInput(TerminalReports reports)
         }
         var key = final switch
         {
+            'P' => ConsoleKey.F1,
+            'Q' => ConsoleKey.F2,
+            'R' when fields.Length == 2 && fields[0] == "1" => ConsoleKey.F3,
+            'S' => ConsoleKey.F4,
             'A' => ConsoleKey.UpArrow,
             'B' => ConsoleKey.DownArrow,
             'C' => ConsoleKey.RightArrow,
@@ -249,7 +305,7 @@ public sealed class TerminalInput(TerminalReports reports)
         if (final == 'Z')
             modifiers |= ConsoleModifiers.Shift;
         if (key != ConsoleKey.None)
-            events.Enqueue(new KeyInput(key, key == ConsoleKey.Tab ? '\t' : '\0', modifiers));
+            events.Enqueue(new KeyInput(key, key == ConsoleKey.Tab ? '\t' : '\0', modifiers) { Enhanced = reports.KeyboardEnabled });
     }
 
     // Some PTYs and keyboard layouts report printable characters without a virtual-key

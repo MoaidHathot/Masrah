@@ -51,6 +51,9 @@ public sealed class ComboBox : FormField<string, ComboBox>, IDisposable
     {
         if (operation != null) (scene, wake) = (frame.SceneToken, frame.Wake);
         var state = Register(frame, open ? area : area.Row(0));
+        frame.Semantics?.Describe(Id, Role.ComboBox, Caption,
+            (open ? SemanticState.Expanded : 0) | (Loading ? SemanticState.Busy : 0),
+            SemanticAction.Click | SemanticAction.Edit | SemanticAction.Expand);
         if (!open) { frame.Text(area, $"{Caption}: {Value} v", Colors(frame, state).Ink); return; }
         if (operation?.State.Result is { } result) matches = result;
         EditLine.Draw(frame, area.Row(0), query);
@@ -63,6 +66,8 @@ public sealed class ComboBox : FormField<string, ComboBox>, IDisposable
             var (ink, paper) = Colors(frame, state, i == selected);
             frame.Canvas.Fill(line, paper);
             frame.Text(line, matches[i], ink);
+            frame.Semantics?.Add($"{Id}/option/{i}", Role.Option, matches[i], line,
+                matches[i] == Value ? SemanticState.Selected : 0, SemanticAction.Select | SemanticAction.Click, Id, Id);
         }
     }
     public void Dispose() => operation?.Dispose();

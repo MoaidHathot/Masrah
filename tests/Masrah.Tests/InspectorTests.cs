@@ -19,7 +19,7 @@ public class InspectorTests
             });
         }
         var first = Example();
-        var recording = new Replay { Seed = 31 };
+        var recording = new Replay { Seed = 31, RedactText = false };
         first.Stage.Observer = recording;
         first.Type("Ada");
         first.Render(new KeyInput(ConsoleKey.Tab), new PasteInput("private-password"));

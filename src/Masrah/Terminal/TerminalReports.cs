@@ -2,6 +2,8 @@ using System.Globalization;
 
 namespace Masrah;
 
+public enum CapabilitySource { Unknown, Inferred, Reported, Configured, Unsupported }
+
 public readonly record struct CellPixels(int Width, int Height)
 {
     public bool IsValid => Width is >= 1 and <= 64 && Height is >= 1 and <= 128;
@@ -24,6 +26,55 @@ public sealed class TerminalReports
 {
     public const string Query = "\x1b[c\x1b[16t\x1b[?80$p";
     public const string SizeQuery = "\x1b[16t";
+    public const string CapabilityQuery = "\x1b[>0q\x1b[?u\x1b[?2026$p\x1b[?2004$p\x1b[?1006$p";
+    public const string GraphicsQuery = "\x1b_Gi=71938,a=q,t=d,f=24,s=1,v=1;AAAA\x1b\\";
+    public const string PushKeyboard = "\x1b[>27u"; // disambiguate, report event types, all keys and associated text
+    public const string PopKeyboard = "\x1b[<u";
+    public string? TerminalName { get; private set; }
+    public string? TerminalVersion { get; private set; }
+    public bool? KittyGraphics { get; private set; }
+    public int? KittyKeyboardFlags { get; private set; }
+    public bool KeyboardEnabled { get; private set; }
+    public CapabilitySource KeyboardSource => KittyKeyboardFlags.HasValue ? CapabilitySource.Reported : CapabilitySource.Unknown;
+    public CapabilitySource ImageSource(DisplayOptions options, ImageProtocol? active)
+    {
+        if (options.Image != "auto" || options.Ascii || options.Plain) return CapabilitySource.Configured;
+        if (active == ImageProtocol.Kitty && KittyGraphics == true || active == ImageProtocol.Sixel && Sixel) return CapabilitySource.Reported;
+        if (active != null) return CapabilitySource.Inferred;
+        return DeviceAttributesReceived && !Sixel && KittyGraphics == false ? CapabilitySource.Unsupported : CapabilitySource.Unknown;
+    }
+    private readonly Dictionary<int, int> modes = [];
+    public int? Mode(int number) => modes.TryGetValue(number, out var value) ? value : null;
+    public string EnableKeyboard()
+    {
+        if (KeyboardEnabled || !KittyKeyboardFlags.HasValue) return "";
+        KeyboardEnabled = true;
+        return PushKeyboard;
+    }
+    public string RestoreKeyboard()
+    {
+        if (!KeyboardEnabled) return "";
+        KeyboardEnabled = false;
+        return PopKeyboard;
+    }
+
+    internal void AcceptString(char type, string payload)
+    {
+        if (type == 'P' && payload.StartsWith(">|", StringComparison.Ordinal))
+        {
+            var text = DisplayText.Sanitize(payload[2..]).Trim();
+            if (text.Length == 0) return;
+            var split = text.AsSpan().IndexOfAny(' ', '(');
+            var name = split < 0 ? text : text[..split];
+            var version = split < 0 ? null : text[(split + 1)..].Trim(' ', ')');
+            if (name != TerminalName || version != TerminalVersion) { TerminalName = name; TerminalVersion = version; Revision++; }
+        }
+        else if (type == '_' && payload.StartsWith("Gi=71938;", StringComparison.Ordinal))
+        {
+            var supported = payload == "Gi=71938;OK";
+            if (KittyGraphics != supported) { KittyGraphics = supported; Revision++; }
+        }
+    }
     public bool Sixel { get; private set; }
     public bool DeviceAttributesReceived { get; private set; }
     public CellPixels? Pixels { get; private set; }
@@ -35,6 +86,18 @@ public sealed class TerminalReports
     // TerminalInput before any characters can become application shortcuts.
     public bool Accept(string payload)
     {
+        if (payload.StartsWith('?') && payload.EndsWith('u'))
+        {
+            if (int.TryParse(payload.AsSpan(1, payload.Length - 2), NumberStyles.None, CultureInfo.InvariantCulture, out var flags) && KittyKeyboardFlags != flags)
+            { KittyKeyboardFlags = flags; Revision++; }
+            return true;
+        }
+        if (payload.StartsWith('?') && payload.EndsWith("$y", StringComparison.Ordinal) &&
+            Numbers(payload.AsSpan(1, payload.Length - 3), out var pair) && pair is [2026 or 1006 or 2004, >= 0 and <= 4])
+        {
+            if (Mode(pair[0]) != pair[1]) { modes[pair[0]] = pair[1]; Revision++; }
+            return true;
+        }
         if (payload.StartsWith('?') && payload.EndsWith('c'))
         {
             if (!Numbers(payload.AsSpan(1, payload.Length - 2), out var values) || values.Length < 1)

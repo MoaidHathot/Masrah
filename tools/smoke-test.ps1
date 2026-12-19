@@ -29,6 +29,8 @@ try {
                 if (!$zip.GetEntry('tools/net10.0/any/Masrah.dll') -or !$zip.GetEntry('tools/net10.0/any/DotnetToolSettings.xml')) {
                     throw 'Incomplete playground tool'
                 }
+            } elseif ($id -eq 'Masrah.Analyzers') {
+                if (!$zip.GetEntry('analyzers/dotnet/cs/Masrah.Analyzers.dll')) { throw 'Missing compiler analyzer' }
             } elseif ($id -eq 'Masrah.Templates') {
                 if (@($zip.Entries | Where-Object FullName -Match 'template.json$').Count -ne 6) { throw 'Expected six templates.' }
             } elseif (!$zip.GetEntry("lib/net10.0/$id.dll")) { throw "Missing assembly: $id" }
@@ -40,7 +42,9 @@ try {
     if ($LASTEXITCODE) { throw 'Tool installation failed.' }
     $exe = Join-Path $tool $(if ($IsWindows) { 'masrah.exe' } else { 'masrah' })
     $list = & $exe --list
-    if ($LASTEXITCODE -or @($list).Count -ne 30 -or $list[0] -notmatch '^soundings\s') { throw 'Unexpected gallery contents.' }
+    if ($LASTEXITCODE -or @($list).Count -ne 31 -or $list[0] -notmatch '^soundings\s') { throw 'Unexpected gallery contents.' }
+    $turntable = & $exe turntable --ascii --plain --tree
+    if ($LASTEXITCODE -or ($turntable -join "`n") -notmatch 'Image#mesh') { throw 'Missing viewer semantics.' }
     $review = & $exe patchwork --snapshot --plain --ascii
     if ($LASTEXITCODE -or ($review -join "`n") -notmatch 'feature/preview') { throw 'Patchwork failed to render.' }
     $prism = & $exe prism --level 8 --snapshot --ascii --plain
@@ -62,6 +66,9 @@ try {
     $config = Join-Path $root 'tools/package-test.config'
     & dotnet run --project tests/PackageSmoke -c Release "-p:MasrahVersion=$Version" "-p:RestoreConfigFile=$config" "-p:RestorePackagesPath=$temp/packages"
     if ($LASTEXITCODE) { throw 'Packaged-library consumer failed.' }
+    $analysis = & dotnet build tests/PackageSmoke -c Release --no-restore "-p:MasrahVersion=$Version" "-p:RestorePackagesPath=$temp/packages" '-p:DefineConstants=CHECK_ANALYZER' 2>&1
+    if (!$LASTEXITCODE -or ($analysis -join "`n") -notmatch 'MAS002') { throw "Analyzer smoke test failed: $analysis" }
+    Write-Host 'Packaged analyzer detected the intentional duplicate control ID.'
     $hive = Join-Path $temp 'hive'
     & dotnet new install (Join-Path $Feed "Masrah.Templates.$Version.nupkg") --debug:custom-hive $hive
     if ($LASTEXITCODE) { throw 'Template installation failed.' }

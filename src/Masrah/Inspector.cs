@@ -70,6 +70,8 @@ public sealed partial class Spotlight
             Row(7, $"{item.Role} #{item.Id}  {item.Label}");
             Row(8, $"At {item.Area.X},{item.Area.Y}    {item.Area.Width} x {item.Area.Height}");
         }
+        if (id != null && frame.Semantics?.Find(id) is { } node)
+            Row(7, $"{node.Role} #{node.Id}   {node.State}");
         Row(9, "Motion: " + string.Join(", ", reasons));
         Row(10, $"{frame.Capabilities.Colors}   {frame.NativeProtocol?.ToString() ?? "cell graphics"}");
     }

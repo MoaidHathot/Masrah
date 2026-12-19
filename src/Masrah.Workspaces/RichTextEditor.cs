@@ -93,6 +93,7 @@ public sealed class RichTextEditor(string id, int capacity = 131072) : Control(i
     {
         if (area.IsEmpty) return;
         var state = Register(frame, area);
+        frame.Semantics?.Describe(Id, Role.TextBox, Id, actions: SemanticAction.Click | SemanticAction.Edit | SemanticAction.Focus, value: Buffer.Text);
         Reflow(area.Width, frame.Canvas.Ascii);
         var row = Current();
         if (follow) FirstRow = Math.Clamp(FirstRow, Math.Max(0, row + 1 - area.Height), row);

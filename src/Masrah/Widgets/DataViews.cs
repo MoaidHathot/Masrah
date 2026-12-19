@@ -9,6 +9,7 @@ public sealed class Table : ListControl
     private readonly Track[] tracks;
     private readonly Rect[] slots;
     private readonly Func<int, int, string> cell;
+    private (int Row, string? Text)[]? cache;
 
     public Table(string id, int count, IEnumerable<TableColumn> columns, Func<int, int, string> cell, int height = 10)
         : base(id, height)
@@ -21,7 +22,24 @@ public sealed class Table : ListControl
         SetCount(count);
     }
 
-    public void Resize(int count) => SetCount(count);
+    /// <summary>Opt in for static data. Only requested cells are cached, in a bounded ring of row slots.</summary>
+    public Table CacheRows(int capacity)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(capacity);
+        cache = capacity == 0 ? null : new (int, string?)[checked(capacity * columns.Length)];
+        return this;
+    }
+    public void InvalidateRows() { if (cache != null) Array.Clear(cache); }
+    public void Resize(int count) { SetCount(count); InvalidateRows(); }
+    private string Read(int row, int column)
+    {
+        if (cache == null) return cell(row, column);
+        ref var entry = ref cache[(row % (cache.Length / columns.Length)) * columns.Length + column];
+        if (entry.Row == row && entry.Text != null) return entry.Text;
+        var text = cell(row, column);
+        entry = (row, text);
+        return text;
+    }
     public override void Draw(Frame f, Rect area)
     {
         var header = area.Row(0);
@@ -35,10 +53,18 @@ public sealed class Table : ListControl
 
     protected override void DrawRow(Frame f, Rect row, int index, Rgb ink)
     {
+        var owner = f.Semantics?.Add($"{Id}/row/{index}", Role.Row, "", row,
+            index == SelectedIndex ? SemanticState.Selected : 0, SemanticAction.Select | SemanticAction.Click, Id, Id, index);
         for (var i = 0; i < slots.Length; i++)
         {
             var rect = slots[i] with { Y = row.Y };
-            if (!rect.Intersect(row).IsEmpty) f.Text(rect, cell(index, i), ink);
+            if (rect.Intersect(row).IsEmpty) continue;
+            var text = Read(index, i);
+            f.Text(rect, text, ink);
+            if (owner == null) continue;
+            if (owner.Label.Length == 0) owner.Label = text;
+            f.Semantics!.Add($"{owner.Id}/{i}", Role.Cell, text, rect, actions: SemanticAction.Click,
+                parentId: owner.Id, controlId: Id, index: index, description: columns[i].Header);
         }
     }
 }
@@ -55,6 +81,9 @@ public sealed class TreeView : ListControl
     private readonly HashSet<TreeNode> open = [];
     private readonly List<(TreeNode Node, int Depth, int Parent)> visible = [];
     public TreeNode? Selected => SelectedIndex < 0 ? null : visible[SelectedIndex].Node;
+    internal TreeNode NodeAt(int index) => visible[index].Node;
+    internal int ParentAt(int index) => visible[index].Parent;
+    internal bool IsExpanded(int index) => open.Contains(NodeAt(index));
 
     public TreeView(string id, params TreeNode[] roots) : base(id, 10)
     {
