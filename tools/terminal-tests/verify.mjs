@@ -552,7 +552,10 @@ async function tooling() {
   const external=spawnSync(dotnet,[pulse,'--pid',String(active.pid),'--snapshot'],{encoding:'utf8',timeout:20000,env});
   assert.equal(external.status,0,external.stderr);
   assert.ok(external.stdout.includes(`PID ${active.pid}`));
-  assert.match(external.stdout,/Heap MiB [1-9]/);
+  // An idle Station can use less than one MiB. Check the measured value,
+  // including fractional MiB in either decimal locale, rather than its first digit.
+  const heap = external.stdout.match(/Heap MiB (\d+(?:[.,]\d+)?)(?=\s)/);
+  assert.ok(heap && Number(heap[1].replace(',', '.')) > 0, external.stdout);
   await finish('\x1b');
   await start(null,false,[tools,'forms']);
   await wait('DEVTOOLS');
