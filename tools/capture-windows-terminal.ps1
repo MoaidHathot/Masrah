@@ -1,7 +1,9 @@
 param(
     [ValidatePattern('^[a-z-]+$')] [string] $Scene = 'soundings',
     [switch] $XRay,
-    [string] $ShofliDll
+    [string] $ShofliDll,
+    [ValidateRange(32, 512)] [int] $Columns = 120,
+    [ValidateRange(16, 160)] [int] $Rows = 40
 )
 
 $ErrorActionPreference = 'Stop'
@@ -51,7 +53,7 @@ $parameters = if ($ShofliDll) {
     # Passing the built-in demo source starts the scripted watch immediately.
     '--demo --no-motion --no-history --image sixel https://youtu.be/Sh0fl1Demo0'
 } else { "$Scene $extra --duration 4" }
-$arguments = "-w new --pos 80,80 --size 120,40 new-tab --title `"$title`" --suppressApplicationTitle -d `"$root`" `"$dotnet`" `"$app`" $parameters"
+$arguments = "-w new --pos 80,80 --size $Columns,$Rows new-tab --title `"$title`" --suppressApplicationTitle -d `"$root`" `"$dotnet`" `"$app`" $parameters"
 Start-Process wt.exe -ArgumentList $arguments | Out-Null
 $watch = [Diagnostics.Stopwatch]::StartNew()
 $window = [IntPtr]::Zero
@@ -82,7 +84,8 @@ function Save-Window([string] $Path) {
 }
 try {
     if ($ShofliDll) {
-        Start-Sleep -Milliseconds ([Math]::Max(0, 9500 - [int]$watch.ElapsedMilliseconds))
+        # Wait for all baseline stills so paired captures show the same two times.
+        Start-Sleep -Milliseconds ([Math]::Max(0, 12000 - [int]$watch.ElapsedMilliseconds))
         Save-Window ($OutputPath.Replace('.png','-filmstrip.png'))
         Start-Sleep -Milliseconds ([Math]::Max(0, 24000 - [int]$watch.ElapsedMilliseconds))
         Save-Window ($OutputPath.Replace('.png','-verdict.png'))

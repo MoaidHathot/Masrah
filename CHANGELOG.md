@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.5.0-alpha.3
+
+- Added `AnsiText.Style` for scrollback and command output. It shares the fullscreen palette encoder, supports foreground, background and text attributes, and emits plain text for disabled color or redirected output.
+- Added `RgbImage.FromSurface` to capture procedural artwork at sample resolution, including odd pixel crops. Reuse the immutable result for stable native image placements. See the [consumer guide](docs/ConsumerMigration.md).
+
 ## 0.5.0-alpha.2
 
 - Added `AsciiDecorationsOnly` for ASCII drawing with Unicode content, `DisplayText.Prefix` for grapheme-safe cell budgets, and an ASCII truncation marker. `Ascii` alone remains strict.

@@ -16,6 +16,9 @@ var unicode = Stage.Create().WithDisplay(display).Draw(f =>
     line.Window(20, line.Length, false).Draw(f.Canvas, 0, 0, Rgb.White);
 }).RenderAt(20, 1, TimeSpan.Zero);
 if (!unicode.ToPlainText().Contains("180°C 界")) throw new Exception("ASCII decoration lost Unicode content.");
+var badge = new AnsiText(ColorMode.Ansi16).Style(" READY ", Rgb.White, CellStyle.Bold, Rgb.Black);
+if (!badge.Contains("\x1b[97m\x1b[40m", StringComparison.Ordinal)) throw new Exception("Wrong scrollback palette.");
+if (RgbImage.FromSurface(new PixelSurface(4, 3)).Height != 12) throw new Exception("Lost surface resolution.");
 
 var data = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGP4z8DA8J8BAAf/Af8Bf4mnAAAAAElFTkSuQmCC");
 var photo = StbImage.TryDecode(data) ?? throw new Exception("PNG decode failed.");

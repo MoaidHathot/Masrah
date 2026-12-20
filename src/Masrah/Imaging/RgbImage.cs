@@ -35,6 +35,29 @@ public sealed class RgbImage
     public int Height { get; }
     public ReadOnlySpan<byte> Pixels => data;
 
+    /// <summary>Capture a procedural surface as an immutable RGB24 image at its original sample
+    /// resolution. The optional crop is in pixels, not terminal cells. Reuse the result while the art is unchanged.</summary>
+    public static RgbImage FromSurface(PixelSurface surface, Rect? crop = null)
+    {
+        ArgumentNullException.ThrowIfNull(surface);
+        var area = crop ?? new Rect(0, 0, surface.Width, surface.Height);
+        if (area.IsEmpty || area.X < 0 || area.Y < 0 || area.X > surface.Width - area.Width || area.Y > surface.Height - area.Height)
+            throw new ArgumentOutOfRangeException(nameof(crop));
+        var image = new RgbImage(area.Width, area.Height);
+        int offset = 0;
+        for (int y = area.Y; y < area.Bottom; y++)
+        {
+            foreach (var pixel in surface.Row(y).Slice(area.X, area.Width))
+            {
+                var rgb = Rgb.FromVector(pixel);
+                image.data[offset++] = rgb.R;
+                image.data[offset++] = rgb.G;
+                image.data[offset++] = rgb.B;
+            }
+        }
+        return image;
+    }
+
     public Rgb GetPixel(int x, int y)
     {
         if ((uint)x >= Width || (uint)y >= Height) throw new ArgumentOutOfRangeException();

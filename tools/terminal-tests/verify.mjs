@@ -568,6 +568,50 @@ async function tooling() {
   console.log('PASS Pulse runtime, EventPipe, recording, OTLP file and HTTP, DevTools live attachment, scrub and ASCII comparison');
 }
 
+// Capture the raw stream across the alternate-buffer boundary. Checking the
+// fullscreen canvas alone misses color regressions in the final console report.
+async function shofliScrollback(assembly) {
+  const library = await mkdtemp(path.join(dir, 'summary-'));
+  try {
+    await writeFile(path.join(library, 'fixture.json'), JSON.stringify({
+      Verdict: 'An offline verdict', Rating: 8, TlDr: 'The short version', Summary: 'The details',
+      Source: {Original: 'https://example.org/video', Kind: 1}, Video: {Title: 'The fixture'},
+      Moments: [{Seconds: 90, Title: 'Gauge', Caption: 'Read the dial'}]
+    }));
+    for (const mode of ['16', '256', 'truecolor', 'none']) {
+      await start(null, true, [assembly, 'resume', 'fixture', '--demo', '--no-motion', '--image', 'blocks',
+        '--color', mode === 'none' ? '16' : mode], {SHOFLI_LIBRARY: library});
+      const chunks = [];
+      const capture = active.onData(data => chunks.push(data));
+      try {
+        await wait('KEY MOMENTS');
+        if (mode === 'none') {
+          active.write('\x1b[15~\t\t\t');
+          await wait('ASCII art');
+          active.write('\x1b[B'.repeat(4) + '\x1b[C');
+          await wait('none');
+          active.write('\x1b[15~');
+          await wait('KEY MOMENTS');
+        }
+        await finish();
+      } finally { capture.dispose(); }
+      const raw = chunks.join(''), marker = '\x1b[?1049l', boundary = raw.lastIndexOf(marker);
+      assert.ok(boundary >= 0, 'alternate buffer was not restored');
+      const summary = raw.slice(boundary + marker.length);
+      assert.ok(summary.includes('SHOFLI') && summary.includes('Gauge'), 'missing scrollback report');
+      const rgb = /\x1b\[(?:\d+;)*(?:38|48);2;/;
+      const indexed = /\x1b\[(?:\d+;)*(?:38|48);5;/;
+      if (mode !== 'truecolor') assert.doesNotMatch(raw, rgb);
+      if (mode === '16' || mode === 'none') assert.doesNotMatch(raw, indexed);
+      if (mode === 'truecolor') assert.match(summary, rgb);
+      if (mode === '256') assert.match(summary, indexed);
+      if (mode === '16') assert.match(summary, /\x1b\[(?:3[0-7]|9[0-7])m/);
+      if (mode === 'none') assert.ok(summary.includes('[SHOFLI]'));
+      console.log(`PASS Shofli scrollback ${mode}: ${summary.match(/\x1b\[(?:\d+;)*(?:38|48);2;/g)?.length ?? 0} truecolor sequences`);
+    }
+  } finally { await rm(library, {recursive: true, force: true}); }
+}
+
 async function shofli() {
   const assembly = process.env.SHOFLI_DLL;
   assert.ok(assembly, 'Set SHOFLI_DLL to the Masrah-based shofli.dll');
@@ -678,9 +722,11 @@ async function shofli() {
   await delay(1000);
   await shot('shofli-verdict');
   const beforeIndex=packets;
-  await resize(267,69);
+  await resize(270,70);
   await wait('JUMP TO');
   await until(async () => packets > beforeIndex + 1 && bytes === renderedBytes && await images() > 0,'native moment index');
+  // Let the curtain and confetti clear before capturing the wide verdict.
+  await delay(3500);
   await shot('shofli-moment-index');
   await resize(133,42);
   await until(async () => !(await text()).includes('JUMP TO') && (await text()).includes('KEY MOMENTS'), 'restored verdict');
@@ -727,6 +773,7 @@ async function shofli() {
   await finish();
   await restored();
   console.log('PASS Shofli mouse reconfiguration, filmstrip, verdict, moment index, transcript, frames, evidence, Ask, export and exit');
+  await shofliScrollback(assembly);
 }
 
 try {

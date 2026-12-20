@@ -61,7 +61,25 @@ internal sealed class Utf8Buffer(int capacity, bool pooled = false) : IBufferWri
         Length += written;
         return this;
     }
-    public void AppendColor(Rgb color, bool background)
+    // Fullscreen cells and ordinary console spans share the same palette and SGR codes.
+    public void AppendColor(ColorMode mode, Rgb color, bool background)
+    {
+        switch (mode)
+        {
+            case ColorMode.TrueColor:
+                AppendTrueColor(color, background);
+                break;
+            case ColorMode.Ansi256:
+                Append(background ? "\x1b[48;5;"u8 : "\x1b[38;5;"u8).Append(AnsiWriter.Palette256(color)).Append('m');
+                break;
+            case ColorMode.Ansi16:
+                var index = AnsiWriter.Palette16(color);
+                Append("\x1b["u8).Append((background ? 40 : 30) + index % 8 + (index >= 8 ? 60 : 0)).Append('m');
+                break;
+        }
+    }
+
+    private void AppendTrueColor(Rgb color, bool background)
     {
         // At most ESC[48;2;255;255;255m. Reserve once for the entire sequence.
         var bytes = GetSpan(19);

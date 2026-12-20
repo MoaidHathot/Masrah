@@ -323,23 +323,9 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
 
     private void WriteColor(Rgb color, bool background)
     {
-        switch (colors)
-        {
-            case ColorMode.None:
-                if (background && (color.Luminance >= .42) != (hasStyle && paper.Luminance >= .42))
-                    builder.Append(color.Luminance >= .42 ? "\x1b[7m"u8 : "\x1b[27m"u8);
-                break;
-            case ColorMode.TrueColor:
-                builder.AppendColor(color, background);
-                break;
-            case ColorMode.Ansi256:
-                builder.Append(background ? "\x1b[48;5;" : "\x1b[38;5;").Append(Palette256(color)).Append('m');
-                break;
-            case ColorMode.Ansi16:
-                var index = Palette16(color);
-                builder.Append("\x1b[").Append((background ? 40 : 30) + index % 8 + (index >= 8 ? 60 : 0)).Append('m');
-                break;
-        }
+        if (colors != ColorMode.None) builder.AppendColor(colors, color, background);
+        else if (background && (color.Luminance >= .42) != (hasStyle && paper.Luminance >= .42))
+            builder.Append(color.Luminance >= .42 ? "\x1b[7m"u8 : "\x1b[27m"u8);
     }
 
     private static readonly int[] CubeLevels = [0, 95, 135, 175, 215, 255];

@@ -11,6 +11,7 @@ import {root,env,dotnet,pty} from './pty.mjs';
 const files={baseline:process.env.SHOFLI_BASELINE_DLL,candidate:process.env.SHOFLI_DLL};
 assert.ok(files.baseline && files.candidate,'Set SHOFLI_BASELINE_DLL and SHOFLI_DLL');
 const output=path.join(root,'artifacts','shofli-comparison');
+const verdict=process.argv.includes('--verdict');
 const probe=path.join(root,'tools/FrameProbe/bin/Release/net10.0/FrameProbe.dll');
 const report=[];
 await mkdir(output,{recursive:true});
@@ -21,7 +22,8 @@ function p95(samples) {
 
 async function measure(build,width,rows,fps,watch=false) {
   const term=new headless.Terminal({cols:width+1,rows,scrollback:0,allowProposedApi:true});
-  const settings = watch ? ['--no-motion','--image','sixel','--cell-size','9x21'] : ['--image','blocks'];
+  const settings = watch || verdict ? ['--image','sixel','--cell-size','9x21'] : ['--image','blocks'];
+  if (watch) settings.push('--no-motion');
   const proc=pty.spawn(dotnet,[files[build],'--demo','--no-history','--fps',String(fps),...settings],{
     cols:width+1,rows,cwd:root,name:'xterm-256color',env:{...env,WT_SESSION:'benchmark'},
     ...(process.platform==='win32'?{useConptyDll:true}:{})
@@ -56,22 +58,50 @@ async function measure(build,width,rows,fps,watch=false) {
   try {
     await visible('GO WATCH IT');
     if(!watch){
-      await until(()=>frames.length>=fps,'warm up');
-      const first=frames.length;
+      if (verdict) {
+        proc.write('\r');
+        await visible('KEY MOMENTS  1/8',40000);
+        // Wait for confetti, title reveal and all the native stills to settle.
+        await delay(4800);
+        assert.ok(packets>0,'No native graphics received');
+      } else await until(()=>frames.length>=fps,'warm up');
+      const first=frames.length, startBytes=bytes, startPackets=packets;
       await until(()=>frames.length>=first+3*fps,'synchronized frame boundaries');
       const times=frames.slice(first);
       result.gaps=times.slice(1).map((t,i)=>t-times[i]);
       result.frameGapP95=p95(result.gaps);
       result.measuredFps=+(1000*(times.length-1)/(times.at(-1)-times[0])).toFixed(2);
-      proc.write('\t\x15\x1b[200~probe-\x1b[201~');
-      let expected='probe-';
-      await visible(expected);
-      for (const ch of 'abcdefghijklmnopqrstuvwx') {
-        expected+=ch;
-        const start=performance.now();
-        proc.write(ch);
-        latencies.push(await visible(expected)-start);
-        await delay(30);
+      if (verdict) {
+        const seconds=(times.at(-1)-times[0])/1000;
+        result.bytesPerSecond=Math.round((bytes-startBytes)/seconds);
+        result.sixelsPerSecond=+((packets-startPackets)/seconds).toFixed(2);
+        for (let i=0;i<20;i++) {
+          const start=performance.now();
+          proc.write(i%2?'\x1b[D':'\x1b[C');
+          latencies.push(await visible(`KEY MOMENTS  ${i%2?1:2}/8`)-start);
+          await delay(120);
+        }
+        proc.write('\x1b[15~\t\t\t');
+        await visible('ASCII art');
+        proc.write('\x1b[B\x1b[C\x1b[15~');
+        await visible('KEY MOMENTS  1/8');
+        await delay(500);
+        const paused=bytes, previous=packets;
+        await delay(1500);
+        result.pausedBytes=bytes-paused;
+        result.pausedResends=packets-previous;
+        assert.equal(result.pausedBytes,0,'paused verdict wrote to the terminal');
+      } else {
+        proc.write('\t\x15\x1b[200~probe-\x1b[201~');
+        let expected='probe-';
+        await visible(expected);
+        for (const ch of 'abcdefghijklmnopqrstuvwx') {
+          expected+=ch;
+          const start=performance.now();
+          proc.write(ch);
+          latencies.push(await visible(expected)-start);
+          await delay(30);
+        }
       }
       result.latencies=latencies;
       result.inputP95=p95(latencies);
@@ -104,14 +134,15 @@ async function measure(build,width,rows,fps,watch=false) {
     report.push(result);
     const {latencies:_,gaps:__,...summary}=result;
     console.log(JSON.stringify(summary));
-    await writeFile(path.join(output,'performance.json'), JSON.stringify(report,null,2)+'\n');
+    await writeFile(path.join(output,verdict?'verdict-performance.json':'performance.json'), JSON.stringify(report,null,2)+'\n');
   } finally {
     if(!done)proc.kill();
     term.dispose();
   }
 }
 let reverse=false;
-for (const [w,h] of [[132,42],[266,69]]) for (const fps of [30,60]) {
+const sizes=verdict?[[132,42],[269,70]]:[[132,42],[266,69]];
+for (const [w,h] of sizes) for (const fps of verdict?[60]:[30,60]) {
   for (const name of reverse?['candidate','baseline']:['baseline','candidate']) await measure(name,w,h,fps);
   reverse=!reverse;
 }
