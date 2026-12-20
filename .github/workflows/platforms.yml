@@ -33,7 +33,9 @@ jobs:
         shell: pwsh
         run: |
           foreach ($mode in 'aot','single') {
-            $flags = if ($mode -eq 'aot') { @('-p:PublishAot=true') } else { @('-p:PublishTrimmed=true','-p:PublishSingleFile=true') }
+            # A one-item PowerShell pipeline normally unwraps the array. Keep
+            # the full MSBuild property together when splatting arguments.
+            [string[]]$flags = if ($mode -eq 'aot') { '-p:PublishAot=true' } else { '-p:PublishTrimmed=true','-p:PublishSingleFile=true' }
             dotnet publish examples/HelloWorld -c Release -r $env:RID --self-contained true @flags --artifacts-path artifacts/build-$mode -o artifacts/$mode
             if ($LASTEXITCODE) { throw "Publish failed: $mode" }
             $greeting = & "./artifacts/$mode/HelloWorld"
