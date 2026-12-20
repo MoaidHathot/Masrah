@@ -43,8 +43,12 @@ public static class NativeImageProtocol
     {
         var w = Math.Min(ImageGeometry.RasterLimit, placement.Columns * cell.Width);
         var h = Math.Min(ImageGeometry.RasterLimit, placement.Rows * cell.Height);
-        var image = placement.Image.Resize(w, h, placement.Fit, placement.Matte);
         var radius = Math.Min(Math.Min(w, h) * .5f, Math.Min(cell.Width, cell.Height) * placement.CornerRadius);
+        // Both transports take the destination in cells, separately from the
+        // source pixels. Avoid expanding animated artwork just to transmit it.
+        var image = placement.Image;
+        if (placement.Fit != ImageFit.FastStretch || radius > 0 || image.Width > w || image.Height > h)
+            image = image.Resize(w, h, placement.Fit, placement.Matte);
         if (radius > 0)
         {
             var rgb = image.Pixels.ToArray();
@@ -63,14 +67,14 @@ public static class NativeImageProtocol
         output.Append("\u001b7\x1b[").Append(placement.Y + 1).Append(';').Append(placement.X + 1).Append('H');
         if (protocol == ImageProtocol.Kitty)
         {
-            output.Append("\x1b_Ga=T,f=24,q=2,C=1,i=").Append(id).Append(",s=").Append(w).Append(",v=").Append(h)
+            output.Append("\x1b_Ga=T,f=24,q=2,C=1,i=").Append(id).Append(",s=").Append(image.Width).Append(",v=").Append(image.Height)
                 .Append(",c=").Append(placement.Columns).Append(",r=").Append(placement.Rows).Append(',');
             var pixels = image.Pixels;
             while (!pixels.IsEmpty)
             {
                 // 3072 raw bytes encode to exactly one 4096-character APC payload.
                 var length = Math.Min(3072, pixels.Length);
-                output.Append(length == pixels.Length ? "m=0;" : "m=1;").Append(Convert.ToBase64String(pixels[..length])).Append("\x1b\\");
+                output.Append(length == pixels.Length ? "m=0;" : "m=1;").AppendBase64(pixels[..length]).Append("\x1b\\");
                 pixels = pixels[length..];
                 if (!pixels.IsEmpty) output.Append("\x1b_Gq=2,");
             }
@@ -80,7 +84,7 @@ public static class NativeImageProtocol
             using var data = new MemoryStream();
             Png.Write(data, image);
             output.Append("\x1b]1337;File=inline=1;preserveAspectRatio=0;width=").Append(placement.Columns).Append(";height=").Append(placement.Rows)
-                .Append(':').Append(Convert.ToBase64String(data.GetBuffer(), 0, (int)data.Length)).Append('\a');
+                .Append(':').AppendBase64(data.GetBuffer().AsSpan(0, (int)data.Length)).Append('\a');
         }
         output.Append("\u001b8");
     }

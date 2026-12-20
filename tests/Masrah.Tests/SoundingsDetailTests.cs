@@ -8,6 +8,69 @@ public sealed class SoundingsDetailTests
     private static Stage Scene(params string[] args) => new Gallery().Create(Options.Parse(["soundings", .. args]));
 
     [Fact]
+    public void LiveStepsLockTheDisplayedLevelAndAutoRestoresTheSharpHold()
+    {
+        var ui = StageTest.Create(Scene("--view", "flight", "--cell-size", "9x21")).WithSize(120, 40);
+        ui.NativeImages = true;
+        ui.Writer.ImagePixels = new(9, 21);
+        ui.Key(ConsoleKey.Spacebar);
+        ui.ExpectVisible("AUTO NATIVE HD");
+        int full = ui.Stats.BytesWritten;
+        foreach (var (name, width, height) in new[] { ("HIGH", 720, 532), ("MEDIUM", 480, 304), ("LOW", 240, 152) })
+        {
+            ui.Key(ConsoleKey.None, '-');
+            ui.ExpectVisible($"MANUAL {name}");
+            var image = Assert.Single(ui.Canvas.Images);
+            Assert.Equal(new Rect(0, 0, 120, 38), image.Bounds);
+            Assert.Equal((width, height), (image.Image.Width, image.Image.Height));
+            Assert.Contains("q\"1;1;1080;798", ui.Output); // physical size stays constant
+            if (name == "LOW") Assert.True(ui.Stats.BytesWritten < full);
+            ui.Advance(1.Seconds());
+            Assert.Same(image.Image, Assert.Single(ui.Canvas.Images).Image);
+            Assert.Empty(ui.Output);
+        }
+        ui.Key(ConsoleKey.Subtract);
+        ui.Key(ConsoleKey.Subtract);
+        ui.ExpectVisible("MANUAL CELLS");
+        Assert.Empty(ui.Canvas.Images);
+        ui.Key(ConsoleKey.Add);
+        ui.Key(ConsoleKey.None, '=');
+        ui.Key(ConsoleKey.None, '+');
+        ui.ExpectVisible("MANUAL HIGH");
+        ui.Key(ConsoleKey.A, 'a');
+        ui.ExpectVisible("AUTO NATIVE HD");
+        Assert.Equal(1080, Assert.Single(ui.Canvas.Images).Image.Width);
+        ui.Key(ConsoleKey.C, 'c');
+        ui.Type("lower detail");
+        ui.Enter();
+        ui.ExpectVisible("MANUAL HIGH");
+        ui.Key(ConsoleKey.C, 'c');
+        ui.Type("automatic detail");
+        ui.Enter();
+        ui.ExpectVisible("AUTO NATIVE HD");
+    }
+
+    [Theory]
+    [InlineData("low")]
+    [InlineData("medium")]
+    [InlineData("high")]
+    public void ReducedDetailPreservesCameraTimeAndTheDisplayedPlaneHit(string detail)
+    {
+        var ui = StageTest.Create(Scene("--detail", detail, "--view", "flight", "--cell-size", "9x21")).WithSize(159, 47);
+        ui.NativeImages = true;
+        ui.Writer.ImagePixels = new(9, 21);
+        ui.Render();
+        ui.Advance(2.Seconds());
+        ui.ExpectVisible("MANUAL " + detail.ToUpperInvariant());
+        var direct = Assert.Single(ui.Canvas.Images).Image;
+        ui.Key(ConsoleKey.None, '-');
+        ui.Key(ConsoleKey.None, '+');
+        Assert.True(direct.Pixels.SequenceEqual(Assert.Single(ui.Canvas.Images).Image.Pixels));
+        ui.ClickAt(119, 7);
+        ui.ExpectVisible("Floatplane");
+    }
+
+    [Fact]
     public void HoldResolvesTheBayInPhysicalPixelsAndLeavesTheDockInteractive()
     {
         var ui = StageTest.Create(Scene("--view", "flight", "--cell-size", "9x21")).WithSize(119, 40);
@@ -120,6 +183,29 @@ public sealed class SoundingsDetailTests
         Assert.Throws<ArgumentException>(() => Options.Parse(["--detail", "unknown"]));
         Assert.Throws<ArgumentException>(() => Options.Parse(["train", "--detail", "native"]));
         Assert.Throws<ArgumentException>(() => Options.Parse(["--cell-size", "0x24"]));
+    }
+
+    [Fact]
+    public void OversizeFontsCanStillUseASmallerGridAndRebuildAfterResize()
+    {
+        // The screen exceeds the four-megapixel source budget. Low still fits,
+        // with transport limits applied to the destination, not the source.
+        var stage = Scene("--detail", "low", "--cell-size", "24x48");
+        var c = stage.RenderAt(120, 40, TimeSpan.Zero, nativeImages: true);
+        Assert.Equal(2, c.Images.Count);
+        Assert.Equal(120 * 38 * 8, c.Images.Sum(i => i.Image.Width * i.Image.Height));
+        Assert.All(c.Images, tile => Assert.True(tile.Columns * 24 <= ImageGeometry.SixelLimit));
+        var smaller = stage.RenderAt(72, 26, 1.Seconds(), nativeImages: true);
+        Assert.Equal(new Rect(0, 0, 72, 24), Assert.Single(smaller.Images).Bounds);
+        Assert.Empty(stage.RenderAt(400, 160, 2.Seconds(), nativeImages: true).Images);
+        // Stepping up beyond the safe limit should stay at the sharpest
+        // available level rather than request an oversized surface and fall back.
+        stage.WithDisplay(stage.Display with { CellSize = new(48, 48) });
+        stage.RenderAt(120, 40, 3.Seconds(), nativeImages: true);
+        var up = new KeyInput(ConsoleKey.Add);
+        var limited = stage.RenderAt(120, 40, 4.Seconds(), [up, up, up], nativeImages: true);
+        Assert.Contains("MANUAL MEDIUM", limited.ToPlainText());
+        Assert.Equal(120 * 38 * 32, limited.Images.Sum(i => i.Image.Width * i.Image.Height));
     }
 
     [Fact]

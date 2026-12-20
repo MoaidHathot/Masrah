@@ -1,8 +1,14 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace Masrah;
 
-public enum ImageFit { Cover, Contain, Stretch }
+public enum ImageFit
+{
+    Cover, Contain, Stretch,
+    /// <summary>Stretch pixel art using nearest neighbors, or let a capable terminal scale the source.</summary>
+    FastStretch
+}
 
 /// <summary>An immutable, tightly packed, row-major RGB24 image. Reuse it across frames.</summary>
 public sealed class RgbImage
@@ -43,19 +49,51 @@ public sealed class RgbImage
         var area = crop ?? new Rect(0, 0, surface.Width, surface.Height);
         if (area.IsEmpty || area.X < 0 || area.Y < 0 || area.X > surface.Width - area.Width || area.Y > surface.Height - area.Height)
             throw new ArgumentOutOfRangeException(nameof(crop));
-        var image = new RgbImage(area.Width, area.Height);
-        int offset = 0;
+        return Capture(surface, area, null);
+    }
+
+    // Compare the actual RGB24 result, including clipping and rounding. A tile
+    // gets a new identity and storage only at its first changed row. The tile
+    // path bounds the scratch row at the maximum transport width (4096 pixels).
+    internal static RgbImage Capture(PixelSurface surface, Rect area, RgbImage? previous)
+    {
+        int stride = area.Width * 3, offset = 0;
+        RgbImage? image = previous is null ? new RgbImage(area.Width, area.Height) : null;
+        Span<byte> scratch = previous is null ? [] : stackalloc byte[stride];
         for (int y = area.Y; y < area.Bottom; y++)
         {
-            foreach (var pixel in surface.Row(y).Slice(area.X, area.Width))
+            var row = image is null ? scratch : image.data.AsSpan(offset, stride);
+            Pack(surface.Row(y).Slice(area.X, area.Width), row);
+            if (image is null && !row.SequenceEqual(previous!.Pixels.Slice(offset, stride)))
             {
-                var rgb = Rgb.FromVector(pixel);
-                image.data[offset++] = rgb.R;
-                image.data[offset++] = rgb.G;
-                image.data[offset++] = rgb.B;
+                image = new RgbImage(area.Width, area.Height);
+                previous.Pixels[..offset].CopyTo(image.data);
+                row.CopyTo(image.data.AsSpan(offset));
+            }
+            offset += stride;
+        }
+        return image ?? previous!;
+    }
+
+    private static void Pack(ReadOnlySpan<Vector3> pixels, Span<byte> destination)
+    {
+        // Vector3 is already interleaved RGB. Round and saturate four vectors
+        // of channels at a time, with the same ties-to-even rule as Rgb.FromVector.
+        var channels = MemoryMarshal.Cast<Vector3, float>(pixels);
+        static Vector<int> Quantize(ReadOnlySpan<float> values) => Vector.Clamp(
+            Vector.ConvertToInt32(Vector.Round(new Vector<float>(values) * 255f)), Vector<int>.Zero, new(255));
+        int i = 0;
+        if (Vector.IsHardwareAccelerated)
+        {
+            int n = Vector<float>.Count;
+            for (; i <= channels.Length - 4 * n; i += 4 * n)
+            {
+                var a = Vector.Narrow(Quantize(channels[i..]), Quantize(channels[(i + n)..]));
+                var b = Vector.Narrow(Quantize(channels[(i + 2 * n)..]), Quantize(channels[(i + 3 * n)..]));
+                Vector.AsVectorByte(Vector.Narrow(a, b)).CopyTo(destination[i..]);
             }
         }
-        return image;
+        for (; i < channels.Length; i++) destination[i] = (byte)Math.Clamp((int)MathF.Round(channels[i] * 255f), 0, 255);
     }
 
     public Rgb GetPixel(int x, int y)
@@ -119,7 +157,9 @@ public sealed class RgbImage
             var cx = Width * 0.5 + (x + 0.5 - width * 0.5) * sx;
             var cy = Height * 0.5 + (y + 0.5 - height * 0.5) * sy;
             var color = matte;
-            if (cx >= 0 && cy >= 0 && cx < Width && cy < Height)
+            if (fit == ImageFit.FastStretch)
+                color = GetPixel((int)((2 * x + 1L) * Width / (2 * width)), (int)((2 * y + 1L) * Height / (2 * height)));
+            else if (cx >= 0 && cy >= 0 && cx < Width && cy < Height)
             {
                 // Bilinear for photos at native resolution, area filter for tiny block sprites.
                 color = Math.Max(sx, sy) <= 2

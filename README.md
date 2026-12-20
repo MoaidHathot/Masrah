@@ -35,7 +35,7 @@ dotnet run --project src/Masrah.Playground -c Release -- soundings --view flight
 | **X / F** | Spotlight: changed-cell heat map / byte counters |
 | **Space** | Pause or resume animation |
 | **1 / 2 / 3 / T** | Soundings: Flight, Waterline, Dive or toggle the automatic tour |
-| **H** | Soundings (source build): switch between [live native detail and cells](examples/Soundings#seeing-the-fine-details). By default Space sharpens the held view. |
+| **− / +**, **A**, **H** | Soundings (source build): [lower/raise detail, adapt automatically, or toggle native HD and cells](examples/Soundings#seeing-the-fine-details). In Auto, Space sharpens the held view. |
 | **N / R** | Soundings: moving aurora / wind-driven rain |
 | **G / C / S** | Soundings: field guide / commands / sonar pulse |
 | **P** | Soundings: compare parallel and ordered underwater lighting |

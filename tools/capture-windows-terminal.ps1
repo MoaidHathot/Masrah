@@ -2,7 +2,8 @@ param(
     [ValidatePattern('^[a-z-]+$')] [string] $Scene = 'soundings',
     [switch] $XRay,
     [string] $ShofliDll,
-    [ValidateSet('cells','auto','native')] [string] $Detail,
+    [ValidateSet('auto','cells','low','medium','high','native')] [string] $Detail,
+    [switch] $Live,
     [ValidateSet('flight','waterline','dive')] [string] $View = 'waterline',
     [switch] $Night,
     [ValidateRange(32, 512)] [int] $Columns = 120,
@@ -19,6 +20,7 @@ $OutputPath = Join-Path $root "artifacts/preview/windows-terminal-$Scene.png"
 if ($Detail) {
     if ($Scene -ne 'soundings' -or $ShofliDll) { throw '-Detail is for Soundings.' }
     $lighting = if ($Night) { 'night' } else { 'day' }
+    if ($Live) { $lighting += '-live' }
     $OutputPath = Join-Path $root "artifacts/preview/windows-terminal-$Scene-$View-$lighting-$Detail.png"
 }
 [IO.Directory]::CreateDirectory((Split-Path $OutputPath -Parent)) | Out-Null
@@ -56,7 +58,10 @@ public static class CardWindowCapture {
 [CardWindowCapture]::SetProcessDpiAwarenessContext([IntPtr]::new(-4)) | Out-Null
 $dotnet = (Get-Command dotnet).Source
 $extra = if ($XRay) { '--xray' } else { '' }
-if ($Detail) { $extra += " --detail $Detail --view $View --no-motion" }
+if ($Detail) {
+    $extra += " --detail $Detail --view $View"
+    if (!$Live) { $extra += ' --no-motion' }
+}
 if ($Night) { $extra += ' --night' }
 $originalWindow = [CardWindowCapture]::GetForegroundWindow()
 $parameters = if ($ShofliDll) {

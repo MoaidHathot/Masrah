@@ -34,6 +34,33 @@ Callbacks may run concurrently and out of order. Capture immutable inputs; read 
 
 Sixel uses a pooled histogram and reusable six-row bands. Palette matches are computed on first use of each 5-bit RGB bin, including colors produced by corner antialiasing. The writer caches up to 32 packets or 8 MiB of ASCII bytes. The standalone `SixelEncoder` caches strings under the same character-count limit. Pooled scratch space can stay resident after an encode and is separate from the cache budget.
 
+### Adaptive artwork
+
+`Frame.PreviousTiming` reports the last completed console frame in this scene. `Draw` includes input, update and composition. `Encode` and `Write` cover the actual diff and synchronous stream write, including backpressure. `Output` is the corresponding `RenderStats`. The pacer's sleep and any display work after the terminal accepts the bytes are outside `Total`. The first frame and headless `RenderAt` calls have no sample.
+
+Keep an `AdaptiveQuality` per animation. Level zero is the least expensive path. Choose what each level changes: sample density, shader passes or other drawing cost. Feed one observation per live picture using wall time, independent of animation speed:
+
+```csharp
+// Scene fields; here the stage targets 60 FPS.
+private readonly AdaptiveQuality detail = new(maximum: 3, initial: 1, targetFps: 60);
+private TimeSpan? previous;
+
+private int ChooseDetail(Frame frame)
+{
+    if (frame.Paused) { previous = null; return 3; }
+    if (previous is { } start && frame.PreviousTiming is { } timing)
+        detail.Observe(timing.Total, frame.Elapsed - start);
+    previous = frame.Elapsed;
+    return detail.Level;
+}
+```
+
+The controller steps down after repeated deadline misses, waits for sustained spare capacity before raising quality and delays repeated failed upgrades. Skip samples across pauses and overlays. Recalibrate when the viewport, cell geometry, transport or target rate changes. Custom hosts can pass their own measurements directly to `Observe`.
+
+`ImageTiles` maps a smaller sample grid to a full-size cell rectangle. For example, with 9×21 physical pixels per cell, use `new ImageTiles(120, 38, new(4, 8), new(9, 21), ImageProtocol.Sixel)` to draw 480×304 samples over 1,080×798 pixels. Keep the grid until geometry changes. Borrow `frame.Surface(grid.SurfaceColumns, grid.SurfaceRows)`, paint across it once and call `grid.Capture(surface)`. Call `grid.Present(frame.Canvas)` every frame, skipping capture when held. Only changed RGB24 tiles receive a new image identity. Tile edges and protocol limits use the destination cells, so padding never appears between tiles. Smaller optional `tileColumns` and `tileRows` help with localized motion; a dense full-screen effect often benefits from fewer palettes and packets.
+
+The grid uses `ImageFit.FastStretch`. Sixel expands runs and row masks without allocating a destination bitmap. At 2× and 4× horizontal enlargement it limits the palette to 128 and 64 colors respectively, reducing the number of planes to send. Kitty and iTerm2 can scale the smaller source in the terminal. Software rendering uses nearest neighbors. See [Soundings](../examples/Soundings/NativeBackdrop.cs) for a bounded example with cell fallback.
+
 ## Transport and diagnostics
 
 `AnsiWriter.RenderUtf8` returns a borrowed span of the changed runs, with cursor motion, style changes and optional OSC 8 links, synchronized updates and Sixel. Use a separate writer per target. `Render` and `Snapshot` return strings for convenience. `Invalidate` requests a full repaint next time. The writer exposes `Stats` and a borrowed `Damage` mask. Send returned deltas in order and call `Invalidate` if the destination is reset.

@@ -136,7 +136,7 @@ namespace Masrah.Playground
             --film                             20-second Soundings, Acre, train or Prism replay
             --level 1..8                       Starting room for prism
             --view tour|flight|waterline|dive   Soundings camera
-            --detail auto|native|cells          Soundings: HD on hold (default), live HD or cells
+            --detail auto|cells|low|medium|high|native   Soundings: adaptive (default) or fixed quality
             --view tour|port|khan|tunnel        Lanterns of Acre camera
             --night  --serial                  Soundings or Acre: moonlight, ordered shader
             --rain                             Soundings: Seattle rain
@@ -147,7 +147,8 @@ namespace Masrah.Playground
             --ascii  --no-motion  --no-mouse   --duration seconds  --fps 1..120 (default: 60)
 
             [ / ] browse  F1 gallery  F2 source  X x-ray  F stats  Space pause
-            Soundings: 1/2/3 camera  H HD  T tour  R rain  N aurora  G guide  C commands  S pulse  P shader
+            Soundings: +/- detail  A auto  H HD/cells  1/2/3 camera  T tour  R rain  N aurora
+                       G guide  C commands  S pulse  P shader
             Acre: 1/2/3 view  T tour  N night  L lanterns  G postcards  C commands  P shader
             Prism: arrows/Tab select  Space/click turn  H hint  U undo  R reset  Enter next  P hold  I rules
             Train: T theme  R rain  N sunrise  +/- speed     Q / Esc quit

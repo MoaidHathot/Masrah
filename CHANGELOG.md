@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Soundings now sharpens held views on native terminals. Press **H** for live HD, or use `--detail native` for the animated scene and high-resolution PNG, SVG and GIF artwork. Wide views use cell-aligned tiles, and the field guide follows the terminal's pixel density.
+- Soundings adapts to live rendering and output costs. Use **− / +** to set detail, **A** to resume Auto, **H** for native HD or cells and **Space** to hold. Fixed `--detail` presets also work for PNG, SVG and GIF artwork. The field guide follows terminal pixel density.
+- Added `Frame.PreviousTiming`, `AdaptiveQuality`, `ImageTiles` and `ImageFit.FastStretch` for [adaptive artwork](docs/Architecture.md#adaptive-artwork), including scaled Sixel runs, terminal-side raster scaling and reuse of unchanged regions.
 
 ## 0.5.0-alpha.3
 

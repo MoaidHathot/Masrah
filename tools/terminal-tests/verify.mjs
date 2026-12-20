@@ -150,8 +150,19 @@ async function soundingsDetail() {
   await delay(300);
   assert.equal(packets, held, 'held view should reuse its bitmap');
   active.write('h');
-  await wait('H HD');
+  await wait('MANUAL CELLS');
   await shot('soundings-cells-waterline');
+  for (const [key, level] of [['+', 'LOW'], ['=', 'MEDIUM'], ['+', 'HIGH'], ['-', 'MEDIUM']]) {
+    const before = packets;
+    active.write(key);
+    await wait('MANUAL ' + level);
+    await until(async () => packets > before && bytes === renderedBytes && await images() > 0, level + ' scaled artwork');
+    await shot('soundings-' + level.toLowerCase() + '-waterline');
+  }
+  active.write('a');
+  await wait('AUTO NATIVE HD');
+  active.write('h');
+  await wait('MANUAL CELLS');
   active.write('1nh');
   await wait('NATIVE HD');
   await until(async () => packets > held && bytes === renderedBytes, 'night flight');
@@ -166,10 +177,14 @@ async function soundingsDetail() {
   active.write(' ');
   await wait('LIVE');
   await until(() => packets > dive + 2, 'animated native artwork');
-  active.write('h');
-  await wait('H HD');
+  active.write('-');
+  await wait('MANUAL HIGH');
+  active.write('a');
+  await wait('AUTO ');
+  active.write('----');
+  await wait('MANUAL CELLS');
   await finish();
-  console.log('PASS Soundings physical pixel rendering, hold, guide, live detail and cell fallback');
+  console.log('PASS Soundings scaled images, hold, guide, live presets, auto and cell fallback');
 }
 
 async function live() {

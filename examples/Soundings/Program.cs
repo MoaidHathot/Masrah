@@ -4,6 +4,12 @@ using Masrah.Examples;
 
 try
 {
+    const string usage = """
+        Soundings [flight|waterline|dive] [--detail auto|cells|low|medium|high|native]
+          [--image auto|sixel|kitty|iterm|blocks] [--cell-size WxH] [--no-motion]
+          [--night] [--rain] [--fps N] [--serial] [--ascii] [--xray] [--frames N --at seconds --width W --height H]
+        +/- detail  A auto  H HD/cells  Space hold  1/2/3 camera  T tour  N night  R rain  G guide  C commands
+        """;
     int width = 144, height = 46, fps = 60, frames = 0;
     double start = 0;
     var shot = Shot.Tour;
@@ -17,6 +23,7 @@ try
             ? n : throw new ArgumentException($"Expected a number from {min} to {max}.");
         switch (args[i])
         {
+            case "--help" or "-h": Console.WriteLine(usage); return 0;
             case "flight": shot = Shot.Flight; break;
             case "waterline": shot = Shot.Waterline; break;
             case "dive": shot = Shot.Dive; break;
@@ -44,7 +51,7 @@ try
                 if (!double.TryParse(Next(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out start)
                     || !double.IsFinite(start) || start > 86400) throw new ArgumentException("Invalid start time.");
                 break;
-            default: throw new ArgumentException("Soundings [flight|waterline|dive] [--detail auto|native|cells] [--image auto|sixel|kitty|iterm|blocks] [--cell-size WxH] [--no-motion] [--night] [--rain] [--fps N] [--serial] [--ascii] [--xray] [--frames N --at seconds --width W --height H]");
+            default: throw new ArgumentException(usage);
         }
     }
 

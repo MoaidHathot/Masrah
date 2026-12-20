@@ -4,8 +4,8 @@ namespace Masrah.Examples;
 
 public enum Shot { Tour = -1, Flight, Waterline, Dive }
 
-/// <summary>Auto sharpens a held view; Native also projects moving artwork; Cells favors frame rate.</summary>
-public enum SoundingsDetail { Auto, Native, Cells }
+/// <summary>Auto follows the live frame budget. The fixed levels run from cells to physical pixels.</summary>
+public enum SoundingsDetail { Auto, Cells, Low, Medium, High, Native }
 
 /// <summary>One continuous camera move from the Seattle skyline into Puget Sound.</summary>
 public sealed partial class Soundings : Scene
@@ -37,6 +37,9 @@ public sealed partial class Soundings : Scene
             new("Toggle Seattle rain", () => this.rain = !this.rain),
             new("Open the field guide", () => guide.Show(0, false)),
             new("Send a sonar pulse", () => Ping(160, 108)),
+            new("Lower detail (-)", () => StepDetail(-1)),
+            new("Raise detail (+)", () => StepDetail(1)),
+            new("Automatic detail (A)", () => Detail = SoundingsDetail.Auto),
             new("Toggle HD artwork / cells", ToggleDetail),
             new("Toggle ordered / parallel light shader", () => this.serial = !this.serial),
             new("Inspect changed cells", () => Stage.Diagnostics.XRay = !Stage.Diagnostics.XRay));
@@ -61,24 +64,28 @@ public sealed partial class Soundings : Scene
     internal static SoundingsDetail ParseDetail(string value) => value.ToLowerInvariant() switch
     {
         "auto" => SoundingsDetail.Auto,
-        "native" => SoundingsDetail.Native,
         "cells" => SoundingsDetail.Cells,
-        _ => throw new ArgumentException("--detail must be auto, native or cells.")
+        "low" => SoundingsDetail.Low,
+        "medium" => SoundingsDetail.Medium,
+        "high" => SoundingsDetail.High,
+        "native" => SoundingsDetail.Native,
+        _ => throw new ArgumentException("--detail must be auto, cells, low, medium, high or native.")
     };
 
-    private bool WantsNative => Detail == SoundingsDetail.Native || Detail == SoundingsDetail.Auto && Stage.Paused;
+    private SoundingsDetail SelectedDetail => Detail == SoundingsDetail.Auto ? automatic : Detail;
 
-    private void ToggleDetail() => Detail = WantsNative ? SoundingsDetail.Cells : SoundingsDetail.Native;
+    private void StepDetail(int step) => Detail = (SoundingsDetail)Math.Clamp((int)SelectedDetail + step,
+        (int)SoundingsDetail.Cells, (int)ceiling);
 
-    public override void Leave()
-    {
-        backdrop = null;
-        bay = null;
-    }
+    private void ToggleDetail() => Detail = SelectedDetail == ceiling ? SoundingsDetail.Cells : ceiling;
+
+    public override void Leave() => ResetPicture();
 
     internal bool Handle(InputEvent input)
     {
         if (Capturing || input is not KeyInput key || key.Control || key.Alt) return false;
+        if (key.Char is '+' or '=' || key.Key is ConsoleKey.Add or ConsoleKey.OemPlus) { StepDetail(1); return true; }
+        if (key.Char == '-' || key.Key is ConsoleKey.Subtract or ConsoleKey.OemMinus) { StepDetail(-1); return true; }
         switch (key.Key)
         {
             case ConsoleKey.D1 or ConsoleKey.D2 or ConsoleKey.D3: SetView(key.Key - ConsoleKey.D1); break;
@@ -87,6 +94,7 @@ public sealed partial class Soundings : Scene
             case ConsoleKey.N: night = !night; break;
             case ConsoleKey.R: rain = !rain; break;
             case ConsoleKey.H: ToggleDetail(); break;
+            case ConsoleKey.A: Detail = SoundingsDetail.Auto; break;
             case ConsoleKey.P: serial = !serial; break;
             case ConsoleKey.S: Ping(160, 108); break;
             case ConsoleKey.G when !guide.Open: guide.Show(0, false); break;
@@ -132,8 +140,7 @@ public sealed partial class Soundings : Scene
         var rows = f.Bounds.Height - 2;
         if (w < 42 || rows < 12)
         {
-            backdrop = null;
-            bay = null;
+            ResetPicture();
             f.Text(f.Bounds, "SOUNDINGS / resize to 42 x 14");
             return;
         }
@@ -160,7 +167,7 @@ public sealed partial class Soundings : Scene
         {
             // Use the displayed sheet, including any subcell padding cropped
             // from its right and bottom edges, rather than the next camera pose.
-            var pitch = backdrop?.Exposure.Cell ?? new CellPixels(2, 4);
+            var pitch = NativeView ? exposure.Samples : new CellPixels(2, 4);
             var x = (f.Input.MouseX + .5f) * pitch.Width * 320 / (backdrop is null ? w * 2 : bay!.Width);
             var y = (f.Input.MouseY + .5f) * pitch.Height * 180 / (backdrop is null ? rows * 4 : bay!.Height);
             var id = bay?.Identify(x, y) ?? -1;
@@ -202,26 +209,33 @@ public sealed partial class Soundings : Scene
     private void Dock(Frame f, int width, int y, bool showers, bool vector)
     {
         var t = f.Theme;
-        var left = width >= 110 ? 42 : width >= 78 ? 21 : 0;
-        var tabsWidth = Math.Min(42, width - left);
+        var left = width >= 110 ? 42 : width >= 85 ? 21 : 0;
+        var tabsWidth = Math.Min(width - 10, 36);
         if (left > 0) f.Canvas.Text(1, y, "S O U N D I N G S", t.Primary, CellStyle.Bold);
         if (left >= 42) f.Canvas.Text(21, y, "PUGET SOUND  /  WA", t.Text);
         f.Widget(shots, new Rect(left, y, tabsWidth, 1));
         var mode = f.Paused ? "HOLD" : tour ? "TOUR" : "LIVE";
         if (width >= 78) f.Canvas.Text(width - 6, y, mode, t.Accent, CellStyle.Bold);
-        if (width >= 110)
-        {
-            var renderer = vector ? "VECTOR" : NativeView ? "NATIVE HD" : Detail == SoundingsDetail.Native ? "CELLS"
-                : depth < .135 ? "SKY CACHE" : serial ? "ORDERED" : "PARALLEL";
-            f.Canvas.Text(width - 24, y, renderer, t.Muted);
-        }
         if (width >= 78 && showers) f.Canvas.Text(width - 13, y, "RAIN", t.Primary, CellStyle.Bold);
+        int status = left + tabsWidth + 1;
+        var room = width - status - (width < 78 ? 1 : showers ? 14 : 7);
+        var label = vector ? "VECTOR" : DetailLabel(room);
+        f.Canvas.Text(status, y, label, t.Primary, maxWidth: room);
+        int used = label.Length;
+        if (!vector && liveFps > 0 && room - used >= 8)
+        {
+            f.Canvas.Text(status + used + 1, y, $"{liveFps,3} FPS", t.Muted);
+            used += 8;
+        }
+        if (!vector && width >= 110 && room - used >= 11)
+            f.Canvas.Text(status + used + 2, y, depth < .135 ? "SKY CACHE" : serial ? "ORDERED" : "PARALLEL", t.Muted);
+        var shortcut = NativeView && exposure.Level == ceiling ? "H cells" : "H HD";
         var keys = vector && width >= 108 ? "Space hold  T tour  N night  R rain  S pulse  G guide  C commands  X x-ray  F stats  Esc close"
-            : NativeView && width >= 108 ? "Space hold  H cells  T tour  N night  R rain  S pulse  G guide  C commands  Esc"
-            : NativeView ? "Space hold  H cells  N night  G guide  Esc"
-            : width >= 108 ? "Space hold  H HD  T tour  N night  R rain  S pulse  G guide  C commands  P shader  X x-ray  F stats  Esc"
-            : width >= 72 ? "Space hold  H HD  T tour  N night  R rain  G guide  C commands  Esc"
-            : "Space hold  H HD  N night  G guide  Esc";
+            : vector ? "Space hold  T tour  N night  G guide  Esc"
+            : width >= 146 ? $"Space hold  +/- detail  A auto  {shortcut}  T tour  N night  R rain  S pulse  G guide  C commands  P shader  X x-ray  F stats"
+            : width >= 108 ? $"Space hold  +/- detail  A auto  {shortcut}  T tour  N night  R rain  G guide  C menu"
+            : width >= 72 ? $"Space hold  +/- detail  A auto  {shortcut}  G guide"
+            : $"+/- detail  A auto  {shortcut}  Space hold";
         f.Text(f.Bounds.Row(y + 1).Inset(1, 0), keys, t.Muted);
     }
 }

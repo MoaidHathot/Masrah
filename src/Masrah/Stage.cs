@@ -306,6 +306,7 @@ public sealed partial class Stage
         wantsFrame = false;
         wakeAt = double.PositiveInfinity;
         frame.Capabilities = terminal?.Capabilities ?? headless;
+        if (terminal is null) frame.PreviousTiming = null;
         frame.Reports = terminal?.Reports;
         frame.NativeProtocol = terminal?.ActiveImageProtocol;
         frame.CellSize = terminal?.Writer.ImagePixels ?? options.CellSize;
@@ -524,7 +525,7 @@ public sealed partial class Stage
         Invalidate();
         while (!quit && !token.IsCancellationRequested && (duration is null || clock.Elapsed < duration))
         {
-        var now = clock.Elapsed;
+            var now = clock.Elapsed;
             var priorSize = terminal.Size;
             var dirty = terminal.Poll(now.TotalSeconds);
             if (!ReferenceEquals(active, options))
@@ -546,9 +547,10 @@ public sealed partial class Stage
                 || wantsFrame && !Paused && pacer.IsDue(now.TotalSeconds))
             {
                 var (width, height) = terminal.Size;
+                var startedAt = Stopwatch.GetTimestamp();
                 var result = Step(width, height, start + now, events, terminal.Capabilities.Ascii, terminal.NativeImages, false, terminal);
                 if (quit) break;
-                terminal.Present(result);
+                frame.PreviousTiming = terminal.Present(result, startedAt);
                 pacer.Presented(clock.Elapsed.TotalSeconds);
             }
             var animated = wantsFrame && !Paused;

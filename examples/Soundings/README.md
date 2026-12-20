@@ -21,21 +21,33 @@ Start the standalone example at a fixed viewpoint with `-- flight`, `-- waterlin
 
 ## Seeing the fine details
 
-Press **Space** in a graphics-capable terminal. In the default `--detail auto` mode the moving tour uses cells, then the held view redraws at the terminal's pixel resolution. Press **H** to switch between native artwork and cells. Select `--detail native` to start with live HD, or `--detail cells` to favor smooth movement even when holding.
+Start with **Auto**, the default. Watch the level and live FPS in the dock. If motion feels uneven, press **−** until it's smooth. Use **+** (or **=**) to bring detail back. Either key locks the level. Press **A** to resume automatic control. The same actions are in **C** → `detail`.
 
-![Matched Windows Terminal crops of the floatplane and orca, cell art on the left and native pixels on the right](detail.png)
+**H** jumps to the highest level that fits (normally native HD) or back to cells. **Space** holds the camera. Auto sharpens the still and restores the motion level on resume. A fixed level stays fixed on hold, so you can compare the same pose as you step through the levels.
+
+![Matching Windows Terminal crops of the floatplane and orca at Cells, Low, Medium, High and Native detail](detail.png)
 
 ```sh
-dotnet run -c Release --project examples/Soundings -- flight --night --detail native
-dotnet run -c Release --project src/Masrah.Playground -- soundings --view waterline --detail native
+dotnet run -c Release --project examples/Soundings -- flight --night --detail medium
+dotnet run -c Release --project src/Masrah.Playground -- soundings --view waterline --detail auto --fps 30
 dotnet run -c Release --project src/Masrah.Playground -- soundings --view dive --detail native --export dive-hd.png --width 240 --height 70
 ```
 
-At 120×40 usable cells the bay occupies 120×38, leaving two rows for the controls. With a 9×21 pixel font the same drawing gets **1,080×798** samples instead of **240×152**. Look for the ferry railings, floatplane glazing, bubbles and salmon fins. The guide illustrations also scale up for larger fonts. The camera follows the same clock in both modes.
+At 120×40 usable cells with a 9×21 pixel font, the bay occupies 120×38 cells. Each preset fills that same area and the camera keeps the same clock:
 
-Live native frames cost more to send. Their cadence is capped at 15 pictures/s and decreases with pixel count and transport cost. On hold, an unchanged picture sends no additional packets. The view uses at most 4,194,304 pixels; wide pictures are split at cell boundaries to fit the encoder. Larger surfaces, unsupported terminals, overlays, diagnostics, ASCII and `--image blocks` use character artwork. `--cell-size 9x21` can supply missing cell geometry; `--image sixel` explicitly forces Sixel.
+| `--detail` | Drawing samples | What you see |
+| --- | ---: | --- |
+| `cells` | 240×152 | Portable characters with foreground and background colors; lowest traffic |
+| `low` | 240×152 | Bitmap with independent color samples, 2×4 per cell |
+| `medium` | 480×304 | Up to 4×8 per cell |
+| `high` | 720×532 | About two thirds of native resolution on each axis |
+| `native` | 1,080×798 | Full terminal pixels, including the ferry railings, cockpit glazing, bubbles and salmon fins |
 
-Playground PNG, SVG and GIF exports with `--detail native` draw at the export's pixel resolution. Text snapshots and ANSI recordings remain portable cell output.
+Auto measures drawing, encoding, output time and gaps between frames. Repeated misses lower the level; sustained spare time allows a cautious increase. `--fps` sets the target, normally 60. Try `--fps 30` in a large window to give each picture more time. Terminals can buffer output after accepting a write, so the dock measures app updates, not monitor refreshes. Manual control works even if the terminal feels slower than the meter suggests.
+
+The [image grid](../../docs/Architecture.md#adaptive-artwork) splits wide views at cell boundaries. Sixel expands runs at output time; Kitty and iTerm2 can enlarge a smaller source. Unchanged held views send no more image packets. The drawing budget is 4,194,304 samples with a 16,777,216-pixel output ceiling. Unsupported terminals, over-budget settings, overlays, diagnostics, ASCII and `--image blocks` use cell artwork. `--cell-size 9x21` can supply missing cell geometry; `--image sixel` explicitly forces Sixel.
+
+For reproducible Playground PNG, SVG and GIF exports, choose `low`, `medium`, `high` or `native`. `native` draws at the export's pixel resolution. Auto exports, text snapshots and ANSI recordings retain portable cell output.
 
 ## Things to try
 

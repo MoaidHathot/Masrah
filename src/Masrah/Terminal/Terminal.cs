@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Masrah;
 
 /// <summary>Low-level terminal driver. Dispose to restore the shell, even when a frame throws.</summary>
@@ -154,13 +156,19 @@ public sealed class Terminal : IDisposable
         return true;
     }
 
-    public RenderStats Present(Canvas canvas)
+    public RenderStats Present(Canvas canvas) => Present(canvas, Stopwatch.GetTimestamp()).Output;
+
+    internal FrameTiming Present(Canvas canvas, long startedAt)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
+        var encoding = Stopwatch.GetTimestamp();
         var update = Writer.RenderUtf8(canvas);
         if (Writer.EmittedNativeImage) session.RestoreSixelMode = Writer.RestoreSixelMode;
+        var writing = Stopwatch.GetTimestamp();
         if (!update.IsEmpty) output.Write(update);
-        return Writer.Stats;
+        var done = Stopwatch.GetTimestamp();
+        return new(Stopwatch.GetElapsedTime(startedAt, encoding), Stopwatch.GetElapsedTime(encoding, writing),
+            Stopwatch.GetElapsedTime(writing, done), Writer.Stats);
     }
 
     /// <summary>Temporarily restore the shell while running an external interaction on the owner loop.</summary>

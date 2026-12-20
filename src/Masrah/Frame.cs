@@ -22,6 +22,8 @@ public sealed partial class Frame
     public TimeSpan Time { get; internal set; }
     public TimeSpan Delta { get; internal set; }
     public TimeSpan Elapsed { get; internal set; }
+    /// <summary>Previous console frame in this scene. Null on entry and for headless rendering.</summary>
+    public FrameTiming? PreviousTiming { get; internal set; }
     public double Seconds => Time.TotalSeconds;
     public bool Paused { get => stage.Paused; set => stage.Paused = value; }
     public bool Snapshot { get; internal set; }
@@ -248,6 +250,7 @@ public sealed partial class Frame
     internal void ResetScene()
     {
         EndScene();
+        PreviousTiming = null;
         layers.Clear();
         surfaces.Clear();
         Input.Reset();

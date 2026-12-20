@@ -2,7 +2,7 @@
 
 From a clone: `dotnet run -c Release --project src/Masrah.Playground -- workshop`. Replace `workshop` with any key from `--list`. A truecolor terminal around 120×40 is a good starting point. `F1` opens the gallery, `F2` the source viewer and `F12` the inspector. The original [Soundings](../examples/Soundings) remains the opening scene.
 
-In Soundings, **Space** holds and sharpens the current view on terminals with native graphics. Press **H** to toggle live HD and cells, or start with `soundings --detail native`. See [the rendering modes and export examples](../examples/Soundings#seeing-the-fine-details).
+Soundings adapts detail to the measured frame time. Press **−** or **+** to lock a lower or higher level, **A** to resume automatic control, or **H** to jump between full HD and cells. In Auto, **Space** holds and sharpens the view. Try `soundings --detail medium` for a fixed starting level or `soundings --detail auto --fps 30` to give each frame more time. See [presets and exports](../examples/Soundings#seeing-the-fine-details).
 
 ## Hands-on feature tour
 

@@ -14,11 +14,14 @@ public sealed class SixelEncoder
     public string Encode(RgbImage image, int width, int height, Rgb matte = default, float cornerRadius = 0,
         ImageFit fit = ImageFit.Cover) => cache.Encode(image, width, height, matte, cornerRadius, fit);
 
-    internal static void Write(Utf8Buffer output, RgbImage image, Rgb matte, float radius)
+    internal static void Write(Utf8Buffer output, RgbImage image, int width, int height, Rgb matte, float radius)
     {
-        Span<Rgb> colors = stackalloc Rgb[256];
+        // Only FastStretch leaves the source smaller than the wire raster.
+        // Fewer color planes keep the coarse levels cheaper to send as well.
+        int colorCount = image.Width * 4 <= width ? 64 : image.Width * 2 <= width ? 128 : 256;
+        Span<Rgb> colors = stackalloc Rgb[colorCount];
         var palette = colors[..BuildPalette(image.Pixels, matte, colors)];
-        output.Append("\x1bP0;1;0q\"1;1;"u8).Append(image.Width).Append(';').Append(image.Height);
+        output.Append("\x1bP0;1;0q\"1;1;"u8).Append(width).Append(';').Append(height);
         for (var i = 0; i < palette.Length; i++)
         {
             var color = palette[i];
@@ -31,7 +34,7 @@ public sealed class SixelEncoder
         try
         {
             lookup.AsSpan(0, BinCount).Clear();
-            WriteBands(output, image, matte, radius, palette, lookup, masks);
+            WriteBands(output, image, width, height, matte, radius, palette, lookup, masks);
         }
         finally
         {
@@ -45,11 +48,15 @@ public sealed class SixelEncoder
 
     // Quantize straight into one six-row band. A mask row only needs clearing
     // when a color first appears; its length excludes trailing empty columns.
-    private static void WriteBands(Utf8Buffer output, RgbImage image, Rgb matte, float radius,
+    private static void WriteBands(Utf8Buffer output, RgbImage image, int targetWidth, int height, Rgb matte, float radius,
         ReadOnlySpan<Rgb> palette, Span<ushort> lookup, Span<byte> masks)
     {
         var width = image.Width;
-        var height = image.Height;
+        // Sixel has no destination rectangle. For FastStretch, keep masks at
+        // source width and expand the runs, not an intermediate RGB bitmap.
+        // Each edge is the first destination pixel whose center is in this run.
+        Span<int> edges = width == targetWidth ? [] : stackalloc int[width + 1];
+        for (int i = 0; i < edges.Length; i++) edges[i] = (i * targetWidth + (width - 1) / 2) / width;
         var pixels = image.Pixels;
         // A planar palette lets one SIMD instruction compare several colors.
         Span<int> channels = stackalloc int[palette.Length * 3];
@@ -63,13 +70,22 @@ public sealed class SixelEncoder
         for (var row = 0; row < height; row += 6)
         {
             lengths.Clear();
-            for (var y = row; y < Math.Min(row + 6, height); y++)
+            for (var y = row; y < Math.Min(row + 6, height);)
             {
-                var bit = (byte)(1 << (y - row));
+                // Combine repeated samples into one bit mask, even when a
+                // source row straddles bands or the scale isn't an integer.
+                int sourceY = y, end = y + 1;
+                if (image.Height != height)
+                {
+                    sourceY = (2 * y + 1) * image.Height / (2 * height);
+                    end = Math.Min(row + 6, ((sourceY + 1) * height + (image.Height - 1) / 2) / image.Height);
+                }
+                var bit = (byte)((1 << (end - row)) - (1 << (y - row)));
                 var edge = MathF.Max(0, MathF.Abs(y + 0.5f - height / 2f) - (height / 2f - radius));
+                y = end;
                 for (var x = 0; x < width; x++)
                 {
-                    var offset = (y * width + x) * 3;
+                    var offset = (sourceY * width + x) * 3;
                     var r = pixels[offset];
                     var g = pixels[offset + 1];
                     var b = pixels[offset + 2];
@@ -104,14 +120,16 @@ public sealed class SixelEncoder
                 first = false;
                 output.Append('#').Append(color);
                 var line = masks.Slice(color * width, lengths[color]);
-                while (!line.IsEmpty)
+                for (var x = 0; x < line.Length;)
                 {
-                    var symbol = (char)('?' + line[0]);
-                    var run = line.IndexOfAnyExcept(line[0]);
-                    if (run < 0) run = line.Length;
+                    var symbol = (char)('?' + line[x]);
+                    var run = line[x..].IndexOfAnyExcept(line[x]);
+                    if (run < 0) run = line.Length - x;
+                    int next = x + run;
+                    if (!edges.IsEmpty) run = edges[next] - edges[x];
                     if (run >= 4) output.Append('!').Append(run).Append(symbol);
                     else for (var n = 0; n < run; n++) output.Append(symbol);
-                    line = line[run..];
+                    x = next;
                 }
             }
             if (row + 6 < height) output.Append('-');
@@ -266,7 +284,9 @@ internal sealed class SixelCache<T>(Func<ReadOnlySpan<byte>, T> store)
         var key = new Key(image.Id, width, height, matte, radius, fit);
         if (cache.TryGetValue(key, out var saved)) return saved;
         using var output = new Utf8Buffer(Math.Clamp(width * height / 2, 256, 65536), pooled: true);
-        SixelEncoder.Write(output, image.Resize(width, height, fit, matte), matte, radius);
+        if (fit != ImageFit.FastStretch || radius > 0 || image.Width > width || image.Height > height)
+            image = image.Resize(width, height, fit, matte);
+        SixelEncoder.Write(output, image, width, height, matte, radius);
         var encoded = store(output.Written);
         const int limit = 8 * 1024 * 1024;
         if (output.Length > limit) return encoded;

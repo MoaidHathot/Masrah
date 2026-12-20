@@ -33,6 +33,18 @@ public class InlineAndRasterTests
     }
 
     [Fact]
+    public void WideRowsMatchColorRoundingAcrossVectorLanesAndScalarTails()
+    {
+        var surface = new PixelSurface(134, 1);
+        for (int i = 0; i < surface.Pixels.Length; i++)
+            surface.Pixels[i] = new((i % 256 + .5f) / 255f, (i - 117f) / 701, (265 - i % 268) / 255f);
+        var image = RgbImage.FromSurface(surface, new Rect(1, 0, 265, surface.Height));
+        for (int y = 0; y < image.Height; y++)
+        for (int x = 0; x < image.Width; x++)
+            Assert.Equal(Rgb.FromVector(surface.Row(y)[x + 1]), image.GetPixel(x, y));
+    }
+
+    [Fact]
     public void SurfaceCapturePreservesIndividualSamplesAndOddPixelBounds()
     {
         var s = new PixelSurface(3, 2);

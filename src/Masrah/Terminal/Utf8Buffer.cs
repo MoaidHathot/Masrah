@@ -55,6 +55,14 @@ internal sealed class Utf8Buffer(int capacity, bool pooled = false) : IBufferWri
         Length += bytes.Length;
         return this;
     }
+    public Utf8Buffer AppendBase64(ReadOnlySpan<byte> bytes)
+    {
+        // Raster transports are already writing ASCII to the terminal. Avoid
+        // a second, UTF-16 copy of every frame or Kitty chunk.
+        Base64.EncodeToUtf8(bytes, GetSpan(Base64.GetMaxEncodedToUtf8Length(bytes.Length)), out _, out int written);
+        Length += written;
+        return this;
+    }
     public Utf8Buffer Append(int number)
     {
         Utf8Formatter.TryFormat(number, GetSpan(12), out var written);
