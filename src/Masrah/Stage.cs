@@ -274,10 +274,11 @@ public sealed partial class Stage
         current.Enter();
     }
 
-    private static Canvas Buffer(Canvas? c, int width, int height, bool ascii)
+    private Canvas Buffer(Canvas? c, int width, int height, bool ascii)
     {
         if (c is null || c.Width != width || c.Height != height) c = new(width, height);
         c.Ascii = ascii;
+        c.AsciiDecorationsOnly = options.AsciiDecorationsOnly;
         c.Clear(default);
         return c;
     }
@@ -306,7 +307,7 @@ public sealed partial class Stage
         wakeAt = double.PositiveInfinity;
         frame.Capabilities = terminal?.Capabilities ?? headless;
         frame.Reports = terminal?.Reports;
-        frame.NativeProtocol = terminal is { NativeImages: true } ? terminal.Writer.Protocol : null;
+        frame.NativeProtocol = terminal?.ActiveImageProtocol;
         frame.CellSize = terminal?.Writer.ImagePixels ?? options.CellSize;
         frame.Snapshot = snapshot;
         frame.Elapsed = elapsed;

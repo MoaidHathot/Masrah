@@ -38,10 +38,12 @@ public sealed class TerminalReports
     public CapabilitySource KeyboardSource => KittyKeyboardFlags.HasValue ? CapabilitySource.Reported : CapabilitySource.Unknown;
     public CapabilitySource ImageSource(DisplayOptions options, ImageProtocol? active)
     {
-        if (options.Image != "auto" || options.Ascii || options.Plain) return CapabilitySource.Configured;
+        if (options.Image != "auto" || options.AutomaticImages == ImageProtocols.None || options.Ascii || options.Plain)
+            return CapabilitySource.Configured;
         if (active == ImageProtocol.Kitty && KittyGraphics == true || active == ImageProtocol.Sixel && Sixel) return CapabilitySource.Reported;
         if (active != null) return CapabilitySource.Inferred;
-        return DeviceAttributesReceived && !Sixel && KittyGraphics == false ? CapabilitySource.Unsupported : CapabilitySource.Unknown;
+        return DeviceAttributesReceived && !Sixel && (options.AutomaticImages == ImageProtocols.Sixel || KittyGraphics == false)
+            ? CapabilitySource.Unsupported : CapabilitySource.Unknown;
     }
     private readonly Dictionary<int, int> modes = [];
     public int? Mode(int number) => modes.TryGetValue(number, out var value) ? value : null;
@@ -139,8 +141,9 @@ public sealed class TerminalReports
         return payload.EndsWith('c') || payload.EndsWith('t') || payload.EndsWith("$y", StringComparison.Ordinal);
     }
 
-    public bool UseSixel(DisplayOptions options, bool ascii) => !ascii && options.Image != "blocks"
-        && (options.Image == "sixel" || (Sixel && (options.CellSize.HasValue || (Pixels.HasValue && PixelsFresh))));
+    public bool UseSixel(DisplayOptions options, bool ascii) => !ascii && !options.Ascii && !options.Plain &&
+        (options.Image == "sixel" || (options.Image == "auto" && (options.AutomaticImages & ImageProtocols.Sixel) != 0 &&
+            Sixel && (options.CellSize.HasValue || (Pixels.HasValue && PixelsFresh))));
 
     public void ExpectSizeReply()
     {

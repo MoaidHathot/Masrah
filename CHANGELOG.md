@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.5.0-alpha.2
+
+- Added `AsciiDecorationsOnly` for ASCII drawing with Unicode content, `DisplayText.Prefix` for grapheme-safe cell budgets, and an ASCII truncation marker. `Ascii` alone remains strict.
+- Added `VisualLine.Window` and `Direction.Logical` in Masrah.Globalization. Custom editors can now use one projection for scrolling, caret placement and pointer hits. Standard fields also reserve space for a wide grapheme under the caret.
+- Added automatic image protocol filtering and `Terminal.ActiveImageProtocol` for applications that need transport-aware sizing and labels. See the [consumer integration guide](docs/ConsumerMigration.md).
+
 ## 0.5.0-alpha.1
 
 - Added live terminal settings, configurable viewport budgets, custom editor bindings, scroll reflow policies, explicit dialog confirmation, grapheme-level bidirectional layout and unpadded image fitting.

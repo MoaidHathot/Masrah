@@ -1,12 +1,14 @@
 param(
     [ValidatePattern('^[a-z-]+$')] [string] $Scene = 'soundings',
-    [switch] $XRay
+    [switch] $XRay,
+    [string] $ShofliDll
 )
 
 $ErrorActionPreference = 'Stop'
 if (-not $IsWindows) { throw 'This visual check requires Windows Terminal on Windows.' }
 $root = Split-Path $PSScriptRoot -Parent
 $app = Join-Path $root 'src/Masrah.Playground/bin/Release/net10.0/Masrah.Playground.dll'
+if ($ShofliDll) { $app = (Resolve-Path -LiteralPath $ShofliDll).Path }
 if (-not (Test-Path $app)) { throw 'Build the Release configuration first.' }
 $OutputPath = Join-Path $root "artifacts/preview/windows-terminal-$Scene.png"
 [IO.Directory]::CreateDirectory((Split-Path $OutputPath -Parent)) | Out-Null
@@ -45,7 +47,11 @@ public static class CardWindowCapture {
 $dotnet = (Get-Command dotnet).Source
 $extra = if ($XRay) { '--xray' } else { '' }
 $originalWindow = [CardWindowCapture]::GetForegroundWindow()
-$arguments = "-w new --pos 80,80 --size 120,40 new-tab --title `"$title`" --suppressApplicationTitle -d `"$root`" `"$dotnet`" `"$app`" $Scene $extra --duration 4"
+$parameters = if ($ShofliDll) {
+    # Passing the built-in demo source starts the scripted watch immediately.
+    '--demo --no-motion --no-history --image sixel https://youtu.be/Sh0fl1Demo0'
+} else { "$Scene $extra --duration 4" }
+$arguments = "-w new --pos 80,80 --size 120,40 new-tab --title `"$title`" --suppressApplicationTitle -d `"$root`" `"$dotnet`" `"$app`" $parameters"
 Start-Process wt.exe -ArgumentList $arguments | Out-Null
 $watch = [Diagnostics.Stopwatch]::StartNew()
 $window = [IntPtr]::Zero
@@ -58,8 +64,8 @@ if ($originalWindow -ne [IntPtr]::Zero) {
     [CardWindowCapture]::SetForegroundWindow($originalWindow) | Out-Null
 }
 
-try {
-    Start-Sleep -Milliseconds 1200
+function Save-Window([string] $Path) {
+    if ([CardWindowCapture]::Find($title) -ne $window) { throw 'Preview window was closed.' }
     $rect = [CardWindowCapture+Rect]::new()
     [CardWindowCapture]::GetWindowRect($window, [ref] $rect) | Out-Null
     $bitmap = [Drawing.Bitmap]::new($rect.Right - $rect.Left, $rect.Bottom - $rect.Top)
@@ -69,12 +75,23 @@ try {
         try { $captured = [CardWindowCapture]::PrintWindow($window, $dc, 2) }
         finally { $graphics.ReleaseHdc($dc) }
         if (-not $captured) { throw 'Windows could not capture the preview window.' }
-        $bitmap.Save($OutputPath, [Drawing.Imaging.ImageFormat]::Png)
-        Write-Host "Captured the actual Windows Terminal window: $OutputPath"
+        $bitmap.Save($Path, [Drawing.Imaging.ImageFormat]::Png)
+        Write-Host "Captured the actual Windows Terminal window: $Path"
     }
     finally { $graphics.Dispose(); $bitmap.Dispose() }
-    # Let --duration end the app, exercising normal terminal cleanup as well.
-    Start-Sleep -Milliseconds ([Math]::Max(0, 5500 - [int]$watch.ElapsedMilliseconds))
+}
+try {
+    if ($ShofliDll) {
+        Start-Sleep -Milliseconds ([Math]::Max(0, 9500 - [int]$watch.ElapsedMilliseconds))
+        Save-Window ($OutputPath.Replace('.png','-filmstrip.png'))
+        Start-Sleep -Milliseconds ([Math]::Max(0, 24000 - [int]$watch.ElapsedMilliseconds))
+        Save-Window ($OutputPath.Replace('.png','-verdict.png'))
+    } else {
+        Start-Sleep -Milliseconds 1200
+        Save-Window $OutputPath
+        # Let --duration end the app, exercising normal terminal cleanup as well.
+        Start-Sleep -Milliseconds ([Math]::Max(0, 5500 - [int]$watch.ElapsedMilliseconds))
+    }
 }
 finally {
     # Only the uniquely titled preview window created above can be closed here.

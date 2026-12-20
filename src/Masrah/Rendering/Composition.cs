@@ -88,9 +88,11 @@ public sealed partial class Canvas
                     Foreground = Rgb.Lerp(under.Foreground, cell.Foreground, opacity) };
             }
             var wide = px - x + 1 < source.Width && source[px - x + 1, py - y].IsContinuation;
-            if (cell.Cluster is not null || wide)
+            if (StrictAscii && (cell.Cluster is not null || wide))
+                Set(px, py, '?', cell.Foreground, cell.Background, cell.Style, cell.Link);
+            else if (cell.Cluster is not null || wide)
                 SetCluster(px, py, cell.Cluster ?? cell.Glyph.ToString(), wide ? 2 : 1, cell.Foreground, cell.Background, cell.Style, cell.Link);
-            else Set(px, py, cell.Glyph, cell.Foreground, cell.Background, cell.Style, cell.Link);
+            else SetTextGlyph(px, py, cell.Glyph, cell.Foreground, cell.Background, cell.Style, cell.Link);
         }
         foreach (var p in source.Images)
             Image(new Rect(p.X + x, p.Y + y, p.Columns, p.Rows), p.Image, p.Fit, p.Matte, p.CornerRadius);

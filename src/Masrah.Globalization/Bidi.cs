@@ -2,7 +2,8 @@ using System.Runtime.InteropServices;
 
 namespace Masrah.Globalization;
 
-public enum Direction { Auto, LeftToRight, RightToLeft }
+/// <summary>Logical uses the same sanitized grapheme order as a host without ICU.</summary>
+public enum Direction { Auto, LeftToRight, RightToLeft, Logical }
 
 /// <summary>For non-shaping terminals. Keep logical strings in controls and reorder only at final presentation.</summary>
 public static partial class Bidi
@@ -46,7 +47,7 @@ public static partial class Bidi
     public static string Visual(string text, Direction direction = Direction.Auto, bool shapeArabic = true)
     {
         var clean = DisplayText.Sanitize(text);
-        if (clean.Length == 0 || Icu.Value is not { } api) return clean;
+        if (clean.Length == 0 || direction == Direction.Logical || Icu.Value is not { } api) return clean;
         var capacity = checked(clean.Length * 2 + 2);
         var memory = Marshal.AllocHGlobal(checked(capacity * 6));
         nint bidi = 0;

@@ -65,6 +65,9 @@ public sealed partial class Canvas
     public int Height { get; }
     public Cell[] Cells { get; }
     public bool Ascii { get; set; }
+    /// <summary>When Ascii is on, keep Unicode in Text while using ASCII for Set, borders and artwork.</summary>
+    public bool AsciiDecorationsOnly { get; set; }
+    public bool StrictAscii => Ascii && !AsciiDecorationsOnly;
     public bool Monochrome { get; set; }
     /// <summary>Combine line connections when two boxes share an edge in the same cells.</summary>
     public bool MergeBorders { get; set; }
@@ -119,19 +122,27 @@ public sealed partial class Canvas
     }
 
     public void Set(int x, int y, char glyph, Rgb foreground, Rgb? background = null,
-        CellStyle style = CellStyle.None, string? link = null)
+        CellStyle style = CellStyle.None, string? link = null) =>
+        SetGlyph(x, y, glyph, foreground, background, style, link, Ascii);
+
+    internal void SetTextGlyph(int x, int y, char glyph, Rgb foreground, Rgb? background,
+        CellStyle style = CellStyle.None, string? link = null) =>
+        SetGlyph(x, y, glyph, foreground, background, style, link, StrictAscii);
+
+    private void SetGlyph(int x, int y, char glyph, Rgb foreground, Rgb? background,
+        CellStyle style, string? link, bool ascii)
     {
         if (!clip.Contains(x, y))
             return;
         if (DisplayText.IsControl(glyph) || char.IsSurrogate(glyph) || glyph == Cell.Continuation) glyph = ' ';
-        if (!Ascii && glyph > '~' && DisplayText.IsWide(glyph))
+        if (!ascii && glyph > '~' && DisplayText.IsWide(glyph))
         {
             SetCluster(x, y, glyph.ToString(), 2, foreground, background, style, link);
             return;
         }
         var index = y * Width + x;
         Detach(x, y);
-        if (Ascii && glyph > '~')
+        if (ascii && glyph > '~')
             glyph = Fold(glyph);
         Cells[index] = new Cell(glyph, foreground, background ?? Cells[index].Background, style, link);
     }
@@ -203,19 +214,20 @@ public sealed partial class Canvas
             {
                 if (x >= limit)
                     break;
-                Set(x++, y, Ascii ? Fold(ch) : ch, foreground, background, style, link);
+                Set(x++, y, ch, foreground, background, style, link);
             }
             return x - start;
         }
         if (text.Any(DisplayText.IsControl)) text = DisplayText.Sanitize(text);
+        bool strict = StrictAscii;
         var enumerator = StringInfo.GetTextElementEnumerator(text);
         while (enumerator.MoveNext())
         {
             var grapheme = enumerator.GetTextElement();
-            var width = WidthPolicy is null || Ascii ? DisplayText.GraphemeWidth(grapheme) : Math.Clamp(WidthPolicy(grapheme), 0, 2);
+            var width = WidthPolicy is null || strict ? DisplayText.GraphemeWidth(grapheme) : Math.Clamp(WidthPolicy(grapheme), 0, 2);
             if (width == 0)
                 continue;
-            if (Ascii && (width == 2 || grapheme.Length > 1))
+            if (strict && (width == 2 || grapheme.Length > 1))
             {
                 // Wide symbols and emoji don't survive an ASCII-only terminal.
                 grapheme = "?";
@@ -223,8 +235,8 @@ public sealed partial class Canvas
             }
             if ((long)x + width > limit)
                 break;
-            if (width == 1 && grapheme.Length == 1)
-                Set(x, y, Ascii ? Fold(grapheme[0]) : grapheme[0], foreground, background, style, link);
+            if (width == 1 && grapheme.Length == 1 && (WidthPolicy is null || strict))
+                SetGlyph(x, y, grapheme[0], foreground, background, style, link, strict);
             else
                 SetCluster(x, y, grapheme, width, foreground, background, style, link);
             x += width;
@@ -313,7 +325,7 @@ public sealed partial class Canvas
     {
         if (Images.Count > 0)
         {
-            var fallback = new Canvas(Width, Height) { Ascii = Ascii };
+            var fallback = new Canvas(Width, Height) { Ascii = Ascii, AsciiDecorationsOnly = AsciiDecorationsOnly };
             fallback.Blit(this);
             return fallback.ToPlainText();
         }

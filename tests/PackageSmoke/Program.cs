@@ -9,6 +9,14 @@ using Masrah.Globalization;
 using Masrah.Charts;
 using Masrah.Reactive;
 
+var display = new DisplayOptions(Ascii: true) { AsciiDecorationsOnly = true, AutomaticImages = ImageProtocols.Sixel };
+var unicode = Stage.Create().WithDisplay(display).Draw(f =>
+{
+    var line = Bidi.Layout("180°C 界");
+    line.Window(20, line.Length, false).Draw(f.Canvas, 0, 0, Rgb.White);
+}).RenderAt(20, 1, TimeSpan.Zero);
+if (!unicode.ToPlainText().Contains("180°C 界")) throw new Exception("ASCII decoration lost Unicode content.");
+
 var data = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGP4z8DA8J8BAAf/Af8Bf4mnAAAAAElFTkSuQmCC");
 var photo = StbImage.TryDecode(data) ?? throw new Exception("PNG decode failed.");
 var field = new TextField();

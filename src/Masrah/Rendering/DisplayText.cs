@@ -118,26 +118,34 @@ public static class DisplayText
         _ => false
     };
 
+    /// <summary>Longest prefix that fits the given number of cells, without splitting a grapheme or adding a marker.</summary>
+    public static string Prefix(string text, int columns)
+    {
+        if (columns <= 0) return string.Empty;
+        if (IsSimple(text)) return text[..Math.Min(columns, text.Length)];
+        int end = 0;
+        while (end < text.Length)
+        {
+            var remaining = text.AsSpan(end);
+            int length = StringInfo.GetNextTextElementLength(remaining);
+            columns -= GraphemeWidth(remaining[..length]);
+            if (columns < 0) break;
+            end += length;
+        }
+        return text[..end];
+    }
+
     // Cuts text to a display width, appending an ellipsis when something was removed.
-    public static string Truncate(string text, int width)
+    public static string Truncate(string text, int width) => Truncate(text, width, asciiEllipsis: false);
+
+    /// <summary>Use a single ASCII dot for the truncation marker without folding the supplied text.</summary>
+    public static string Truncate(string text, int width, bool asciiEllipsis)
     {
         if (width <= 0)
             return string.Empty;
         if (Width(text) <= width)
             return text;
-        var builder = new StringBuilder();
-        var used = 0;
-        var enumerator = StringInfo.GetTextElementEnumerator(text);
-        while (enumerator.MoveNext())
-        {
-            var element = enumerator.GetTextElement();
-            var elementWidth = GraphemeWidth(element);
-            if (used + elementWidth > width - 1)
-                break;
-            builder.Append(element);
-            used += elementWidth;
-        }
-        return builder.Append('…').ToString();
+        return Prefix(text, width - 1) + (asciiEllipsis ? "." : "…");
     }
 
     // Greedy word wrap by display width. Words longer than a line (URLs) are split.

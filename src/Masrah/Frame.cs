@@ -46,11 +46,12 @@ public sealed partial class Frame
     {
         nextSurface = 0;
         Commands = null;
-        Resized = width != Canvas.Width || height != Canvas.Height || Canvas.Ascii != ascii;
+        Resized = width != Canvas.Width || height != Canvas.Height || Canvas.Ascii != ascii ||
+            Canvas.AsciiDecorationsOnly != stage.Display.AsciiDecorationsOnly;
         Input.BeginDraw(events);
         if (Resized)
         {
-            Canvas = new Canvas(width, height) { Ascii = ascii };
+            Canvas = new Canvas(width, height) { Ascii = ascii, AsciiDecorationsOnly = stage.Display.AsciiDecorationsOnly };
             layers.Clear();
             surfaces.Clear();
         }
@@ -227,7 +228,7 @@ public sealed partial class Frame
     {
         var exists = layers.TryGetValue(id, out var layer);
         if (layer is null)
-            layers.Add(id, layer = new Canvas(Canvas.Width, Canvas.Height) { Ascii = Canvas.Ascii });
+            layers.Add(id, layer = new Canvas(Canvas.Width, Canvas.Height) { Ascii = Canvas.Ascii, AsciiDecorationsOnly = Canvas.AsciiDecorationsOnly });
         if (!cached || !exists)
         {
             layer.ClearTransparent();

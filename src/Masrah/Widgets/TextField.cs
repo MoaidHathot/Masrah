@@ -164,11 +164,11 @@ public sealed class TextField : IControlInput
             case KeyInput key: return Handle(key, context.Seconds);
             case PasteInput paste: Insert(paste.Text, context.Seconds); return true;
             case MouseInput { Kind: MouseKind.Press, Button: 0 } m:
-                Move(Column(context.Index, m.X - context.Area.X - 2, context.Ascii), m.Modifiers.HasFlag(ConsoleModifiers.Shift));
+                Move(Column(context.Index, m.X - context.Area.X - 2, context.StrictAscii), m.Modifiers.HasFlag(ConsoleModifiers.Shift));
                 return true;
             case MouseInput { Kind: MouseKind.Move, Button: 0 } m:
                 var index = context.Hit ? context.Index : Multiline && m.Y < context.Area.Y ? 0 : LineStart(Cursor);
-                Move(Column(index, m.X - context.Area.X - 2, context.Ascii), true);
+                Move(Column(index, m.X - context.Area.X - 2, context.StrictAscii), true);
                 return true;
             default: return false;
         }
@@ -251,6 +251,8 @@ public sealed class TextField : IControlInput
         var start = Cursor;
         var first = LineStart(start);
         if (boundaries is null) return Math.Max(first, Cursor - Math.Max(0, width - 1));
+        // Leave room for the whole grapheme under the block cursor, not just its leading cell.
+        if (Cursor < Text.Length && Width(Cursor, Next(Cursor), ascii) == 2) width--;
         while (start > first)
         {
             var prev = Boundary(start - 1);
@@ -276,7 +278,7 @@ public sealed class TextField : IControlInput
         for (var row = 0; row < lines; row++)
         {
             var y = box.Y + 1 + row;
-            var start = line == current ? VisibleStart(width, c.Ascii) : line;
+            var start = line == current ? VisibleStart(width, c.StrictAscii) : line;
             if (enabled)
             {
                 var hit = Multiline ? new Rect(box.X, y, box.Width, 1) : new Rect(box.X, box.Y - 1, box.Width, 4);
@@ -307,10 +309,10 @@ public sealed class TextField : IControlInput
                     break;
                 }
                 var next = Next(i);
-                var cells = Width(i, next, c.Ascii);
+                var cells = Width(i, next, c.StrictAscii);
                 if (x + cells > width) break;
                 if (Masked) c.Set(px, y, c.Ascii ? '*' : '•', fg, bg);
-                else if (next == i + 1) c.Set(px, y, Text[i], fg, bg);
+                else if (next == i + 1) c.SetTextGlyph(px, y, Text[i], fg, bg);
                 else c.Text(px, y, Text[i..next], fg, maxWidth: cells, background: bg);
                 x += cells;
             }

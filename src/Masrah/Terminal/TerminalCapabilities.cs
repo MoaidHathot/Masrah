@@ -7,6 +7,9 @@ public sealed record DisplayOptions(string Color = "auto", string Image = "auto"
 {
     public bool ExtendedReports { get; init; }
     public bool EnhancedKeyboard { get; init; }
+    /// <summary>Apply the ASCII fallback to chrome and artwork, retaining Unicode content in Text.</summary>
+    public bool AsciiDecorationsOnly { get; init; }
+    public ImageProtocols AutomaticImages { get; init; } = ImageProtocols.All;
     public Viewport Viewport { get; init; } = Viewport.Default;
 }
 

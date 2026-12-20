@@ -22,7 +22,8 @@ public sealed class Terminal : IDisposable
     public AnsiWriter Writer { get; }
     public TerminalInput Input { get; }
     public (int Width, int Height) Size => lastSize;
-    public bool NativeImages => probe && (Writer.Protocol != ImageProtocol.Sixel || reports.UseSixel(options, Capabilities.Ascii));
+    public ImageProtocol? ActiveImageProtocol { get; private set; }
+    public bool NativeImages => ActiveImageProtocol.HasValue;
     public TerminalReports Reports => reports;
 
     private Terminal(TerminalSession session, DisplayOptions options, TerminalCapabilities capabilities)
@@ -34,8 +35,12 @@ public sealed class Terminal : IDisposable
         { Protocol = NativeImageProtocol.Select(options, Environment.GetEnvironmentVariable) };
         Input = new TerminalInput(reports) { ExtendedReports = options.ExtendedReports || options.EnhancedKeyboard };
         output = Console.OpenStandardOutput();
-        probe = capabilities.Colors != ColorMode.None && !capabilities.Ascii && options.Image != "blocks";
+        probe = ShouldProbe(options, capabilities);
     }
+
+    private static bool ShouldProbe(DisplayOptions display, TerminalCapabilities caps) =>
+        caps.Colors != ColorMode.None && !caps.Ascii && display.Image != "blocks" &&
+        (display.Image != "auto" || display.AutomaticImages != ImageProtocols.None);
 
     public static Terminal Open(DisplayOptions? options = null) => TryOpen(options)
         ?? throw new InvalidOperationException("Interactive ANSI input and output are required. Use Stage.RenderAt for snapshots.");
@@ -93,8 +98,9 @@ public sealed class Terminal : IDisposable
         if (value.NoMouse != options.NoMouse)
             Console.Write(value.NoMouse ? "\x1b[?1006l\x1b[?1003l\x1b[?1000l" : TerminalSession.InputOn);
         var wasProbing = probe;
-        probe = caps.Colors != ColorMode.None && !caps.Ascii && value.Image != "blocks";
-        var query = probe && (!wasProbing || options.Image != value.Image || options.CellSize != value.CellSize);
+        probe = ShouldProbe(value, caps);
+        var query = probe && (!wasProbing || options.Image != value.Image || options.CellSize != value.CellSize ||
+            options.AutomaticImages != value.AutomaticImages);
         options = value;
         Capabilities = caps;
         Writer.Configure(caps, NativeImageProtocol.Select(value, Environment.GetEnvironmentVariable));
@@ -119,8 +125,8 @@ public sealed class Terminal : IDisposable
         {
             Input.ExpectReports(now + .35);
             Console.Write(TerminalReports.CapabilityQuery);
-            if (options.ExtendedReports && probe && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TMUX"))
-                && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("STY"))) Console.Write(TerminalReports.GraphicsQuery);
+            if (options.ExtendedReports && probe && NativeImageProtocol.ProbeKitty(options, Environment.GetEnvironmentVariable))
+                Console.Write(TerminalReports.GraphicsQuery);
         }
         if ((resized || query) && probe)
         {
@@ -143,11 +149,8 @@ public sealed class Terminal : IDisposable
         }
         if (options.EnhancedKeyboard && !reports.KeyboardEnabled && reports.KittyKeyboardFlags.HasValue)
             Console.Write(reports.EnableKeyboard());
-        if (options.Image == "auto" && reports.KittyGraphics is bool supported)
-        {
-            if (supported) Writer.Protocol = ImageProtocol.Kitty;
-            else if (Writer.Protocol == ImageProtocol.Kitty) Writer.Protocol = ImageProtocol.Sixel;
-        }
+        ActiveImageProtocol = NativeImageProtocol.Resolve(options, Capabilities, reports, Environment.GetEnvironmentVariable);
+        if (ActiveImageProtocol is { } protocol) Writer.Protocol = protocol;
         return true;
     }
 

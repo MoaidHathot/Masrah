@@ -1,6 +1,6 @@
-# Applications and diagnostics · 0.5.0-alpha.1
+# Applications and diagnostics · 0.5.0-alpha.2
 
-The [manifest](../tools/package-ids.txt) contains the package IDs. Add the charting library with `dotnet add package Masrah.Charts --version 0.5.0-alpha.1`. Run either tool with the .NET 10 SDK or newer using `dnx Masrah.Pulse@0.5.0-alpha.1` or `dnx Masrah.DevTools@0.5.0-alpha.1`.
+The [manifest](../tools/package-ids.txt) contains the package IDs. Add the charting library with `dotnet add package Masrah.Charts --version 0.5.0-alpha.2`. Run either tool with the .NET 10 SDK or newer using `dnx Masrah.Pulse@0.5.0-alpha.2` or `dnx Masrah.DevTools@0.5.0-alpha.2`.
 
 For custom owner loops and the consumer verification matrix, see [Consumer migration decisions](ConsumerMigration.md).
 
@@ -43,8 +43,8 @@ For Generic Host applications reference `Masrah.Extensions.Hosting` and `Microso
 dotnet run -c Release --project examples/Pulse -- --record runtime.jsonl
 dotnet run -c Release --project examples/Pulse -- --replay runtime.jsonl
 dotnet run -c Release --project examples/Pulse -- --otlp examples/Pulse/sample.jsonl
-dnx Masrah.Pulse@0.5.0-alpha.1 -- --pid 12345
-dnx Masrah.Pulse@0.5.0-alpha.1 -- --listen 4318
+dnx Masrah.Pulse@0.5.0-alpha.2 -- --pid 12345
+dnx Masrah.Pulse@0.5.0-alpha.2 -- --listen 4318
 ```
 
 The Runtime and Collections pages measure Pulse by default. Pass the PID of a local .NET application to monitor it using System.Runtime EventCounters via EventPipe. The target must permit diagnostics. External GC collection and allocation counters accumulate from attachment. The runtime clock and output timestamps use seconds and UTC, respectively.
@@ -59,7 +59,7 @@ Reuse `SeriesChart` across draws and update its backing lists. Pass input to `Ha
 
 ## DevTools and WebStage
 
-To inspect an opt-in local session, start `dnx Masrah.Playground@0.5.0-alpha.1 -- station --devtools demo` in one terminal and `dnx Masrah.DevTools@0.5.0-alpha.1 -- --attach demo` in another. In your own application reference Masrah.Testing and use `await using var feed = Inspection.Share(stage, "demo");` before `stage.RunAsync()`. This creates a same-user, one-way local named pipe. The preview shares visible text, bounds, animation names, timings and control identifiers. Mark private areas `SemanticState.Sensitive` to suppress the whole frame's text and tree. The viewer holds a rolling 90-frame history. Disconnecting the viewer leaves the application running.
+To inspect an opt-in local session, start `dnx Masrah.Playground@0.5.0-alpha.2 -- station --devtools demo` in one terminal and `dnx Masrah.DevTools@0.5.0-alpha.2 -- --attach demo` in another. In your own application reference Masrah.Testing and use `await using var feed = Inspection.Share(stage, "demo");` before `stage.RunAsync()`. This creates a same-user, one-way local named pipe. The preview shares visible text, bounds, animation names, timings and control identifiers. Mark private areas `SemanticState.Sensitive` to suppress the whole frame's text and tree. The viewer holds a rolling 90-frame history. Disconnecting the viewer leaves the application running.
 
 ```sh
 dotnet run -c Release --project tools/DevTools -- forms --split

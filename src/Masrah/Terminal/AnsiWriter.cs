@@ -233,7 +233,7 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
         if (colors == ColorMode.None) return canvas.ToPlainText();
         if (canvas.Images.Count > 0)
         {
-            var fallback = new Canvas(canvas.Width, canvas.Height) { Ascii = canvas.Ascii };
+            var fallback = new Canvas(canvas.Width, canvas.Height) { Ascii = canvas.Ascii, AsciiDecorationsOnly = canvas.AsciiDecorationsOnly };
             fallback.Blit(canvas);
             canvas = fallback;
         }

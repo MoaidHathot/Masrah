@@ -136,6 +136,7 @@ public sealed partial class Spotlight
             fps = 0;
         }
         overlay.Ascii = canvas.Ascii;
+        overlay.AsciiDecorationsOnly = canvas.AsciiDecorationsOnly;
         overlay.NativeImages = false;
         overlay.Clear(default);
         overlay.Blit(canvas);

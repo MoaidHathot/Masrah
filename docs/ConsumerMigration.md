@@ -17,10 +17,37 @@ Reference builds: Masrah `ed147ac`, Shofli `a94a856` (.NET 11), MoaidHathot `83e
 | M11 tests | `CanvasCapture` retains cell styles, targets, placements and transport counters; a plain owner loop can drive the public parser and reports. Use real PTYs for mouse, image, mode and cleanup behavior. |
 | M12 approval | Opt-in explicit dialog keys in Masrah. Keep one-shot decisions and work cancellation in Shofli. Invalidate stale click targets on resize, new proposal and resolution. Enter denies. |
 
+## Review 01 · custom owner loops
+
+The first review used `0.4.0-dev.204`. By `0.5.0-alpha.1`, Masrah had full-line visual mapping and Shofli used package references by default. `0.5.0-alpha.2` introduces these opt-in policies:
+
+```csharp
+var display = new DisplayOptions(Ascii: true)
+{
+    AsciiDecorationsOnly = true,
+    AutomaticImages = ImageProtocols.Sixel,
+    Viewport = new Viewport(262_144)
+};
+var canvas = new Canvas(132, 42)
+{
+    Ascii = display.Ascii,
+    AsciiDecorationsOnly = display.AsciiDecorationsOnly
+};
+canvas.Box(canvas.Bounds, Rgb.Cyan);
+canvas.Text(2, 1, "café · 180°C · 界", Rgb.White);
+```
+
+- **SM-02.** `Ascii` by itself retains strict ASCII. With `AsciiDecorationsOnly`, `Text` and text editors keep sanitized Unicode and its cell widths. Use `Set`, borders, pixel surfaces and ASCII UI labels for decoration. `DisplayText.Prefix(text, columns)` fits whole graphemes without a marker; `DisplayText.Truncate(text, width, asciiEllipsis: true)` changes only the generated suffix. Native images remain off in either ASCII mode. `Stage` propagates the policy to its canvas and layers.
+- **SM-03/04.** Custom fields that show no selection should map Shift+navigation to movement with `TextField.KeyMap`. Keep a visual window for the last presented string: `var view = Bidi.Layout(text).Window(width, cursor, Bidi.RightToLeft(text));`. Draw with `view.Draw(canvas, x, y, ink)`, highlight `view.CaretWidth` columns starting at `x + view.CaretColumn`, and pass `mouse.X - x` to `view.HitTest`. A negative hit indicates a clipped grapheme. Logical indices refer to sanitized UTF-16. `Direction.Logical` exercises the non-reordering fallback without ICU.
+- **SM-05.** `AutomaticImages` limits auto-detection, including positive Kitty reports. `Sixel` as an allowed transport still requires terminal support and fresh or configured geometry. `Image: "sixel"` explicitly forces it. Use `terminal.ActiveImageProtocol` for labels, `ImageGeometry.Fit` and placement decisions, and `terminal.Writer.ImagePixels` for the cell size. A null protocol means cells. `NativeImageProtocol.Select` alone is only a preference.
+- **SM-06/07/08/09.** Elapsed deadlines, operation-owned drafts, review authorization, theme names and CLI output contracts remain in Shofli. A confirm key or click is valid only for a presented proposal. The monochrome snapshot contract is UTF-8 without BOM, one LF per row, no ANSI.
+
 ## Validation sequence
 
 1. Build and test both production checkouts. Capture each Shofli scene at 40×16, 80×24, 132×42 and 266×69, `--time 9`, before editing. Record the time-sensitive history fixture on the same date.
-2. Exercise the migrated Shofli checkout first with sibling Masrah projects (`-p:UseMasrahSource=true`), then with `-p:MasrahVersion=<private build>` and a feed mapped to the candidate archives. Use `dotnet test --solution Shofli.slnx -c Release -p:CopilotSkipCliDownload=true --no-progress`. Set `SHOFLI_TEST_CLIP` to an approved local clip for the real Replay and FFmpeg integration test. Test the card with `dotnet test MoaidHathot.slnx -c Release`, and again with `-p:UseMasrahSource=true`.
-3. Set `SHOFLI_DLL` to the migrated `net11.0/shofli.dll` and run `node tools/terminal-tests/verify.mjs --shofli`. The offline path opens F5, switches mouse tracking twice, starts a demo, watches the filmstrip and navigates the verdict. Use `--tools` for Pulse and DevTools. On a machine with Edge installed, `MASRAH_BROWSER=msedge` selects it.
-4. For the local Windows run, 33 of 44 ANSI captures matched exactly. The other 11 differed in escape formatting/colors or block glyphs. Removing SGR and replacing each U+2580–259F glyph with one space preserved every row and all remaining glyph positions. This is a layout check, not pixel identity. Review the photo areas on physical terminals before rollout.
-5. Before publishing Shofli, pin a publicly available package with these APIs. Check the six target RIDs, both tool names, bundled Copilot runtime files, live review permissions, evidence linkage and cleanup using authorized material. Private package builds and the demo path alone do not verify that rollout.
+2. Use `dotnet test --solution Shofli.slnx -c Release -p:CopilotSkipCliDownload=true --no-progress` for the pinned packages. Repeat with `-p:UseMasrahSource=true` in the checkout next to Masrah. Set `SHOFLI_TEST_CLIP` to an approved local clip for the real Replay and FFmpeg integration test. Test the card with `dotnet test MoaidHathot.slnx -c Release`, and again with `-p:UseMasrahSource=true`.
+3. Set `SHOFLI_DLL` to the migrated `net11.0/shofli.dll` and run `node tools/terminal-tests/verify.mjs --shofli`. This exercises editing, resize, paused notices, settings, native graphics, navigation, Ask, export and terminal restoration. On a machine with Edge installed, `MASRAH_BROWSER=msedge` selects it.
+4. Set `SHOFLI_BASELINE_DLL` to the reference DLL and run `node tools/terminal-tests/compare-shofli.mjs`. This preserves every raw capture and compares all decoded cells, counting block or ASCII ramp substitutions and the intentional `Esc x` label separately. `--color none` deliberately drops legacy styles. Inspect `artifacts/shofli-comparison/diff.json` and the paired ANSI files.
+5. Build `tools/FrameProbe` in Release, then run `node tools/terminal-tests/measure-shofli.mjs --watches` separately from other loads. It records synchronized output intervals, key-to-decoded-text latency, idle CPU and output, and working sets after three complete offline watches. The Windows PTY needs ConPTY with synchronized updates. These are local measurements, not CI thresholds.
+6. **SM-01.** Pin a public package set and run an empty-cache package-only restore from an isolated checkout. Check the six target RIDs, both tool names, bundled Copilot runtime files, live review permissions, evidence linkage and cleanup using authorized material. Use `tools/smoke-test.ps1 -Full` in the Shofli checkout for both command names, specifying the corresponding package directory.
+7. On Windows, `./tools/capture-windows-terminal.ps1 -Scene shofli-candidate -ShofliDll $env:SHOFLI_DLL` captures both native filmstrip and verdict from an offline Windows Terminal demo. Use `-Scene shofli-original -ShofliDll $env:SHOFLI_BASELINE_DLL` for the reference.

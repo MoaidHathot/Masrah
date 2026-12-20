@@ -2,6 +2,10 @@ namespace Masrah;
 
 public enum ImageProtocol { Sixel, Kitty, ITerm2 }
 
+/// <summary>Transports allowed during automatic negotiation. Explicit image choices take precedence.</summary>
+[Flags]
+public enum ImageProtocols { None = 0, Sixel = 1, Kitty = 2, ITerm2 = 4, All = Sixel | Kitty | ITerm2 }
+
 public static class NativeImageProtocol
 {
     /// <summary>Sixel is still negotiated via terminal replies. Avoid sending APC or OSC through unknown multiplexers.</summary>
@@ -10,9 +14,29 @@ public static class NativeImageProtocol
         if (options.Image == "kitty") return ImageProtocol.Kitty;
         if (options.Image == "iterm") return ImageProtocol.ITerm2;
         if (options.Image != "auto" || !string.IsNullOrEmpty(environment("TMUX")) || !string.IsNullOrEmpty(environment("STY"))) return ImageProtocol.Sixel;
-        if (environment("TERM") == "xterm-kitty" && !string.IsNullOrEmpty(environment("KITTY_WINDOW_ID"))) return ImageProtocol.Kitty;
-        if (environment("TERM_PROGRAM") == "iTerm.app") return ImageProtocol.ITerm2;
+        if ((options.AutomaticImages & ImageProtocols.Kitty) != 0 && environment("TERM") == "xterm-kitty" && !string.IsNullOrEmpty(environment("KITTY_WINDOW_ID"))) return ImageProtocol.Kitty;
+        if ((options.AutomaticImages & ImageProtocols.ITerm2) != 0 && environment("TERM_PROGRAM") == "iTerm.app") return ImageProtocol.ITerm2;
         return ImageProtocol.Sixel;
+    }
+
+    internal static bool ProbeKitty(DisplayOptions options, Func<string, string?> environment) =>
+        options.Image == "auto" && (options.AutomaticImages & ImageProtocols.Kitty) != 0 &&
+        string.IsNullOrEmpty(environment("TMUX")) && string.IsNullOrEmpty(environment("STY"));
+
+    /// <summary>The actual transport for a frame, or null for cells. Unlike Select, this also checks reports and geometry.</summary>
+    public static ImageProtocol? Resolve(DisplayOptions options, TerminalCapabilities capabilities,
+        TerminalReports reports, Func<string, string?> environment)
+    {
+        if (!capabilities.Interactive || capabilities.Colors == ColorMode.None || capabilities.Ascii ||
+            options.Ascii || options.Plain || options.Image == "blocks") return null;
+        var protocol = Select(options, environment);
+        if (reports.KittyGraphics is bool supported && ProbeKitty(options, environment))
+        {
+            if (supported) return ImageProtocol.Kitty;
+            if (protocol == ImageProtocol.Kitty) protocol = ImageProtocol.Sixel;
+        }
+        if (protocol == ImageProtocol.Sixel && !reports.UseSixel(options, capabilities.Ascii)) return null;
+        return protocol;
     }
 
     internal static void Write(Utf8Buffer output, ImagePlacement placement, CellPixels cell, ImageProtocol protocol, int id)

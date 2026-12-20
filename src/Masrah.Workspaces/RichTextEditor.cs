@@ -65,7 +65,7 @@ public sealed class RichTextEditor(string id, int capacity = 131072) : Control(i
     public override bool Handle(InputEvent input, ControlContext context)
     {
         var area = context.Area;
-        Reflow(area.Width, context.Ascii);
+        Reflow(area.Width, context.StrictAscii);
         if (input is MouseInput { Kind: MouseKind.WheelDown or MouseKind.WheelUp } wheel)
         {
             FirstRow = Math.Clamp(FirstRow + (wheel.Kind == MouseKind.WheelDown ? 3 : -3), 0, Math.Max(0, lines.Count - area.Height));
@@ -94,7 +94,7 @@ public sealed class RichTextEditor(string id, int capacity = 131072) : Control(i
         if (area.IsEmpty) return;
         var state = Register(frame, area);
         frame.Semantics?.Describe(Id, Role.TextBox, Id, actions: SemanticAction.Click | SemanticAction.Edit | SemanticAction.Focus, value: Buffer.Text);
-        Reflow(area.Width, frame.Canvas.Ascii);
+        Reflow(area.Width, frame.Canvas.StrictAscii);
         var row = Current();
         if (follow) FirstRow = Math.Clamp(FirstRow, Math.Max(0, row + 1 - area.Height), row);
         FirstRow = Math.Min(FirstRow, Math.Max(0, lines.Count - area.Height));

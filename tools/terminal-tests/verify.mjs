@@ -22,7 +22,7 @@ const shot = name => page.locator('.xterm-screen').screenshot({ path: path.join(
 const text = () => page.evaluate(() => Array.from({ length: window.term.rows }, (_, i) =>
   window.term.buffer.active.getLine(window.term.buffer.active.baseY + i)?.translateToString(true) ?? '').join('\n'));
 const images = () => page.evaluate(() => window.images?.storageUsage ?? 0);
-let active, exit, queue, bytes, renderedBytes, packets;
+let active, exit, queue, bytes, renderedBytes, packets, otherGraphics, subscription;
 
 async function reset(cols, rows, native = false) {
   await page.evaluate(({ cols, rows, native }) => {
@@ -60,7 +60,7 @@ const wait = label => until(async () => (await text()).includes(label), label);
 
 async function start(scene, native = false, external = null, extraEnv = {}) {
   await reset(120, 40, native);
-  bytes = renderedBytes = packets = 0;
+  bytes = renderedBytes = packets = otherGraphics = 0;
   queue = Promise.resolve();
   const args = external ?? [dll, scene, '--duration', '35', '--fps', '20'];
   const proc = pty.spawn(dotnet, args, {
@@ -83,21 +83,22 @@ async function start(scene, native = false, external = null, extraEnv = {}) {
       }
     } finally { writing = false; }
   }
-  proc.onData(data => {
+  subscription = proc.onData(data => {
     bytes += Buffer.byteLength(data);
     const stream = prefix + data;
     packets += (stream.match(/\x1bP[0-9;]*q/g) ?? []).length;
-    prefix = stream.match(/\x1b(?:P[0-9;]*)?$/)?.[0] ?? '';
+    otherGraphics += (stream.match(/\x1b(?:_G|\]1337;)/g) ?? []).length;
+    prefix = stream.match(/\x1b(?:P[0-9;]*|_|\]\d*)?$/)?.[0] ?? '';
     pending += data;
     if (!writing) queue = drain();
   });
 }
-async function finish(key = 'q') {
+async function finish(key = 'q', allowed = [0]) {
   active?.write(key);
   const event = await Promise.race([exit, delay(8500, null, { ref: false }).then(() => { throw Error('Exit timeout'); })]);
   await queue;
   assert.equal(renderedBytes, bytes, 'The entire PTY stream reached the emulator');
-  assert.equal(event.exitCode, 0);
+  assert.ok(allowed.includes(event.exitCode), `unexpected exit code ${event.exitCode}`);
   assert.equal(await page.evaluate(() => window.term.buffer.active.type), 'normal');
 }
 
@@ -570,8 +571,92 @@ async function tooling() {
 async function shofli() {
   const assembly = process.env.SHOFLI_DLL;
   assert.ok(assembly, 'Set SHOFLI_DLL to the Masrah-based shofli.dll');
+  const paste = value => active.write(`\x1b[200~${value}\x1b[201~`);
+  const f5 = '\x1b[15~', down = '\x1b[B', right = '\x1b[C';
+  async function settings() {
+    active.write(f5);
+    await wait('Source');
+    active.write('\t\t\t');
+    await wait('ASCII art');
+  }
+  async function closeSettings() {
+    active.write(f5);
+    await until(async () => !(await text()).includes('ASCII art'), 'close settings');
+  }
+  async function resize(cols, rows) {
+    await page.evaluate(([cols,rows]) => window.term.resize(cols,rows),[cols,rows]);
+    active.resize(cols,rows);
+  }
+  async function restored() {
+    assert.equal(otherGraphics,0,'Shofli may only send Sixel');
+    assert.equal(await page.evaluate(() => window.term.modes.mouseTrackingMode),'none');
+    assert.equal(await page.evaluate(() => window.term.modes.bracketedPasteMode),false);
+  }
+  // No graphics reply. Even a Kitty or iTerm environment must not promote
+  // Shofli's automatic mode to an unrequested transport.
+  await start(null,false,[assembly,'--demo','--ascii','--no-motion','--color','truecolor'],{TERM_PROGRAM:'iTerm.app'});
+  await wait('GO WATCH IT');
+  active.write('\t\x15');
+  paste('مرحبا 12:34 café 180°C 界 e\u0301');
+  await wait('12:34');
+  for (const part of ['café','180°C','界','é']) assert.ok((await text()).normalize('NFC').includes(part),part);
+  assert.match((await text()).normalize('NFKC'),/[\u0600-\u06ff]/);
+  active.write('\x15');
+  paste('abcdef');
+  await wait('abcdef');
+  active.write('\x1b[1;2D'.repeat(3)+'X');
+  await wait('abcXdef');
+  active.write('\x01\x0b');
+  paste('ב'+'ג'.repeat(120)+'ד');
+  await wait('ד');
+  active.write('\x01');
+  await until(async()=>{const s=await text();return s.includes('ב')&&!s.includes('ד');},'logical Home');
+  active.write('\x05');
+  await until(async()=>{const s=await text();return !s.includes('ב')&&s.includes('ד');},'logical End');
+  active.write('\x14');
+  await wait('POPCORN');
+  const primary=await page.evaluate(()=>{
+    const t=window.term;
+    for(let y=0;y<t.rows;y++){
+      const line=t.buffer.active.getLine(y), at=line.translateToString().indexOf('POPCORN');
+      if(at>=0) return line.getCell(at).getFgColor();
+    }
+  });
+  assert.equal(primary,0xffd36e,'paused palette must be final on first paint');
+  active.write('\x1b[17~');
+  await wait('next watch');
+  await until(async()=>!(await text()).includes('next watch'),'notice must expire without input',6500);
+  const quiet=bytes;
+  await delay(350);
+  assert.equal(bytes,quiet,'idle redraw loop');
+  await settings();
+  await wait('Esc x');
+  active.write(down.repeat(2)+right);
+  await wait('Esc ×');
+  await wait('rows  ·  blocks');
+  for (const [cols,rows] of [[513,72],[601,72],[91,200],[32,15],[133,42]]) {
+    await resize(cols,rows);
+    await wait(cols===32?'Resize to 32 x 16':`${cols-1} columns x ${rows} rows`);
+  }
+  active.write(down.repeat(2)+'\x1b[D'.repeat(2));
+  await wait('none');
+  active.write(right.repeat(2));
+  await wait('truecolor');
+  await closeSettings();
+  active.write('\r');
+  await wait('stop watching');
+  active.write('\x1b');
+  await wait('Stopped watching');
+  active.write('\r');
+  await wait('stop watching');
+  assert.equal(packets,0);
+  await finish('\x03',[0,130]);
+  await restored();
+  console.log('PASS Shofli ASCII content, editing, RTL window, paused deadlines, image policy, resize and interruption');
   await start(null, true, [assembly, '--demo', '--fps', '18']);
   await wait('GO WATCH IT');
+  await resize(133,42);
+  await until(async () => (await text()).includes('GO WATCH IT') && bytes === renderedBytes, 'settled intake');
   await shot('shofli-intake');
   active.write('\x1b[15~');
   await wait('Source');
@@ -579,6 +664,7 @@ async function shofli() {
   await wait('ASCII art');
   active.write('\x1b[B'.repeat(6) + '\x1b[C');
   await until(() => page.evaluate(() => window.term.modes.mouseTrackingMode === 'none'), 'disable mouse live', 5000);
+  assert.ok(await page.evaluate(() => window.term.modes.bracketedPasteMode));
   active.write('\x1b[D');
   await until(() => page.evaluate(() => window.term.modes.mouseTrackingMode !== 'none'), 'restore mouse live', 5000);
   active.write('\x1b');
@@ -591,10 +677,56 @@ async function shofli() {
   await until(async () => (await text()).includes('KEY MOMENTS') && (await text()).includes('THE ANSWER'), 'verdict', 35000);
   await delay(1000);
   await shot('shofli-verdict');
+  const beforeIndex=packets;
+  await resize(267,69);
+  await wait('JUMP TO');
+  await until(async () => packets > beforeIndex + 1 && bytes === renderedBytes && await images() > 0,'native moment index');
+  await shot('shofli-moment-index');
+  await resize(133,42);
+  await until(async () => !(await text()).includes('JUMP TO') && (await text()).includes('KEY MOMENTS'), 'restored verdict');
   active.write('\x1b[C');
   await wait('Inside the hull');
+  active.write('v');
+  await wait('THE TRANSCRIPT');
+  paste('steam');
+  await wait('steam');
+  active.write('\x06');
+  await wait('FRAME BY FRAME');
+  await until(async () => bytes === renderedBytes && await images() > 0, 'native frame viewer');
+  await shot('shofli-frames');
+  active.write('v');
+  await wait('THE TRANSCRIPT');
+  active.write('\x1b');
+  await wait('KEY MOMENTS');
+  active.write('d');
+  await wait('Receipts.');
+  active.write('\x1b');
+  await wait('KEY MOMENTS');
+  await settings();
+  active.write(down.repeat(2)+right);
+  await wait('Esc x');
+  await closeSettings();
+  await wait('KEY MOMENTS');
+  const asciiPackets=packets;
+  active.write('a');
+  await wait('ASK SHOFLI');
+  paste('café 180°C 界');
+  await wait('café 180°C 界');
+  active.write('\r');
+  await wait('Demo answer');
+  await shot('shofli-ask-ascii');
+  assert.equal(packets,asciiPackets);
+  active.write('\x1b');
+  await wait('KEY MOMENTS');
+  active.write('s');
+  await wait('TAKE IT TO GO');
+  active.write('\t');
+  await wait('shofli.md');
+  active.write('\x1b');
+  await wait('KEY MOMENTS');
   await finish();
-  console.log('PASS Shofli offline intake, filmstrip, verdict, next moment and exit');
+  await restored();
+  console.log('PASS Shofli mouse reconfiguration, filmstrip, verdict, moment index, transcript, frames, evidence, Ask, export and exit');
 }
 
 try {
@@ -611,6 +743,7 @@ try {
   else if (process.argv.includes('--preview')) await previews();
   else await live();
 } finally {
+  subscription?.dispose();
   active?.kill();
   await queue?.catch(() => {});
   await browser.close();

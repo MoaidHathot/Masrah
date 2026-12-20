@@ -3,7 +3,11 @@ namespace Masrah;
 public readonly record struct ControlState(bool Focused, bool Hovered, bool Activated);
 
 /// <summary>Coordinates refer to the last completed draw. Index is the hit region's payload.</summary>
-public readonly record struct ControlContext(Rect Area, int Index, double Seconds, bool Ascii, bool Hit);
+public readonly record struct ControlContext(Rect Area, int Index, double Seconds, bool Ascii, bool Hit)
+{
+    public bool AsciiDecorationsOnly { get; init; }
+    public bool StrictAscii => Ascii && !AsciiDecorationsOnly;
+}
 
 /// <summary>Optional behavior for a focusable region. Return true to consume an event.</summary>
 public interface IControlInput
@@ -163,7 +167,7 @@ public sealed partial class FrameInput
         if (target.Handler is Control { CanFocus: false }) return modal;
         if (click && !modal) Focus(target.Id);
         var handled = target.Handler?.Handle(input, new(target.Area, index, seconds, canvas.Ascii,
-            input is MouseInput && Hovered == target.Id)) == true;
+            input is MouseInput && Hovered == target.Id) { AsciiDecorationsOnly = canvas.AsciiDecorationsOnly }) == true;
         if (target.Handler?.CapturesInput == true) Capture(target.Id);
         else if (modal)
         {

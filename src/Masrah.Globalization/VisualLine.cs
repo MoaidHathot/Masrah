@@ -7,26 +7,80 @@ namespace Masrah.Globalization;
 public readonly record struct VisualCluster(string Text, int LogicalIndex, int Column, int Width, bool Reversed);
 public readonly record struct TextRun(string Text, Rgb Color, CellStyle Style = CellStyle.None, string? Link = null);
 
+/// <summary>A clipped field projection. All columns, including mouse coordinates, are relative to the field.</summary>
+public readonly struct VisualWindow
+{
+    public VisualLine Line { get; }
+    public int Columns { get; }
+    public int Origin { get; }
+    public int CaretColumn { get; }
+    public int CaretWidth { get; }
+
+    internal VisualWindow(VisualLine line, int columns, int index, bool alignRight)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(columns);
+        Line = line;
+        Columns = columns;
+        int caret = line.ColumnAt(index);
+        CaretWidth = Math.Min(line.ClusterAt(caret)?.Width ?? 1, columns);
+        Origin = Math.Clamp(alignRight ? columns - line.Width : 0, -caret, columns - CaretWidth - caret);
+        CaretColumn = caret + Origin;
+    }
+
+    public void Draw(Canvas canvas, int x, int y, Rgb color) => Line.Draw(canvas, new Rect(x, y, Columns, 1), color, Origin);
+
+    /// <summary>Return a logical insertion offset, or -1 on the clipped half of a wide grapheme.</summary>
+    public int HitTest(int column)
+    {
+        int hit = Math.Clamp(column, 0, Columns - 1) - Origin;
+        // Alignment is independent of order. A right-aligned logical fallback
+        // still advances toward the right, even when the text is Hebrew.
+        if (hit < 0) return Line.ReorderedRtl ? Line.Length : 0;
+        if (hit >= Line.Width) return Line.ReorderedRtl ? 0 : Line.Length;
+        if (Line.ClusterAt(hit) is not { } item || item.Column + Origin < 0 || item.Column + Origin + item.Width > Columns)
+            return -1;
+        return item.LogicalIndex;
+    }
+}
+
 /// <summary>One sanitized line. Indices are UTF-16 offsets; columns are terminal cells.</summary>
 public sealed class VisualLine
 {
-    internal VisualLine(VisualCluster[] clusters, int width)
+    internal VisualLine(VisualCluster[] clusters, int width, int length, bool reorderedRtl)
     {
         Clusters = Array.AsReadOnly(clusters);
         Width = width;
+        Length = length;
+        ReorderedRtl = reorderedRtl;
     }
 
     public IReadOnlyList<VisualCluster> Clusters { get; }
     public int Width { get; }
+    public int Length { get; }
+    internal bool ReorderedRtl { get; }
+
+    public VisualWindow Window(int columns, int logicalIndex, bool alignRight) => new(this, columns, logicalIndex, alignRight);
+
+    internal VisualCluster? ClusterAt(int column)
+    {
+        if ((uint)column >= (uint)Width) return null;
+        int lo = 0, hi = Clusters.Count;
+        while (lo < hi)
+        {
+            int mid = lo + (hi - lo) / 2;
+            var item = Clusters[mid];
+            if (column < item.Column) hi = mid;
+            else if (column >= item.Column + item.Width) lo = mid + 1;
+            else return item;
+        }
+        return null;
+    }
 
     /// <summary>Origin of this line relative to a field, keeping the requested caret in view.
     /// Subtract this origin from the pointer column before calling HitTest.</summary>
     public int FieldOrigin(int columns, int logicalIndex, bool alignRight)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(columns);
-        int caret = ColumnAt(logicalIndex);
-        int origin = alignRight ? columns - Width : 0;
-        return Math.Clamp(origin, -caret, columns - 1 - caret);
+        return Window(columns, logicalIndex, alignRight).Origin;
     }
 
     /// <summary>Paint a visual line directly. Do not reorder clusters a second time through a canvas transform.</summary>
@@ -63,12 +117,7 @@ public sealed class VisualLine
         }
         finally { canvas.TextTransform = transform; }
     }
-    public int HitTest(int column)
-    {
-        foreach (var cluster in Clusters)
-            if (column >= cluster.Column && column < cluster.Column + cluster.Width) return cluster.LogicalIndex;
-        return -1;
-    }
+    public int HitTest(int column) => ClusterAt(column)?.LogicalIndex ?? -1;
 
     public int ColumnAt(int index)
     {
@@ -78,9 +127,11 @@ public sealed class VisualLine
             if (index >= cluster.LogicalIndex && index < cluster.LogicalIndex + cluster.Text.Length) return cluster.Column;
             if (cluster.LogicalIndex >= last.LogicalIndex) last = cluster;
         }
-        if (index == (last.Text?.Length ?? 0) + last.LogicalIndex)
-            return last.Column + (last.Reversed ? -1 : last.Width);
-        throw new ArgumentOutOfRangeException(nameof(index));
+        if (index != Length) throw new ArgumentOutOfRangeException(nameof(index));
+        if (!last.Reversed) return last.Column + last.Width;
+        // A reversed run may end next to a wide glyph from the preceding run.
+        // A terminal block cursor cannot start on its continuation cell.
+        return ClusterAt(last.Column - 1)?.Column ?? -1;
     }
 }
 
@@ -96,7 +147,7 @@ public static partial class Bidi
             ends[i] = logical.Length;
         }
         string text = logical.ToString();
-        var layout = Layout(text, direction, canvas.Ascii);
+        var layout = Layout(text, direction, canvas.StrictAscii);
         bool rtl = direction == Direction.RightToLeft || direction == Direction.Auto && RightToLeft(text);
         layout.Paint(canvas, row, rtl ? row.Width - layout.Width : 0, default, runs, ends);
         return layout;
@@ -123,7 +174,7 @@ public static partial class Bidi
         var starts = StringInfo.ParseCombiningCharacters(clean);
         var items = new VisualCluster[starts.Length];
         var positions = new int[items.Length];
-        var mapped = clean.Length > 0 && Icu.Value is { } api && Map(api, clean, direction, starts, positions, items);
+        var mapped = clean.Length > 0 && direction != Direction.Logical && Icu.Value is { } api && Map(api, clean, direction, starts, positions, items);
         if (mapped) Array.Sort(positions, items);
         int column = 0;
         for (int i = 0; i < items.Length; i++)
@@ -134,7 +185,8 @@ public static partial class Bidi
             items[i] = items[i] with { Column = column, Width = width };
             column += width;
         }
-        return new(items, column);
+        bool rtl = mapped && (direction == Direction.RightToLeft || direction == Direction.Auto && RightToLeft(clean));
+        return new(items, column, clean.Length, rtl);
     }
 
     private static bool Map(Api api, string clean, Direction direction, int[] starts, int[] positions, VisualCluster[] items)
