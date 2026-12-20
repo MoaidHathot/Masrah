@@ -7,6 +7,7 @@ public sealed record DisplayOptions(string Color = "auto", string Image = "auto"
 {
     public bool ExtendedReports { get; init; }
     public bool EnhancedKeyboard { get; init; }
+    public Viewport Viewport { get; init; } = Viewport.Default;
 }
 
 public sealed record TerminalCapabilities(ColorMode Colors, bool Interactive, bool Ascii,

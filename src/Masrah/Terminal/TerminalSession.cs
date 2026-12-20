@@ -71,17 +71,19 @@ public sealed class TerminalSession : IDisposable
         }
     }
 
-    public static (int Width, int Height) Size()
+    public static (int Width, int Height) Size() => Size(Viewport.Default);
+
+    public static (int Width, int Height) Size(Viewport viewport)
     {
         try
         {
             // Reserve the last column: a resize racing a write cannot trigger the
             // common bottom-right auto-wrap/scroll artifact at steady state.
-            return (Math.Clamp(Console.WindowWidth - 1, 1, 400), Math.Clamp(Console.WindowHeight, 1, 160));
+            return viewport.Measure(Console.WindowWidth, Console.WindowHeight);
         }
         catch (Exception ex) when (ex is IOException or PlatformNotSupportedException)
         {
-            return (79, 24);
+            return viewport.Measure(80, 24);
         }
     }
 

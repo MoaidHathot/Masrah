@@ -13,6 +13,7 @@ try
     var gallery = new Gallery(cli.Film, review);
     if (cli.List) { Console.WriteLine(gallery.List()); return 0; }
     var stage = gallery.Create(cli);
+    await using var inspection = cli.DevTools != null ? Inspection.Share(stage, cli.DevTools) : null;
     var caps = TerminalCapabilities.Detect(cli.Display);
     if (cli.Inspect) stage.Diagnostics.Inspecting = true;
     if (cli.ReplayPath != null)
@@ -102,6 +103,7 @@ namespace Masrah.Playground
         public int InlineRows { get; private set; }
         public string? Output { get; private set; }
         public string? RecordPath { get; private set; }
+        public string? DevTools { get; private set; }
         public bool RecordText { get; private set; }
         public string? ReplayPath { get; private set; }
         public int Width { get; private set; } = 120;
@@ -122,6 +124,7 @@ namespace Masrah.Playground
             --show-code                        Open the embedded C# source
             --xray                             Inspect changes and UTF-8 bytes
             --inspect                          F12 layout, input and timing inspector
+            --devtools name                    Share live frames with local masrah-devtools --attach name
             --probe --keyboard                 Extended capability queries / negotiate enhanced keys
             --linear                           Print semantic labels instead of a screen
             --inline rows                      Keyboard-only region in normal scrollback
@@ -184,6 +187,7 @@ namespace Masrah.Playground
                     case "--frames": cli.Frames = Count(1, 3600); cli.Snapshot = true; break;
                     case "--xray": cli.XRay = true; break;
                     case "--inspect": cli.Inspect = true; break;
+                    case "--devtools": cli.DevTools = Value(); break;
                     case "--probe": cli.Display = cli.Display with { ExtendedReports = true }; break;
                     case "--keyboard": cli.Display = cli.Display with { EnhancedKeyboard = true }; break;
                     case "--inline": cli.InlineRows = Count(1, 160); break;

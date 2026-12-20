@@ -11,10 +11,10 @@ public sealed class Terminal : IDisposable
     internal static void Release() => Volatile.Write(ref leased, 0);
     private bool disposed;
     private TerminalSession session;
-    private readonly DisplayOptions options;
+    private DisplayOptions options;
     private readonly TerminalReports reports = new();
     private readonly Stream output;
-    private readonly bool probe;
+    private bool probe;
     private (int Width, int Height) lastSize;
     private int revision = -1;
 
@@ -43,6 +43,8 @@ public sealed class Terminal : IDisposable
     public static Terminal? TryOpen(DisplayOptions? options = null)
     {
         options ??= new DisplayOptions(NoMouse: true);
+        if (options.Viewport == null || options.CellSize is { IsValid: false } || options.Fps is < 1 or > 240)
+            throw new ArgumentOutOfRangeException(nameof(options));
         var capabilities = TerminalCapabilities.Detect(options);
         if (!capabilities.Interactive) return null;
         Acquire();
@@ -71,24 +73,60 @@ public sealed class Terminal : IDisposable
         }
     }
 
+    /// <summary>Apply display settings between frames on the owner loop. The caller owns pacing.
+    /// Returns true when a fresh canvas should be drawn. Keyboard negotiation is session-scoped.</summary>
+    public bool Reconfigure(DisplayOptions value, double now)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        ArgumentNullException.ThrowIfNull(value);
+        if (value == options) return false;
+        if (value.Plain || value.CellSize is { IsValid: false } || value.Viewport is null || value.Fps is < 1 or > 240 ||
+            value.EnhancedKeyboard != options.EnhancedKeyboard || value.ExtendedReports != options.ExtendedReports)
+            throw new ArgumentException("Invalid live display settings or changed session mode.", nameof(value));
+        if (value == options with { Fps = value.Fps })
+        {
+            options = value;
+            return false;
+        }
+        var caps = TerminalCapabilities.Detect(value);
+        if (!caps.Interactive) throw new InvalidOperationException("Interactive terminal no longer available.");
+        if (value.NoMouse != options.NoMouse)
+            Console.Write(value.NoMouse ? "\x1b[?1006l\x1b[?1003l\x1b[?1000l" : TerminalSession.InputOn);
+        var wasProbing = probe;
+        probe = caps.Colors != ColorMode.None && !caps.Ascii && value.Image != "blocks";
+        var query = probe && (!wasProbing || options.Image != value.Image || options.CellSize != value.CellSize);
+        options = value;
+        Capabilities = caps;
+        Writer.Configure(caps, NativeImageProtocol.Select(value, Environment.GetEnvironmentVariable));
+        revision = -1;
+        Refresh(now, query);
+        return true;
+    }
+
     /// <summary>Pump input on the owner thread. Returns true for a resize or new capability report.</summary>
     public bool Poll(double now)
     {
+        ObjectDisposedException.ThrowIf(disposed, this);
         Input.Pump(now);
-        var size = TerminalSession.Size();
+        return Refresh(now, lastSize.Width == 0);
+    }
+
+    private bool Refresh(double now, bool query)
+    {
+        var size = TerminalSession.Size(options.Viewport);
         var resized = size != lastSize;
-        if (lastSize.Width == 0 && Input.ExtendedReports)
+        if (query && Input.ExtendedReports)
         {
             Input.ExpectReports(now + .35);
             Console.Write(TerminalReports.CapabilityQuery);
             if (options.ExtendedReports && probe && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TMUX"))
                 && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("STY"))) Console.Write(TerminalReports.GraphicsQuery);
         }
-        if (resized && probe)
+        if ((resized || query) && probe)
         {
             Input.ExpectReports(now + 0.35);
             reports.ExpectSizeReply();
-            Console.Write(lastSize.Width == 0 ? TerminalReports.Query : TerminalReports.SizeQuery);
+            Console.Write(query ? TerminalReports.Query : TerminalReports.SizeQuery);
         }
         lastSize = size;
         if (revision == reports.Revision) return resized;
@@ -115,6 +153,7 @@ public sealed class Terminal : IDisposable
 
     public RenderStats Present(Canvas canvas)
     {
+        ObjectDisposedException.ThrowIf(disposed, this);
         var update = Writer.RenderUtf8(canvas);
         if (Writer.EmittedNativeImage) session.RestoreSixelMode = Writer.RestoreSixelMode;
         if (!update.IsEmpty) output.Write(update);

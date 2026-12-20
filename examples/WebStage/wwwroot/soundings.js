@@ -47,9 +47,10 @@ const ocean = (() => {
     }
     return i;
   }
+  window.plate = {paths, gradient, glow};
   // Same path protocol as the live stage. Only invoked on a new subject,
   // placement or resolution, including when the animation clock is paused.
-  window.paintGuide = (packet, title, width, height, x, y, w, h, cols, rows) => {
+  window.paintGuide = (packet, title, width, height, x, y, w, h, cols, rows, subject) => {
     const card = document.getElementById('guide');
     card.hidden = !packet;
     if (!packet) return;
@@ -66,7 +67,8 @@ const ocean = (() => {
     paint.beginPath();
     paint.roundRect(0, 0, width, height, .8 * width / w);
     paint.clip();
-    paint.fillStyle = gradient(paint, 0, height, '#a2ebd9', '#1886a2');
+    paint.fillStyle = subject >= 10 ? (subject >= 13 ? gradient(paint,0,height,'#141038','#4067a5')
+      : gradient(paint,0,height,'#394281','#f78c68','#ffce7e')) : gradient(paint, 0, height, '#a2ebd9', '#1886a2');
     paint.fillRect(0, 0, width, height);
     const scale = Math.min(width/320, height/180);
     paint.translate((width-320*scale)/2, (height-180*scale)/2);

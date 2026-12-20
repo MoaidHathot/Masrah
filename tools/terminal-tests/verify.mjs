@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { gzipSync } from 'node:zlib';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -488,12 +490,97 @@ async function patchworkTour() {
   console.log('PASS Patchwork keyboard tour');
 }
 
+async function tooling() {
+  const pulse = path.join(root,'examples/Pulse/bin/Release/net10.0/Pulse.dll');
+  const tools = path.join(root,'tools/DevTools/bin/Release/net10.0/DevTools.dll');
+  const file = path.join(root,'artifacts/pulse-test.jsonl');
+  await rm(file,{force:true});
+  const started = performance.now();
+  await start(null,false,[pulse,'--record',file]);
+  await wait('Managed memory');
+  const readyMs = performance.now()-started;
+  await until(async () => (await readFile(file,'utf8')).trim().split('\n').length >= 2,'second runtime sample');
+  active.write('\x1bOQ');
+  await wait('HOLD');
+  const probe=path.join(root,'tools/FrameProbe/bin/Release/net10.0/FrameProbe.dll');
+  const idleResult=spawnSync(dotnet,[probe,'--idle',String(active.pid)],{encoding:'utf8',timeout:12000,env});
+  assert.equal(idleResult.status,0,idleResult.stderr);
+  const idle=JSON.parse(idleResult.stdout);
+  const latency = [];
+  for(let i=0;i<9;i++) {
+    const from=performance.now();
+    const response=new Promise(resolve=>{
+      const subscription=active.onData(()=>{subscription.dispose();resolve(performance.now()-from);});
+    });
+    active.write('\x1b[17~');
+    await wait(['Time suspended','Filter samples','Managed memory'][i%3]);
+    latency.push(await response);
+  }
+  await finish('\x1b');
+  await writeFile(path.join(root,'artifacts/terminal-performance.json'),JSON.stringify({readyMs,idle,inputToFirstOutputMs:latency},null,2));
+  await start(null,false,[pulse,'--replay',file]);
+  await wait('recording');
+  await wait('HOLD');
+  await finish('\x1b');
+  await start(null,false,[pulse,'--otlp',path.join(root,'examples/Pulse/sample.jsonl')]);
+  await wait('GET /forecast');
+  await wait('Cache warmed');
+  await wait('queue.depth');
+  await finish('\x1b');
+  const port=await new Promise((resolve,reject)=>{
+    const listener=createServer();
+    listener.once('error',reject);
+    listener.listen(0,'127.0.0.1',()=>{
+      const port=listener.address().port;
+      listener.close(()=>resolve(port));
+    });
+  });
+  await start(null,false,[pulse,'--listen',String(port)]);
+  await wait('OTLP :'+port);
+  const url=`http://127.0.0.1:${port}/v1/logs`;
+  assert.equal((await fetch(url,{method:'POST',body:'{}'})).status,415);
+  const log=JSON.stringify({resourceLogs:[{scopeLogs:[{logRecords:[{body:{stringValue:'sent over loopback'}}]}]}]});
+  assert.equal((await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Content-Encoding':'gzip'},body:gzipSync(log)})).status,200);
+  await wait('sent over loopback');
+  await finish('\x1b');
+  const pipe='test-'+process.pid;
+  await start(null,false,[dll,'station','--devtools',pipe,'--duration','45']);
+  await until(()=>renderedBytes>200,'live inspection target');
+  const result = spawnSync(dotnet,[tools,'--attach',pipe,'--snapshot'],{encoding:'utf8',timeout:15000,env});
+  assert.equal(result.status,0,result.stderr);
+  assert.match(result.stdout,/Application\s+\$app/);
+  const external=spawnSync(dotnet,[pulse,'--pid',String(active.pid),'--snapshot'],{encoding:'utf8',timeout:20000,env});
+  assert.equal(external.status,0,external.stderr);
+  assert.ok(external.stdout.includes(`PID ${active.pid}`));
+  assert.match(external.stdout,/Heap MiB [1-9]/);
+  await finish('\x1b');
+  await start(null,false,[tools,'forms']);
+  await wait('DEVTOOLS');
+  active.write('\x1b[C');
+  await wait('2/600');
+  active.write('s');
+  await wait('ASCII');
+  await finish('\x1b');
+  console.log('PASS Pulse runtime, EventPipe, recording, OTLP file and HTTP, DevTools live attachment, scrub and ASCII comparison');
+}
+
 async function shofli() {
   const assembly = process.env.SHOFLI_DLL;
   assert.ok(assembly, 'Set SHOFLI_DLL to the Masrah-based shofli.dll');
   await start(null, true, [assembly, '--demo', '--fps', '18']);
   await wait('GO WATCH IT');
   await shot('shofli-intake');
+  active.write('\x1b[15~');
+  await wait('Source');
+  active.write('\t\t\t');
+  await wait('ASCII art');
+  active.write('\x1b[B'.repeat(6) + '\x1b[C');
+  await until(() => page.evaluate(() => window.term.modes.mouseTrackingMode === 'none'), 'disable mouse live', 5000);
+  active.write('\x1b[D');
+  await until(() => page.evaluate(() => window.term.modes.mouseTrackingMode !== 'none'), 'restore mouse live', 5000);
+  active.write('\x1b');
+  await until(async () => !(await text()).includes('ASCII art'), 'close settings', 5000);
+  await wait('GO WATCH IT');
   active.write('\r');
   await wait('The Physics of Popcorn');
   await until(async () => (await text()).includes('so far') && packets > 2, 'watch filmstrip', 25000);
@@ -513,6 +600,7 @@ try {
   await page.addScriptTag({ path: require.resolve('@xterm/addon-image') });
   await page.exposeFunction('reply', data => active?.write(data));
   if (process.argv.includes('--shofli')) await shofli();
+  else if (process.argv.includes('--tools')) await tooling();
   else if (process.argv.includes('--patchwork-tour')) await patchworkTour();
   else if (process.argv.includes('--acre-preview')) await acrePreviews();
   else if (process.argv.includes('--prism-preview')) await prismPreviews();

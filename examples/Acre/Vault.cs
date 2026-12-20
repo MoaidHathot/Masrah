@@ -49,7 +49,11 @@ internal sealed partial class AcreArt
             // All inputs above are read-only for the duration of the shader pass.
             if (serial) pen.Surface.Shader(material);
             else pen.Surface.ParallelShader(material);
+            Details(pen, phase, travel, daylight, lamps);
+        }
 
+        internal static void Details(Sketch pen, float phase, float travel, float daylight, bool lamps)
+        {
             var art = new Plate(pen);
             art.Glow(0x47dce9, 160, Horizon, 22, .22f * daylight);
             for (var side = -1; side <= 1; side += 2)

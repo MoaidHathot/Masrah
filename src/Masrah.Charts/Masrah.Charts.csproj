@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><Description>Interactive time series, distributions and spatial plots for Masrah canvases.</Description></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../Masrah/Masrah.csproj" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="land.bin" LogicalName="Masrah.Charts.Land" /></ItemGroup>
+</Project>

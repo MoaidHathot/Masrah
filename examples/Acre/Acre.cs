@@ -5,8 +5,9 @@ namespace Masrah.Examples;
 public enum AcreStop { Tour = -1, Port, Khan, Tunnel }
 
 /// <summary>Lanterns of Acre: three illustrated views joined by an expanding stone arch.</summary>
-public sealed class Acre : Scene
+public sealed partial class Acre : Scene
 {
+    partial void Project(Frame f, AcreStop from, AcreStop to, float progress, float time, Vector2 pointer, ref bool rendered);
     private readonly Tabs views = Tabs.Create("acre-view").Options("1 Port", "2 Khan", "3 Tunnel");
     private readonly CommandPalette itinerary;
     private readonly Postcards cards = new();
@@ -114,15 +115,21 @@ public sealed class Acre : Scene
             views.SelectedIndex = (int)selected;
         }
         twilight = night.HasValue ? (night.Value ? 1 : 0) : (float)Easing.Smooth(Math.Clamp(Math.Min((t - 7.5) / 2, 20 - t), 0, 1));
-        if (art is null || art.Columns != width || art.Rows != rows) art = new(width, rows);
         var mouse = new Vector2((f.Input.MouseX + .5f) / width, (f.Input.MouseY + .5f) / rows);
         if (f.Input.Activated("acre-picture")) cards.Open(selected, mouse.X, mouse.Y);
         var pointer = cards.Visible || itinerary.IsOpen || !f.Bounds.Row(0, rows).Contains(f.Input.MouseX, f.Input.MouseY)
             ? new Vector2(-1) : mouse;
-        var picture = art.Draw(from, to, (float)Easing.Smooth(progress), (float)t, twilight, lamps, serial, pointer);
-        picture.Present(f.Canvas, 0, 0, f.Theme.Background);
+        bool projected = false;
+        var amount = (float)Easing.Smooth(progress);
+        Project(f, from, to, amount, (float)t, pointer, ref projected);
+        if (!projected)
+        {
+            if (art is null || art.Columns != width || art.Rows != rows) art = new(width, rows);
+            var picture = art.Draw(from, to, amount, (float)t, twilight, lamps, serial, pointer);
+            picture.Present(f.Canvas, 0, 0, f.Theme.Background);
+        }
         f.Canvas.Register(f.Bounds.Row(0, rows), "acre-picture");
-        Dock(f, width, rows);
+        Dock(f, width, rows, projected);
         cards.Draw(f, rows);
         f.Center(itinerary);
         if (!f.Paused) f.RequestNextFrame();
@@ -130,7 +137,7 @@ public sealed class Acre : Scene
         held = f.Paused;
     }
 
-    private void Dock(Frame f, int w, int y)
+    private void Dock(Frame f, int w, int y, bool projected)
     {
         var t = f.Theme;
         var left = w >= 96 ? 32 : 10;
@@ -143,11 +150,12 @@ public sealed class Acre : Scene
             f.Canvas.Text(w - 26, y, location, t.Accent, CellStyle.Bold);
         }
         if (w >= 60) f.Canvas.Text(w - 6, y, f.Paused ? "HOLD" : touring ? "TOUR" : "LIVE", t.Warning);
-        var keys = w >= 127 ? "Space hold   T tour   N night   L lanterns   G postcards   C commands   P shader   X x-ray   F stats   Esc exit"
+        var keys = projected ? "Space hold   T tour   N night   L lanterns   G postcards   C commands   X x-ray   F stats"
+            : w >= 127 ? "Space hold   T tour   N night   L lanterns   G postcards   C commands   P shader   X x-ray   F stats   Esc exit"
             : w >= 105 ? "Space hold  T tour  N night  L lamps  G postcards  C commands  P shader  X x-ray  F stats  Esc"
             : w >= 76 ? "Space hold   T tour   N night   L lamps   G postcards   C commands   Esc"
             : "Space hold  T tour  N night  L lamps  G";
         f.Text(f.Bounds.Row(y + 1).Inset(1, 0), keys, t.Muted);
-        if (w >= 105 && selected == AcreStop.Tunnel) f.Canvas.Text(w - 10, y + 1, serial ? "ORDERED" : "PARALLEL", t.Primary);
+        if (!projected && w >= 105 && selected == AcreStop.Tunnel) f.Canvas.Text(w - 10, y + 1, serial ? "ORDERED" : "PARALLEL", t.Primary);
     }
 }

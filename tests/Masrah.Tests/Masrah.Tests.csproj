@@ -14,6 +14,10 @@
     <ProjectReference Include="../../src/Masrah.Hosting/Masrah.Hosting.csproj" />
     <ProjectReference Include="../../src/Masrah.Mcp/Masrah.Mcp.csproj" />
     <ProjectReference Include="../../src/Masrah.Globalization/Masrah.Globalization.csproj" />
+    <ProjectReference Include="../../src/Masrah.Reactive/Masrah.Reactive.csproj" />
+    <ProjectReference Include="../../src/Masrah.Charts/Masrah.Charts.csproj" />
+    <ProjectReference Include="../../src/Masrah.Extensions.Hosting/Masrah.Extensions.Hosting.csproj" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
     <ProjectReference Include="../../src/Masrah.Imaging.Stb/Masrah.Imaging.Stb.csproj" />
     <ProjectReference Include="../../src/Masrah.Playground/Masrah.Playground.csproj" />
     <Using Include="Xunit" />

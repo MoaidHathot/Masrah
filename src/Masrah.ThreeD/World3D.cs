@@ -24,7 +24,7 @@ public readonly record struct Light(Vector3 Vector, Vector3 Color, bool Local)
 }
 
 /// <summary>Right-handed, Y up. Clips in homogeneous space before perspective divide. Z is 0 (near) to 1 (far).</summary>
-public sealed class World3D
+public sealed partial class World3D
 {
     public Camera3D Camera { get; } = new();
     public Vector3 Ambient { get; set; } = new(.2f);
@@ -33,22 +33,63 @@ public sealed class World3D
     public bool Wireframe { get; set; }
     private Mesh?[] hits = [];
     private int width;
-    private readonly record struct Corner(Vector4 Point, Vector2 UV);
+    public RgbImage? EnvironmentMap { get; set; }
+    public bool Skybox { get; set; }
+    public float FogDensity { get; set; }
+    public double Time { get; set; }
+    internal Action<int, float>? SampleAnimation { get; set; }
+    /// <summary>Set to a glTF animation index to sample it at Time seconds; -1 restores the bind pose.</summary>
+    public int Animation { get; set; } = -1;
+    /// <summary>Enable ray-tested directional shadows for small scenes. Cost scales with visible triangles.</summary>
+    public bool DirectionalShadows { get; set; }
+    private readonly List<(Vector3 A, Vector3 AB, Vector3 AC)> occluders = [];
+    public Vector3 FogColor { get; set; } = new(.6f, .7f, .8f);
+    private readonly record struct Corner(Vector4 Point, Vector2 UV, Vector3 World, Vector3 Attribute);
     private static readonly Vector4[] Planes = [new(1, 0, 0, 1), new(-1, 0, 0, 1), new(0, 1, 0, 1), new(0, -1, 0, 1), new(0, 0, 1, 0), new(0, 0, -1, 1)];
     public World3D Add(Mesh mesh) { Objects.Add(mesh); return this; }
     public World3D Add(Light light) { Lights.Add(light); return this; }
     public Mesh? Pick(int x, int y) => (uint)x < width && (uint)y < hits.Length / width ? hits[y * width + x] : null;
     public void Draw(PixelSurface surface, bool resetDepth = true)
     {
+        SampleAnimation?.Invoke(Animation, (float)Time);
         width = surface.Width;
         if (hits.Length != surface.Pixels.Length) hits = new Mesh?[surface.Pixels.Length];
         else Array.Clear(hits);
         if (resetDepth) Array.Fill(surface.Depth, float.PositiveInfinity);
         var camera = Camera.Projection((float)width / surface.Height);
+        if (resetDepth && Skybox && (EnvironmentMap != null || Atmosphere != null) && Matrix4x4.Invert(camera, out var inverse))
+        {
+            for (int y = 0; y < surface.Height; y++)
+            for (int x = 0; x < width; x++)
+            {
+                var ray = Vector4.Transform(new Vector4(2 * (x + .5f) / width - 1, 1 - 2 * (y + .5f) / surface.Height, 1, 1), inverse);
+                var direction = Vector3.Normalize(new Vector3(ray.X, ray.Y, ray.Z) / ray.W - Camera.Position);
+                surface.Pixels[y * width + x] = EnvironmentMap == null ? Atmosphere!.Sky(direction) : EnvironmentColor(direction);
+            }
+        }
         Span<Corner> polygon = stackalloc Corner[12];
         Span<Corner> scratch = stackalloc Corner[12];
+        occluders.Clear();
+        if (DirectionalShadows)
+        {
+            foreach (var mesh in Objects)
+            {
+                if (!InRange(mesh)) continue;
+                for (int i = 0; i < mesh.Indices.Length; i += 3)
+                {
+                    var a = Vector3.Transform(mesh.Vertices[mesh.Indices[i]].Position, mesh.Transform);
+                    var b = Vector3.Transform(mesh.Vertices[mesh.Indices[i + 1]].Position, mesh.Transform);
+                    var c = Vector3.Transform(mesh.Vertices[mesh.Indices[i + 2]].Position, mesh.Transform);
+                    occluders.Add((a, b - a, c - a));
+                }
+            }
+        }
         foreach (var obj in Objects)
         {
+            if (!InRange(obj)) continue;
+            if (obj.AnimateMaterial != null) obj.Surface = obj.AnimateMaterial(Time);
+            var normals = default(Matrix4x4);
+            if (obj.Surface.Shading != Shading.Flat && Matrix4x4.Invert(obj.Transform, out var inv)) normals = Matrix4x4.Transpose(inv);
             var vertices = obj.Vertices;
             var indices = obj.Indices;
             for (var i = 0; i < indices.Length; i += 3)
@@ -61,19 +102,60 @@ public sealed class World3D
                 var r = Vector3.Transform(c.Position, obj.Transform);
                 var normal = Vector3.Cross(q - p, r - p);
                 if (normal.LengthSquared() < 1e-14f) continue;
-                polygon[0] = new(Vector4.Transform(p, camera), a.UV);
-                polygon[1] = new(Vector4.Transform(q, camera), b.UV);
-                polygon[2] = new(Vector4.Transform(r, camera), c.UV);
+                if (obj.Surface.CullBackfaces && Vector3.Dot(normal, Camera.OrthographicHeight.HasValue ? Camera.Position - Camera.Target : Camera.Position - p) <= 0) continue;
+                normal = Vector3.Normalize(normal);
+                polygon[0] = Project(a, p, normal, normals, camera, obj.Surface);
+                polygon[1] = Project(b, q, normal, normals, camera, obj.Surface);
+                polygon[2] = Project(c, r, normal, normals, camera, obj.Surface);
                 var count = Clip(polygon, scratch);
                 if (count < 3) continue;
-                var color = Shade(obj.Surface, (p + q + r) / 3, Vector3.Normalize(normal));
+                var color = obj.Surface.Shading == Shading.Flat ? Shade(obj.Surface, (p + q + r) / 3, normal) : default;
                 for (var j = 1; j < count - 1; j++) Rasterize(surface, obj, polygon[0], polygon[j], polygon[j + 1], color);
             }
         }
     }
+    private bool InRange(Mesh mesh)
+    {
+        if (mesh.MinimumDistance == 0 && float.IsPositiveInfinity(mesh.MaximumDistance)) return true;
+        float distance = Vector3.Distance(Camera.Position, mesh.Transform.Translation);
+        return distance >= mesh.MinimumDistance && distance < mesh.MaximumDistance;
+    }
+
+    private bool Occluded(Vector3 origin, Vector3 direction)
+    {
+        foreach (var (a, ab, ac) in occluders)
+        {
+            var p = Vector3.Cross(direction, ac);
+            float det = Vector3.Dot(ab, p);
+            if (MathF.Abs(det) < 1e-7f) continue;
+            var t = origin - a;
+            float u = Vector3.Dot(t, p) / det;
+            if (u < 0 || u > 1) continue;
+            var q = Vector3.Cross(t, ab);
+            float v = Vector3.Dot(direction, q) / det;
+            if (v >= 0 && u + v <= 1 && Vector3.Dot(ac, q) / det > .0001f) return true;
+        }
+        return false;
+    }
+
+    private Corner Project(Vertex vertex, Vector3 p, Vector3 face, Matrix4x4 normals, Matrix4x4 camera, Material material)
+    {
+        var attribute = face;
+        if (material.Shading != Shading.Flat)
+        {
+            var n = Vector3.TransformNormal(vertex.Normal, normals);
+            if (n.LengthSquared() > 1e-14f) attribute = Vector3.Normalize(n);
+            if (material.Shading == Shading.Gouraud) attribute = Shade(material, p, attribute);
+        }
+        return new(Vector4.Transform(p, camera), vertex.UV, p, attribute);
+    }
+
+    private Vector3 EnvironmentColor(Vector3 direction) => EnvironmentMap!.Sample(
+        .5f + MathF.Atan2(direction.Z, direction.X) / MathF.Tau, MathF.Acos(Math.Clamp(direction.Y, -1, 1)) / MathF.PI);
+
     private Vector3 Shade(Material material, Vector3 center, Vector3 n)
     {
-        var eye = Vector3.Normalize(Camera.Position - center);
+        var eye = Vector3.Normalize(Camera.Position - (Camera.OrthographicHeight.HasValue ? Camera.Target : center));
         if (Vector3.Dot(n, eye) < 0) n = -n;
         var diffuse = Ambient;
         var specular = Vector3.Zero;
@@ -81,12 +163,16 @@ public sealed class World3D
         {
             var delta = light.Vector - center;
             var l = light.Local ? delta / Math.Max(1e-6f, delta.Length()) : -light.Vector;
+            if (DirectionalShadows && !light.Local && Occluded(center, l)) continue;
             var power = light.Local ? light.Color / (1 + delta.LengthSquared()) : light.Color;
             diffuse += power * Math.Max(0, Vector3.Dot(n, l));
             if (material.Specular > 0)
                 specular += power * MathF.Pow(Math.Max(0, Vector3.Dot(eye, Vector3.Reflect(-l, n))), 22) * material.Specular;
         }
-        return diffuse * material.Color.ToVector() + specular;
+        var color = diffuse * material.Color.ToVector() + specular;
+        if (EnvironmentMap != null && material.Reflectivity > 0)
+            color = Vector3.Lerp(color, EnvironmentColor(Vector3.Reflect(-eye, n)), Math.Min(1, material.Reflectivity));
+        return color;
     }
     private static int Clip(Span<Corner> polygon, Span<Corner> scratch)
     {
@@ -103,7 +189,8 @@ public sealed class World3D
                 if (da < 0 != db < 0)
                 {
                     var t = da / (da - db);
-                    scratch[written++] = new(Vector4.Lerp(a.Point, b.Point, t), Vector2.Lerp(a.UV, b.UV, t));
+                    scratch[written++] = new(Vector4.Lerp(a.Point, b.Point, t), Vector2.Lerp(a.UV, b.UV, t),
+                        Vector3.Lerp(a.World, b.World, t), Vector3.Lerp(a.Attribute, b.Attribute, t));
                 }
                 if (db >= 0) scratch[written++] = b;
                 (a, da) = (b, db);
@@ -129,6 +216,19 @@ public sealed class World3D
         var from = Vector3.Max(Vector3.Zero, Vector3.Min(u, Vector3.Min(v, w)));
         var to = Vector3.Min(new(s.Width, s.Height, 1), Vector3.Max(u, Vector3.Max(v, w)));
         var wire = Wireframe || mesh.Surface.Wireframe;
+        var material = mesh.Surface;
+        Vector3 tangent = default, bitangent = default;
+        if (material.NormalMap != null)
+        {
+            var du = b.UV - a.UV;
+            var dv = c.UV - a.UV;
+            var determinant = du.X * dv.Y - du.Y * dv.X;
+            if (Math.Abs(determinant) > 1e-9f)
+            {
+                tangent = ((b.World - a.World) * dv.Y - (c.World - a.World) * du.Y) / determinant;
+                bitangent = ((c.World - a.World) * du.X - (b.World - a.World) * dv.X) / determinant;
+            }
+        }
         var depth = s.Depth;
         for (var y = (int)from.Y; y < to.Y; y++)
             for (var x = (int)from.X; x < to.X; x++)
@@ -142,11 +242,27 @@ public sealed class World3D
                 var pixel = y * s.Width + x;
                 if (z >= depth[pixel]) continue;
                 var color = tint;
-                if (mesh.Surface.Texture is { } texture)
+                if (material.Texture != null || material.Shading != Shading.Flat || FogDensity > 0 || Atmosphere != null)
                 {
                     i /= a.Point.W; j /= b.Point.W; k /= c.Point.W;
-                    var uv = (i * a.UV + j * b.UV + k * c.UV) / (i + j + k);
-                    color *= texture.Sample(uv.X, uv.Y);
+                    var sum = i + j + k;
+                    var position = (i * a.World + j * b.World + k * c.World) / sum;
+                    var uv = (i * a.UV + j * b.UV + k * c.UV) / sum;
+                    if (material.Shading != Shading.Flat)
+                    {
+                        var value = (i * a.Attribute + j * b.Attribute + k * c.Attribute) / sum;
+                        var normal = value.LengthSquared() > 1e-14f ? Vector3.Normalize(value) : a.Attribute;
+                        color = material.Shading switch
+                        {
+                            Shading.Gouraud => value,
+                            Shading.MetallicRoughness => PhysicallyBased(material, position, normal, uv, tangent, bitangent),
+                            _ => Shade(material, position, normal)
+                        };
+                    }
+                    if (material.Shading != Shading.MetallicRoughness && material.Texture is { } texture)
+                        color *= texture.Sample(uv.X, uv.Y);
+                    if (FogDensity > 0) color = Vector3.Lerp(FogColor, color, MathF.Exp(-FogDensity * Vector3.Distance(Camera.Position, position)));
+                    if (Atmosphere is { } sky) color = sky.Scatter(Camera.Position, position, color);
                 }
                 depth[pixel] = z;
                 s.Pixels[pixel] = color;

@@ -1,0 +1,57 @@
+name: Deployment and runtime measurements
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  measure:
+    name: ${{ matrix.os }} · ${{ matrix.rid }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, rid: linux-x64 }
+          - { os: ubuntu-24.04-arm, rid: linux-arm64 }
+          - { os: macos-latest, rid: osx-arm64 }
+          - { os: windows-latest, rid: win-x64 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Check Native AOT and trimmed single-file executables
+        env:
+          RID: ${{ matrix.rid }}
+        shell: pwsh
+        run: |
+          foreach ($mode in 'aot','single') {
+            $flags = if ($mode -eq 'aot') { @('-p:PublishAot=true') } else { @('-p:PublishTrimmed=true','-p:PublishSingleFile=true') }
+            dotnet publish examples/HelloWorld -c Release -r $env:RID --self-contained true @flags --artifacts-path artifacts/build-$mode -o artifacts/$mode
+            if ($LASTEXITCODE) { throw "Publish failed: $mode" }
+            $greeting = & "./artifacts/$mode/HelloWorld"
+            if ($LASTEXITCODE -or ($greeting -join '') -notmatch 'Welcome to Masrah') { throw "Failed to launch: $mode" }
+          }
+      - name: Run the same IL on .NET 10 and 11
+        shell: pwsh
+        run: |
+          dotnet build tools/FrameProbe -c Release
+          if ($LASTEXITCODE) { throw 'Cannot build probe' }
+          foreach ($major in 10,11) {
+            $runtime = dotnet --list-runtimes | ForEach-Object { if ($_ -match "^Microsoft.NETCore.App ($major\.\d+\.\d+) ") { $Matches[1] } } | Select-Object -Last 1
+            if (!$runtime) { throw "Missing .NET $major" }
+            dotnet --fx-version $runtime tools/FrameProbe/bin/Release/net10.0/FrameProbe.dll --report artifacts/runtime-$major.json
+            if ($LASTEXITCODE) { throw "FrameProbe failed: $major" }
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: runtime-${{ matrix.rid }}
+          path: artifacts/runtime-*.json
+          retention-days: 60

@@ -5,14 +5,17 @@ namespace Masrah.Globalization;
 public enum Direction { Auto, LeftToRight, RightToLeft }
 
 /// <summary>For non-shaping terminals. Keep logical strings in controls and reorder only at final presentation.</summary>
-public static class Bidi
+public static partial class Bidi
 {
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate nint Open();
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void Close(nint handle);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void Set(nint handle, nint input, int length, byte level, nint embedding, ref int error);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int Write(nint handle, nint output, int capacity, ushort options, ref int error);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int Shape(nint input, int length, nint output, int capacity, uint options, ref int error);
-    private sealed record Api(Open Open, Close Close, Set Set, Write Write, Shape Shape);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int Index(nint handle, int logical, ref int error);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate byte Level(nint handle, int logical);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int Mirror(int codePoint);
+    private sealed record Api(Open Open, Close Close, Set Set, Write Write, Shape Shape, Index Index, Level Level, Mirror Mirror);
     private static readonly Lazy<Api?> Icu = new(Load);
     public static bool Available => Icu.Value != null;
 
@@ -31,8 +34,9 @@ public static class Bidi
                 T? Get<T>(string symbol) where T : Delegate => NativeLibrary.TryGetExport(lib, symbol + suffix, out var p)
                     ? Marshal.GetDelegateForFunctionPointer<T>(p) : null;
                 if (Get<Open>("ubidi_open") is { } open && Get<Close>("ubidi_close") is { } close &&
-                    Get<Set>("ubidi_setPara") is { } set && Get<Write>("ubidi_writeReordered") is { } write && Get<Shape>("u_shapeArabic") is { } shape)
-                    return new(open, close, set, write, shape); // keep the module loaded for the delegates' lifetime
+                    Get<Set>("ubidi_setPara") is { } set && Get<Write>("ubidi_writeReordered") is { } write && Get<Shape>("u_shapeArabic") is { } shape &&
+                    Get<Index>("ubidi_getVisualIndex") is { } index && Get<Level>("ubidi_getLevelAt") is { } level && Get<Mirror>("u_charMirror") is { } mirror)
+                    return new(open, close, set, write, shape, index, level, mirror); // keep the module loaded for the delegates' lifetime
             }
             NativeLibrary.Free(lib);
         }

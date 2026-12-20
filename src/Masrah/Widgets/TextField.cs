@@ -22,6 +22,8 @@ public sealed class TextField : IControlInput
     }
 
     public bool Multiline { get; }
+    /// <summary>Translate a key before built-in editing. Return null to leave it to the parent.</summary>
+    public Func<KeyInput, KeyInput?>? KeyMap { get; init; }
     public bool Masked { get; init; }
     public string Text { get; private set; } = "";
     public int Cursor { get; private set; }
@@ -110,6 +112,11 @@ public sealed class TextField : IControlInput
     public bool Handle(KeyInput key, double now)
     {
         if (key.Kind == KeyEventKind.Release) return false;
+        if (KeyMap is { } map)
+        {
+            if (map(key) is not { } mapped || mapped.Kind == KeyEventKind.Release) return false;
+            key = mapped;
+        }
         if (key.IsText && key.AssociatedText is { } text) { Insert(text, now); return true; }
         // Console.ReadKey delivers a supplementary character in two key events.
         // Only publish the complete scalar, including at the length limit.

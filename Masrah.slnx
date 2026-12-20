@@ -1,8 +1,15 @@
 <Solution>
+  <Folder Name="/tools/">
+    <Project Path="tools/DevTools/DevTools.csproj" />
+    <Project Path="tools/FrameProbe/FrameProbe.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/Masrah/Masrah.csproj" />
     <Project Path="src/Masrah.Elm/Masrah.Elm.csproj" />
     <Project Path="src/Masrah.Hosting/Masrah.Hosting.csproj" />
+    <Project Path="src/Masrah.Extensions.Hosting/Masrah.Extensions.Hosting.csproj" />
+    <Project Path="src/Masrah.Reactive/Masrah.Reactive.csproj" />
+    <Project Path="src/Masrah.Charts/Masrah.Charts.csproj" />
     <Project Path="src/Masrah.Analyzers/Masrah.Analyzers.csproj" />
     <Project Path="src/Masrah.Automation/Masrah.Automation.csproj" />
     <Project Path="src/Masrah.Mcp/Masrah.Mcp.csproj" />
@@ -24,6 +31,7 @@
     <Project Path="examples/Patchwork/Patchwork.csproj" />
     <Project Path="examples/PrismRelay/PrismRelay.csproj" />
     <Project Path="examples/Prompt/Prompt.csproj" />
+    <Project Path="examples/Pulse/Pulse.csproj" />
     <Project Path="examples/Soundings/Soundings.csproj" />
     <Project Path="examples/Studio/Studio.csproj" />
   </Folder>

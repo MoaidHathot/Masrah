@@ -121,13 +121,15 @@ public sealed partial class Stage
 
     public Stage WithDisplay(DisplayOptions value)
     {
-        if (value.Fps is < 1 or > 240 || value.CellSize is { IsValid: false }) throw new ArgumentOutOfRangeException(nameof(value));
+        ArgumentNullException.ThrowIfNull(value);
+        if (value.Fps is < 1 or > 240 || value.CellSize is { IsValid: false } || value.Viewport == null) throw new ArgumentOutOfRangeException(nameof(value));
         options = value;
         headless = TerminalCapabilities.Detect(value, false, false, false,
             key => key == "COLORTERM" ? "truecolor" : null) with
         { Interactive = false };
+        if (ReducedMotion != value.NoMotion || value.NoMotion) Paused = value.NoMotion;
         ReducedMotion = value.NoMotion;
-        Paused = ReducedMotion;
+        Invalidate();
         return this;
     }
     public Stage WithFrameRate(int fps)
@@ -248,7 +250,7 @@ public sealed partial class Stage
     internal void RequestFrame(string reason)
     {
         wantsFrame = true;
-        if (Diagnostics.Inspecting) Diagnostics.Requested(reason);
+        if (Diagnostics.Inspecting || Diagnostics.Profiling) Diagnostics.Requested(reason);
     }
     public void RedrawAfter(TimeSpan delay) => wakeAt = Math.Min(wakeAt, frame.Elapsed.TotalSeconds + delay.TotalSeconds);
 
@@ -295,7 +297,7 @@ public sealed partial class Stage
         if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(nameof(width));
         if (elapsed < last) throw new ArgumentOutOfRangeException(nameof(elapsed), "Time must advance monotonically.");
         Observer?.BeginFrame(width, height, elapsed, nativeImages, snapshot);
-        var watching = diagnostics && Diagnostics.Inspecting;
+        var watching = diagnostics && Diagnostics.Inspecting || Diagnostics.Profiling;
         if (watching && Input.Semantics == null) Input.Semantics = inspectorTree ??= new();
         else if (!watching && inspectorTree != null && ReferenceEquals(Input.Semantics, inspectorTree)) Input.Semantics = null;
         var startTick = watching ? Diagnostics.BeginTiming() : 0;
@@ -387,6 +389,7 @@ public sealed partial class Stage
         overlay?.Invoke(frame);
         if (frame.Input.Finish()) Invalidate();
         frame.Semantics?.Complete(frame.Input.Focused, frame.Input.Modal);
+        if (watching) Diagnostics.Measure(startTick, beforeDraw);
         FrameCompleted?.Invoke(frame);
         var result = frame.Canvas;
         if (transition is { } active)
@@ -397,7 +400,6 @@ public sealed partial class Stage
             result = composite;
             RequestNextFrame();
         }
-        if (watching) Diagnostics.Measure(startTick, beforeDraw);
         if (diagnostics) result = Diagnostics.Apply(result, frame, terminal);
         return result;
     }
@@ -491,7 +493,7 @@ public sealed partial class Stage
                     input.Pump(now.TotalSeconds);
                     events.Clear();
                     while (input.TryRead(out var e)) events.Add(e);
-                    var next = TerminalSession.Size();
+                    var next = TerminalSession.Size(options.Viewport);
                     if (size != next || events.Count != 0 || NeedsRedraw || (start + now).TotalSeconds >= wakeAt ||
                         wantsFrame && !Paused && pacer.IsDue(now.TotalSeconds))
                     {
@@ -513,6 +515,7 @@ public sealed partial class Stage
     {
         ReducedMotion = terminal.Capabilities.ReducedMotion;
         if (ReducedMotion) Paused = true;
+        var active = options;
         var pacer = new FramePacer(options.Fps);
         using var timer = FrameTimer.TryCreate();
         var clock = Stopwatch.StartNew();
@@ -520,10 +523,24 @@ public sealed partial class Stage
         Invalidate();
         while (!quit && !token.IsCancellationRequested && (duration is null || clock.Elapsed < duration))
         {
-            var now = clock.Elapsed;
+        var now = clock.Elapsed;
+            var priorSize = terminal.Size;
             var dirty = terminal.Poll(now.TotalSeconds);
+            if (!ReferenceEquals(active, options))
+            {
+                dirty |= terminal.Reconfigure(options, now.TotalSeconds);
+                if (active.Fps != options.Fps) pacer = new FramePacer(options.Fps);
+                ReducedMotion = terminal.Capabilities.ReducedMotion;
+                if (ReducedMotion) Paused = true;
+                active = options;
+            }
             events.Clear();
-            while (terminal.Input.TryRead(out var input)) events.Add(input);
+            // A pointer event belongs to the last presented layout, never to an
+            // unpainted resize or the previous mouse mode. Keep keyboard order.
+            bool ignorePointer = active.NoMouse || priorSize != terminal.Size;
+            if (ignorePointer) frame.Input.CancelPointer();
+            while (terminal.Input.TryRead(out var input))
+                if (!ignorePointer || input is not MouseInput) events.Add(input);
             if (dirty || events.Count != 0 || Volatile.Read(ref invalidated) != 0 || (now + start).TotalSeconds >= wakeAt
                 || wantsFrame && !Paused && pacer.IsDue(now.TotalSeconds))
             {

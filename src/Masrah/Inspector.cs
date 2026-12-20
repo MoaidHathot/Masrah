@@ -8,6 +8,10 @@ public sealed partial class Spotlight
     private readonly List<string> reasons = [];
     private int count, cursor;
     public bool Inspecting { get; set; }
+    /// <summary>Collect timings and routing information without drawing the inspector overlay.</summary>
+    public bool Profiling { get; set; }
+    private long allocationStart;
+    public long AllocatedBytes { get; private set; }
     public string? Selection { get; private set; }
     public string? InputRoute { get; internal set; }
     public IReadOnlyList<string> ActiveAnimations => reasons;
@@ -16,11 +20,18 @@ public sealed partial class Spotlight
     public TimeSpan EncodeTime { get; private set; }
     public void Select(string? id) => Selection = id;
     internal void Requested(string reason) { if (reasons.Count < 64 && !reasons.Contains(reason)) reasons.Add(reason); }
-    internal long BeginTiming() { reasons.Clear(); return Stopwatch.GetTimestamp(); }
+    internal long BeginTiming()
+    {
+        reasons.Clear();
+        InputRoute = null;
+        allocationStart = GC.GetAllocatedBytesForCurrentThread();
+        return Stopwatch.GetTimestamp();
+    }
     internal void Measure(long start, long draw)
     {
         UpdateTime = Stopwatch.GetElapsedTime(start, draw);
         DrawTime = Stopwatch.GetElapsedTime(draw);
+        AllocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocationStart;
         history[cursor] = (UpdateTime + DrawTime).TotalMilliseconds;
         cursor = (cursor + 1) % history.Length;
         count = Math.Min(history.Length, count + 1);

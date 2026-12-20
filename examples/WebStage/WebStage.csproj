@@ -8,6 +8,9 @@
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.16" PrivateAssets="all" />
     <ProjectReference Include="../../src/Masrah/Masrah.csproj" />
     <ProjectReference Include="../../src/Masrah.Hosting/Masrah.Hosting.csproj" />
+    <ProjectReference Include="../../src/Masrah.Charts/Masrah.Charts.csproj" />
+    <EmbeddedResource Include="ComponentGallery.cs" LogicalName="Components.cs" />
+    <Compile Include="../Acre/*.cs" Exclude="../Acre/Program.cs" />
     <Compile Include="../PrismRelay/*.cs;../Soundings/*.cs;../Shared/Plate.cs" Exclude="../PrismRelay/Program.cs;../Soundings/Program.cs" />
   </ItemGroup>
 </Project>

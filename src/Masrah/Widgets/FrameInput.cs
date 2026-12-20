@@ -102,6 +102,13 @@ public sealed partial class FrameInput
         Editing = false;
     }
 
+    internal void CancelPointer()
+    {
+        pointer = released = lastClick = Hovered = null;
+        MouseX = MouseY = -1;
+        down = twice = false;
+    }
+
     internal void Start()
     {
         keyEvents?.Clear();

@@ -65,9 +65,20 @@ public sealed class RgbImage
 
     public RgbImage Cover(int width, int height) => Resize(width, height, ImageFit.Cover);
 
+    /// <summary>Scale to fit within a box without adding matte pixels.</summary>
+    public RgbImage Fit(int width, int height)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        var scale = Math.Min((double)width / Width, (double)height / Height);
+        // Once the aspect-correct dimensions have been rounded, sample the entire
+        // source. Cover would silently discard the edges of a thin panorama.
+        return Resize(Math.Max(1, (int)Math.Round(Width * scale)), Math.Max(1, (int)Math.Round(Height * scale)), ImageFit.Stretch);
+    }
+
     public RgbImage Resize(int width, int height, ImageFit fit = ImageFit.Contain, Rgb matte = default)
     {
-        if (width is < 1 or > 4096 || height is < 1 or > 4096) throw new ArgumentOutOfRangeException();
+        if (width is < 1 or > ImageGeometry.RasterLimit || height is < 1 or > ImageGeometry.RasterLimit) throw new ArgumentOutOfRangeException();
         if (width == Width && height == Height) return this;
         var key = (width, height, fit, fit == ImageFit.Contain ? matte : default);
         lock (scaled)
@@ -101,6 +112,7 @@ public sealed class RgbImage
         {
             const int budget = 4 * 1024 * 1024;
             if (output.Length > budget) return result;
+            if (scaled.TryGetValue(key, out var existing)) return existing;
             if (scaled.Count >= 8 || retainedBytes + output.Length > budget)
             {
                 scaled.Clear();

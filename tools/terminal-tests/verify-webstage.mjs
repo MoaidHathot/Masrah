@@ -37,6 +37,36 @@ try {
   const status = page.getByRole('status');
   await status.filter({ hasText: 'Soundings' }).waitFor({ timeout: 15000 });
   await page.locator('#art').waitFor({state:'visible'});
+  await page.locator('#docs summary').click();
+  await page.locator('#demo').selectOption('SeriesChart');
+  await page.locator('#size').selectOption('72×16');
+  await page.locator('#theme').selectOption('Noir');
+  assert.match(await page.locator('#preview').textContent(), /Tide/);
+  assert.match(await page.locator('#source').textContent(), /Themes.Noir/);
+  await page.locator('#search').fill('Canvas.Text');
+  assert.match(await page.locator('#results').textContent(), /Canvas.Text/);
+  if (process.argv.includes('--site')) {
+    await page.locator('#package option').nth(19).waitFor({state:'attached'});
+    await page.locator('#search').fill('DataGrid');
+    assert.match(await page.locator('#results').textContent(), /Masrah.Workspaces/);
+    const demos=await page.locator('#demo option').allTextContents();
+    for (const demo of demos) {
+      await page.selectOption('#demo',demo);
+      assert.ok((await page.locator('#code').inputValue()).length>20,demo);
+      assert.ok((await page.locator('#preview').textContent()).trim(),demo);
+    }
+    const run = async code => {
+      await page.locator('#code').fill(code);
+      await page.locator('#runCode').click();
+      await page.waitForFunction(()=>!document.getElementById('runCode').disabled,undefined,{timeout:50000});
+      return page.locator('#feedback').textContent();
+    };
+    assert.equal(await run('f.Text(body, $"Lab {value + 7}", theme.Primary);'),'Rendered.');
+    assert.match(await page.locator('#preview').textContent(), /Lab 71/);
+    assert.match(await run('bad syntax !'), /CS\d+/);
+    await page.locator('#resetCode').click();
+  }
+  await page.locator('#docs summary').click();
   await page.getByRole('button', {name:'2 Waterline'}).click();
   assert.ok(await page.locator('#art').evaluate(c => c.width > 1500 && c.height === Math.round(c.width * 9 / 16)));
   if (process.argv.includes('--measure')) {
@@ -124,16 +154,95 @@ try {
   await terminal.press('g');
   await checkPrint('Orca');
   await page.selectOption('#rate','30');
+  await page.selectOption('#quality','auto');
+  await page.locator('#acre').click();
+  await status.filter({ hasText:'Lanterns of Acre' }).waitFor();
+  async function artwork(name, puzzle=false) {
+    assert.ok(await page.locator('#quality').isEnabled());
+    const art=page.locator('#art');
+    await art.waitFor({state:'visible'});
+    await page.waitForFunction(()=>{
+      const c=document.getElementById('art');
+      return document.getElementById('meter').textContent.startsWith(`${c.width} × ${c.height} `) &&
+        c.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data[2]>0;
+    });
+    const detail=await art.evaluate(c=>{
+      const s=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+      const colors=new Set();
+      for(let j=0;j<s.length;j+=68) colors.add(s[j]*65536+s[j+1]*256+s[j+2]);
+      return {width:c.width,height:c.height,colors:colors.size};
+    });
+    assert.equal(detail.height,Math.round(detail.width*(puzzle?2/3:9/16)));
+    assert.ok(detail.colors>80,`${name}: missing detail (${detail.colors} colors)`);
+    assert.equal(await terminal.evaluate(c=>c.getContext('2d').getImageData(c.width*.4,c.height*.5,1,1).data[3]),0);
+    if (process.argv.includes('--shots')) {
+      await mkdir(path.join(root,'artifacts/preview'),{recursive:true});
+      await page.locator('#screen').screenshot({path:path.join(root,`artifacts/preview/web-${name}.png`), scale:'css'});
+    }
+    return detail.width;
+  }
+  async function quality(name,puzzle) {
+    await page.selectOption('#quality','eco');
+    await page.waitForFunction(()=>document.getElementById('meter').textContent.includes('Paused'));
+    const small=await artwork(name+'-eco',puzzle);
+    await page.selectOption('#quality','native');
+    await page.waitForFunction(w=>document.getElementById('art').width>w,small);
+    const native=await artwork(name+'-native',puzzle);
+    await page.selectOption('#quality','cells');
+    await page.locator('#art').waitFor({state:'hidden'});
+    await page.selectOption('#quality','fine');
+    await page.locator('#art').waitFor({state:'visible'});
+    assert.ok(await artwork(name,puzzle)>native);
+  }
+  await page.setViewportSize({width:1300,height:920});
+  await page.getByRole('button', {name:'1 Port'}).click();
+  await page.getByRole('button',{name:'Pause'}).click();
+  await page.getByRole('button',{name:'Resume'}).waitFor();
+  await quality('acre-port',false);
+  await terminal.press('g');
+  await checkPrint('Old Port');
+  await terminal.press('g');
+  await page.getByRole('button', {name:'2 Khan'}).click();
+  await terminal.press('n');
+  await terminal.press('g');
+  await checkPrint('Khan al-Umdan');
+  await terminal.press('g');
+  await guide.waitFor({state:'hidden'});
+  await artwork('acre-khan');
+  await page.getByRole('button',{name:'3 Tunnel'}).click();
+  await terminal.press('g');
+  await checkPrint("Templars' Tunnel");
+  await terminal.press('g');
+  await guide.waitFor({state:'hidden'});
+  await artwork('acre-tunnel');
+  await page.selectOption('#quality','cells');
+  await page.locator('#gpu').click();
+  if (await page.locator('#gpu').isChecked()) {
+    await page.locator('#tiles').waitFor({state:'visible'});
+    await page.locator('#gpu').click();
+  } else assert.ok(await page.locator('#gpu').isDisabled());
   await page.locator('#game').click();
   await status.filter({ hasText: 'First light' }).waitFor();
   await guide.waitFor({state:'hidden'});
-  await page.keyboard.press('Space');
+  await page.getByRole('button',{name:'Pause'}).click();
+  await page.getByRole('button',{name:'Resume'}).waitFor();
+  await quality('relay',true);
+  await page.setViewportSize({width:870,height:610});
+  await page.waitForFunction(()=>document.getElementById('art').width<1800);
+  const bounds=await terminal.boundingBox();
+  await terminal.click({position:{x:bounds.width*63.5/120,y:bounds.height*28.5/40}});
   await status.filter({ hasText: 'Circuit online' }).waitFor();
+  await terminal.press('u');
+  await status.filter({hasText:/^First light$/}).waitFor();
+  await terminal.press('Space');
+  await status.filter({hasText:'Circuit online'}).waitFor();
   await page.keyboard.press('Enter');
   await status.filter({ hasText: 'Switchback' }).waitFor();
+  await page.locator('#bay').click();
+  await status.filter({hasText:'Soundings'}).waitFor();
   assert.ok(await page.locator('#terminal').evaluate(c => Math.abs(c.width-c.clientWidth*devicePixelRatio)<2));
   assert.deepEqual(errors, []);
-  console.log('PASS WebAssembly high DPI, six guide illustrations, popup occlusion, resize, hold, quality, switching, keyboard solve and next room');
+  console.log('PASS WebAssembly high DPI, guides, Acre views and postcards, paused quality, resize, pointer and keyboard relay solves');
 } finally {
   await browser.close();
   server.close();

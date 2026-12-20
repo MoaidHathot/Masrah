@@ -18,5 +18,8 @@
     <PackageReference Include="Masrah.Automation" Version="[$(MasrahVersion)]" />
     <PackageReference Include="Masrah.Elm" Version="[$(MasrahVersion)]" />
     <PackageReference Include="Masrah.Hosting" Version="[$(MasrahVersion)]" />
+    <PackageReference Include="Masrah.Extensions.Hosting" Version="[$(MasrahVersion)]" />
+    <PackageReference Include="Masrah.Reactive" Version="[$(MasrahVersion)]" />
+    <PackageReference Include="Masrah.Charts" Version="[$(MasrahVersion)]" />
   </ItemGroup>
 </Project>

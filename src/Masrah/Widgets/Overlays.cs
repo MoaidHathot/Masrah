@@ -63,6 +63,9 @@ public sealed class Dialog(string id, string title, string message) : Control(id
     public bool? Result { get; private set; }
     public string Message { get; set; } = message;
     public string ConfirmLabel { get; set; } = "OK";
+    /// <summary>Require an explicit key press or confirm click. Enter dismisses, even after navigation.</summary>
+    public ConsoleKey? ExplicitConfirmKey { get; init; }
+    public ConsoleKey? RejectKey { get; init; }
     public string CancelLabel { get; set; } = "Cancel";
     public override int Width => 52;
     public override int Height => 10;
@@ -82,7 +85,14 @@ public sealed class Dialog(string id, string title, string message) : Control(id
     {
         switch (input)
         {
+            case KeyInput { Kind: KeyEventKind.Release }: break;
             case KeyInput { Key: ConsoleKey.Escape }: Close(); break;
+            case KeyInput key when key.Key == RejectKey: Close(); break;
+            case KeyInput { Key: ConsoleKey.Enter } when ExplicitConfirmKey.HasValue: Close(); break;
+            case KeyInput key when ExplicitConfirmKey.HasValue:
+                if (key.Kind == KeyEventKind.Press && !key.Alt && !key.Control && key.Key == ExplicitConfirmKey &&
+                    (key.Flags & (KeyFlags.Super | KeyFlags.Meta | KeyFlags.Hyper | KeyFlags.Control | KeyFlags.Alt)) == 0) Close(true);
+                break;
             case KeyInput { Key: ConsoleKey.Tab or ConsoleKey.LeftArrow or ConsoleKey.RightArrow }: accept = !accept; break;
             case KeyInput { Key: ConsoleKey.Enter or ConsoleKey.Spacebar }: Close(accept); break;
             case MouseInput { Kind: MouseKind.Press, Button: 0 } when context.Hit: Close(context.Index == 0); break;

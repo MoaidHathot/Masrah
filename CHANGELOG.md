@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.5.0-alpha.1
+
+- Added live terminal settings, configurable viewport budgets, custom editor bindings, scroll reflow policies, explicit dialog confirmation, grapheme-level bidirectional layout and unpadded image fitting.
+- Added MasrahApp and optional Masrah.Reactive, Masrah.Extensions.Hosting and Masrah.Charts packages. Explore market data, spatial plots, offline maps and force-directed networks.
+- Added Masrah.Pulse with EventPipe process monitoring and a loopback OTLP/HTTP JSON receiver, and Masrah.DevTools with live opt-in local frame inspection, timing, replay scrubbing and comparisons.
+- WebStage renders Lanterns of Acre, its postcards and Prism Relay at display resolution with an adaptive option and terminal fallback. Try the WebAssembly component gallery, C# worker, API index and performance viewer.
+- Added creative brushes, SVG paths and transforms, skinning, morph targets, sparse glTF, GLB, cubic animation, metallic-roughness shading, atmosphere and environment maps.
+- Added frame-cost and terminal-latency reports in CI. See [application guide](docs/Applications.md) for commands and current constraints.
+
 ## 0.4.0-alpha.1
 
 - Added opt-in semantic trees, hierarchical test locators, real Patchwork row and checkbox interactions, semantic CLI output, failure artifacts and policy-controlled development automation over stdio MCP.

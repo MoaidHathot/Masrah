@@ -260,8 +260,8 @@ internal sealed class SixelCache<T>(Func<ReadOnlySpan<byte>, T> store)
 
     public T Encode(RgbImage image, int width, int height, Rgb matte, float radius, ImageFit fit)
     {
-        width = Math.Clamp(width, 1, 2048);
-        height = Math.Clamp(height, 1, 2048);
+        width = Math.Clamp(width, 1, ImageGeometry.SixelLimit);
+        height = Math.Clamp(height, 1, ImageGeometry.SixelLimit);
         radius = Math.Clamp(radius, 0, Math.Min(width, height) * 0.5f);
         var key = new Key(image.Id, width, height, matte, radius, fit);
         if (cache.TryGetValue(key, out var saved)) return saved;

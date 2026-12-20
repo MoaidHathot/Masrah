@@ -1,29 +1,63 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<base href="/"><title>Masrah / WebStage</title>
+<base href="./"><title>Masrah / WebStage</title>
 <link rel="icon" href="data:,">
 <link rel="preload" id="webassembly" />
 <script type="importmap"></script>
-<link rel="stylesheet" href="stage.css"></head>
+<link rel="stylesheet" href="stage.css"><link rel="stylesheet" href="guide.css"></head>
 <body><main>
   <header>
     <h1>Masrah <span lang="ar">مسرح</span></h1>
-    <nav aria-label="Exhibits"><button id="bay" aria-pressed="true">Soundings</button><button id="game" aria-pressed="false">Prism Relay</button></nav>
+    <nav aria-label="Exhibits"><button id="bay" aria-pressed="true">Soundings</button><button id="acre" aria-pressed="false">Lanterns of Acre</button><button id="game" aria-pressed="false">Prism Relay</button></nav>
     <div id="meter">.NET / WASM</div>
   </header>
   <section id="player">
     <div id="screen">
       <canvas id="art" aria-hidden="true"></canvas>
+      <canvas id="tiles" aria-hidden="true" hidden></canvas>
       <canvas id="guide" role="img" hidden></canvas>
       <canvas id="terminal" tabindex="0" aria-label="Interactive Masrah stage" aria-describedby="keys"></canvas>
     </div>
     <div id="transport">
       <strong role="status">Loading .NET…</strong>
-      <label>Quality <select id="quality"><option value="native">Native</option><option value="fine">Ultra</option><option value="eco">Economy</option><option value="cells">Terminal</option></select></label>
+      <label>Quality <select id="quality"><option value="native">Native</option><option value="auto">Adaptive</option><option value="fine">Ultra</option><option value="eco">Economy</option><option value="cells">Terminal</option></select></label>
       <label>Target <select id="rate"><option value="60">60 FPS</option><option value="30">30 FPS</option><option value="24">24 FPS</option><option value="120">120 FPS</option></select></label>
       <button id="pause">Pause</button><button id="full">Fullscreen</button>
+      <label><input type="checkbox" id="gpu"> WebGL blocks</label>
     </div>
   </section>
   <div id="actions"></div><p id="keys">Choose an exhibit, then focus the stage to use its keyboard controls.</p>
+  <details id="docs">
+    <summary>Developer guide · interactive examples</summary>
+    <nav><a href="#start">Start here</a><a href="#gallery">Gallery</a><a href="#reference">API reference</a><a href="#timing">Benchmarks</a><a href="https://github.com/MoaidHathot/Masrah/tree/v0.4.0-alpha.1/docs">0.4 guides</a></nav>
+    <h2 id="start">Your first scene</h2>
+    <p>Install the .NET 10 SDK or newer. Create a console project with <code>dotnet new console -n FirstScene</code>, enter its directory and add Masrah.Charts for the gallery examples. Paste the C# below into Program.cs and run <code>dotnet run</code>.</p>
+    <label>Package <select id="package"><option>Masrah.Charts</option></select></label>
+    <pre id="install">dotnet add package Masrah.Charts --version 0.5.0-alpha.1</pre>
+    <p>Create a Stage once. During each draw, use the supplied Frame to register controls and paint the canvas. Request another frame only while animating. The terminal writer sends the changes. For a live app, keep stateful controls outside the draw callback.</p>
+    <nav><a href="https://github.com/MoaidHathot/Masrah/blob/main/docs/Applications.md">Build a dashboard</a><a href="https://github.com/MoaidHathot/Masrah/blob/main/docs/Controls.md">Controls &amp; focus</a><a href="https://github.com/MoaidHathot/Masrah/blob/main/docs/Runtime.md">Runtime architecture</a><a href="https://github.com/MoaidHathot/Masrah/blob/main/docs/Creative.md">Creative tools</a></nav>
+    <h2 id="gallery">Component gallery</h2>
+    <div class="lab">
+      <label>Component <select id="demo"><option>Volume</option><option>Controls</option><option>Progress</option><option>SeriesChart</option><option>Gauge</option><option>Heatmap</option><option>Scatter</option><option>Waterfall</option><option>Histogram</option><option>Map</option><option>Network</option><option>OHLC</option><option>Gantt</option><option>Flame</option><option>Treemap</option><option>Graphics</option></select></label>
+      <label>Theme <select id="theme"><option>Matinee</option><option>Popcorn</option><option>Synthwave</option><option>Noir</option><option>Aurora</option></select></label>
+      <label>Viewport <select id="size"><option>40×10</option><option>72×16</option><option>100×24</option></select></label>
+      <label>Value <input id="value" type="range" value="64"></label>
+    </div>
+    <pre id="preview" aria-label="Live WebAssembly preview"></pre>
+    <section id="editor" hidden>
+      <label for="code">C# drawing body · available: f, c, theme, body and value</label>
+      <textarea id="code" rows="7" spellcheck="false" maxlength="16000"></textarea>
+      <div class="lab"><button id="runCode">Run C#</button><button id="resetCode">Reset</button><span id="feedback" aria-live="polite">Roslyn loads on first run. Code runs in your browser.</span></div>
+    </section>
+    <button id="copy">Copy C#</button><pre id="source"></pre>
+    <h2 id="reference">API reference</h2>
+    <label>Find a public API <input id="search" type="search" placeholder="Canvas, Field, Chart…"></label>
+    <div id="results"></div>
+    <h2 id="timing">Frame cost</h2>
+    <p>Compare median and tail render times on one machine. Load a FrameProbe report to see your own results.</p>
+    <input id="report" type="file" accept=".json" aria-label="FrameProbe JSON">
+    <div id="benchmarks"></div>
+  </details>
 </main>
-<script src="soundings.js"></script><script src="stage.js"></script><script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script></body></html>
+<script src="guide.js"></script><script src="blocks.js"></script>
+<script src="soundings.js"></script><script src="acre.js"></script><script src="relay.js"></script><script src="stage.js"></script><script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script></body></html>

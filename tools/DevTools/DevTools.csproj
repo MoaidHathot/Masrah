@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PackAsTool>true</PackAsTool>
+    <PackageId>Masrah.DevTools</PackageId>
+    <ToolCommandName>masrah-devtools</ToolCommandName>
+    <Description>Inspect semantic elements, frame costs and replay differences for Masrah Playground exhibits.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Masrah.Playground/Masrah.Playground.csproj" />
+    <ProjectReference Include="../../src/Masrah.Testing/Masrah.Testing.csproj" />
+  </ItemGroup>
+</Project>

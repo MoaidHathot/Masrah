@@ -57,7 +57,7 @@ public sealed partial class PrismRelay
 
     private static string Address(int i) => $"{(char)('A' + i % RelayBoard.Columns)}{i / RelayBoard.Columns + 1}";
 
-    private void DrawInterface(Frame f, Layout layout)
+    private void DrawInterface(Frame f, Layout layout, bool projected)
     {
         var c = f.Canvas;
         var g = layout.Grid;
@@ -68,7 +68,8 @@ public sealed partial class PrismRelay
             readout = new(Board, selected, hint, status, Complete);
         if (layout.Tall && !c.Ascii)
         {
-            PixelFont.Draw(c, g.X - 1, 0, "PRISM RELAY", Themes.Synthwave, 0, shadow: false);
+            if (!projected) PixelFont.Draw(c, g.X - 1, 0, "PRISM RELAY", Themes.Synthwave, 0, shadow: false);
+            else for (int row = 0; row < 5; row++) c.Row(row).Slice(g.X - 1, 66).Clear();
             c.Text(g.X + 67, 2, readout.Badge, color, CellStyle.Bold);
             c.Text(g.X + 67, 3, Board.Solved ? Board.Moves == Board.Par ? "PERFECT ROUTE" : "ROUTE COMPLETE"
                 : "Match every receiver color", Board.Solved ? Mint : Muted, maxWidth: c.Width - g.X - 68);
@@ -94,6 +95,11 @@ public sealed partial class PrismRelay
         {
             var tile = Board.Tile(i);
             var area = layout.Tile(i);
+            if (projected)
+            {
+                if (!Board.Solved && tile is '/' or '\\' or 'S' or 'Z') c.Register(area, Bench, i);
+                continue;
+            }
             var x = area.X + area.Width / 2;
             var y = area.Y + area.Height / 2;
             if (tile is '/' or '\\' or 'S' or 'Z')
@@ -140,7 +146,8 @@ public sealed partial class PrismRelay
         c.Text(g.X - 1, footer, message, Board.Solved ? Mint : Gold,
             CellStyle.Bold, c.Width - g.X + 1);
         if (Board.Solved) c.Register(new(g.X - 1, footer, message.Length, 1), Bench, NextButton);
-        var keys = c.Width >= 100 ? "Arrows/Tab move  Space turn  H hint  U undo  R reset  1-8 room  I rules  P hold  X x-ray  Esc exit"
+        var keys = projected ? "Arrows move   Space turn   H hint   U undo   R reset   1-8 room   I rules   P hold   X x-ray"
+            : c.Width >= 100 ? "Arrows/Tab move  Space turn  H hint  U undo  R reset  1-8 room  I rules  P hold  X x-ray  Esc exit"
             : c.Width >= 65 ? "Tab move  Space turn  H hint  U undo  R reset  I rules  1-8 room"
             : "Tab move  Space turn  I rules";
         c.Text(1, c.Height - 1, keys, Muted, maxWidth: c.Width - 1);

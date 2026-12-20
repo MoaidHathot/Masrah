@@ -4,6 +4,7 @@ namespace Masrah.Examples;
 public sealed partial class PrismRelay : Scene, IControlInput
 {
     private const string Bench = "relay";
+    partial void Project(Frame f, Layout layout, float time, float since, ref bool rendered);
     private const int LevelBase = 100;
     private const int HintButton = -1, UndoButton = -2, ResetButton = -3, NextButton = -4, RulesButton = -5;
     private RelayBoard? board;
@@ -191,15 +192,17 @@ public sealed partial class PrismRelay : Scene, IControlInput
         var time = (float)(f.Seconds % 15);
         var since = f.Paused ? 10f : (float)(f.Seconds - turnedAt);
         f.Input.Register(Bench, layout.Grid, this);
-        if (f.Canvas.Ascii || layout.TileHeight < 3 || layout.TileWidth < 6)
+        bool projected = false;
+        Project(f, layout, time, since, ref projected);
+        if (!projected && (f.Canvas.Ascii || layout.TileHeight < 3 || layout.TileWidth < 6))
             DrawSymbols(f, layout, time);
-        else
+        else if (!projected)
         {
             if (art is null || layout.Grid.Width != art.Width || layout.Grid.Height != art.Height)
                 art = new BenchArt(layout.TileWidth, layout.TileHeight);
             art.Draw(f, layout.Grid, Board, time, lastTurn, since);
         }
-        DrawInterface(f, layout);
+        DrawInterface(f, layout, projected);
         if (rules) DrawRules(f);
         if (!f.Paused && (film || !Board.Solved || since < 1.4f)) f.RequestNextFrame();
         if (!held && f.Paused) f.RedrawAfter(80.Milliseconds());

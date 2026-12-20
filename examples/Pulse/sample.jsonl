@@ -1,0 +1,3 @@
+{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"severityText":"INFO","body":{"stringValue":"Cache warmed"}}]}]}]}
+{"resourceSpans":[{"scopeSpans":[{"spans":[{"name":"GET /forecast","startTimeUnixNano":"1200000","endTimeUnixNano":"13700000"}]}]}]}
+{"resourceMetrics":[{"scopeMetrics":[{"metrics":[{"name":"queue.depth","gauge":{"dataPoints":[{"asInt":"4"},{"asInt":"12"},{"asInt":"7"},{"asInt":"10"},{"asInt":"2"}]}}]}]}]}

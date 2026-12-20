@@ -49,6 +49,16 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
     // Forces a complete repaint on the next frame (after a modal closes, for example).
     public void Invalidate() => previousWidth = -1;
 
+    // Keep the previous placements and Kitty IDs until RenderUtf8 can retire them.
+    internal void Configure(TerminalCapabilities capabilities, ImageProtocol protocol)
+    {
+        colors = capabilities.Colors;
+        hyperlinks = capabilities.Hyperlinks;
+        SynchronizedUpdates = capabilities.SynchronizedUpdates;
+        Protocol = protocol;
+        Invalidate();
+    }
+
     // Seed a diagnostic diff without re-encoding the prior frame. The target
     // owns its mutable history; only immutable image packets can be shared.
     internal void Remember(AnsiWriter source) => Remember(source.previous, source.previousWidth,

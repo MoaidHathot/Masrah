@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <WasmFingerprintDotnetJs>false</WasmFingerprintDotnetJs>
+    <PublishTrimmed>false</PublishTrimmed>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.3.0" />
+    <ProjectReference Include="../../src/Masrah.Charts/Masrah.Charts.csproj" />
+  </ItemGroup>
+  <!-- Ship only the compile-time reference assemblies needed by drawing examples.
+       The runtime uses Webcil files, which are not Roslyn metadata references. -->
+  <Target Name="DrawingReferences" BeforeTargets="PrepareResourceNames" DependsOnTargets="ResolveReferences">
+    <ItemGroup>
+      <_LabRef Include="@(ReferencePath)" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(Filename)', '^(Masrah(\.Charts)?|System\.(Runtime|Runtime\.Extensions|Collections|Linq|Numerics\.Vectors|Console|ObjectModel|Threading|Threading\.Tasks))$'))" />
+      <EmbeddedResource Include="@(_LabRef)" LogicalName="Lab.%(_LabRef.Filename).dll" WithCulture="false" Type="Non-Resx" />
+    </ItemGroup>
+  </Target>
+</Project>

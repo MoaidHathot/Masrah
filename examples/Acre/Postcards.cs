@@ -1,7 +1,8 @@
 namespace Masrah.Examples;
 
-internal sealed class Postcards
+internal sealed partial class Postcards
 {
+    partial void Project(Frame f, Rect area, int index, string title, ref bool rendered);
     private static readonly (string Title, string A, string B, string C)[] Places =
     [
         ("Old Port", "Acre, also called Akko or Akka,", "is a walled Mediterranean port.", "Fishing boats still use the harbor."),
@@ -48,7 +49,13 @@ internal sealed class Postcards
         f.Widget(place, panel.Row(0, 2));
         var index = place.SelectedIndex;
         var h = panel.Height - 9;
-        if (h > 0) f.Image(panel.Row(3, h), stamps[index] ??= AcreArt.Stamp(index));
+        if (h > 0)
+        {
+            var area = panel.Row(3, h);
+            bool projected = false;
+            Project(f, area, index, Places[index].Title, ref projected);
+            if (!projected) f.Image(area, stamps[index] ??= AcreArt.Stamp(index));
+        }
         var card = Places[index];
         f.Text(panel.Row(panel.Height - 5), card.A);
         f.Text(panel.Row(panel.Height - 4), card.B);
@@ -64,7 +71,18 @@ internal sealed partial class AcreArt
     public static RgbImage Stamp(int index)
     {
         var surface = new PixelSurface(160, 45);
-        var pen = new Sketch(surface);
+        DrawStamp(new Sketch(surface), index);
+        var bytes = new byte[3 * surface.Pixels.Length];
+        for (var i = 0; i < surface.Pixels.Length; i++)
+        {
+            var c = Rgb.FromVector(surface.Pixels[i]);
+            (bytes[i * 3], bytes[i * 3 + 1], bytes[i * 3 + 2]) = (c.R, c.G, c.B);
+        }
+        return new(surface.Width, surface.Height, bytes);
+    }
+
+    private static void DrawStamp(Sketch pen, int index)
+    {
         Sky(pen, index is 3 or 4, true);
         var a = new Plate(pen);
         a.Bar(0x0c5169, 0, 142, 320, 38);
@@ -86,12 +104,5 @@ internal sealed partial class AcreArt
         for (var i = 0; i < 180; i += 10) { a.Bar(paper, 0, i, 7, 7); a.Bar(paper, 313, i, 7, 7); }
         a.Bar(paper, 5, 5, 310, 6); a.Bar(paper, 5, 169, 310, 6);
         a.Bar(paper, 5, 5, 6, 170); a.Bar(paper, 309, 5, 6, 170);
-        var bytes = new byte[3 * surface.Pixels.Length];
-        for (var i = 0; i < surface.Pixels.Length; i++)
-        {
-            var c = Rgb.FromVector(surface.Pixels[i]);
-            (bytes[i * 3], bytes[i * 3 + 1], bytes[i * 3 + 2]) = (c.R, c.G, c.B);
-        }
-        return new(surface.Width, surface.Height, bytes);
     }
 }

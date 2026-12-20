@@ -6,6 +6,8 @@ using Masrah.ThreeD;
 using Masrah.Workspaces;
 using Masrah.Export;
 using Masrah.Globalization;
+using Masrah.Charts;
+using Masrah.Reactive;
 
 var data = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGP4z8DA8J8BAAf/Af8Bf4mnAAAAAElFTkSuQmCC");
 var photo = StbImage.TryDecode(data) ?? throw new Exception("PNG decode failed.");
@@ -41,6 +43,17 @@ test.Click("captions");
 test.Click("submit");
 if (form.Result?.Text("mode") != "Evening" || !form.Result.Flag("captions")) throw new Exception("Incorrect form submission.");
 Console.WriteLine("Package-only consumer passed: PNG, native image diff, controls and validated form.");
+var location = State.Create("Harbor");
+using var caption = State.Compute(() => location.Value.ToUpperInvariant());
+var map = new GeoMap();
+var dashboard = MasrahApp.Create().Title("Map").PageView("coast", "Coast", (f, area) =>
+{
+    f.Text(area.Row(0), caption.Value);
+    map.Draw(f.Canvas, area.Below(1), f.Theme.Background, f.Theme.Primary);
+});
+var ui = StageTest.Create(dashboard.Build());
+ui.ExpectVisible("HARBOR");
+Console.WriteLine("Package-only consumer passed: app shell, tracked state and embedded coastlines.");
 var surface = new PixelSurface(32, 16);
 var world = new World3D().Add(Mesh.Cube());
 world.Draw(surface);

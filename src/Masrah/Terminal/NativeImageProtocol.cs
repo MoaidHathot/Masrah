@@ -17,8 +17,8 @@ public static class NativeImageProtocol
 
     internal static void Write(Utf8Buffer output, ImagePlacement placement, CellPixels cell, ImageProtocol protocol, int id)
     {
-        var w = Math.Min(4096, placement.Columns * cell.Width);
-        var h = Math.Min(4096, placement.Rows * cell.Height);
+        var w = Math.Min(ImageGeometry.RasterLimit, placement.Columns * cell.Width);
+        var h = Math.Min(ImageGeometry.RasterLimit, placement.Rows * cell.Height);
         var image = placement.Image.Resize(w, h, placement.Fit, placement.Matte);
         var radius = Math.Min(Math.Min(w, h) * .5f, Math.Min(cell.Width, cell.Height) * placement.CornerRadius);
         if (radius > 0)

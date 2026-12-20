@@ -67,6 +67,13 @@ jobs:
       - name: Install the tool and run an app using the packed libraries
         shell: pwsh
         run: ./tools/smoke-test.ps1
+      - name: Record frame costs, wire volume, package and image budgets
+        run: dotnet run --project tools/FrameProbe -c Release -- --report artifacts/performance.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: performance-${{ matrix.os }}
+          path: artifacts/performance.json
+          retention-days: 60
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
@@ -82,14 +89,22 @@ jobs:
       - name: Verify live input, resizing, X-ray, Sixel and exit
         working-directory: tools/terminal-tests
         run: npm test
+      - name: Exercise Pulse and DevTools under a PTY
+        run: node tools/terminal-tests/verify.mjs --tools
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: terminal-performance-${{ matrix.os }}
+          path: artifacts/terminal-performance.json
+          retention-days: 60
       - name: Capture all Playground exhibits
         working-directory: tools/terminal-tests
         run: npm run preview
       - name: Publish and exercise the WebAssembly example
         if: matrix.os == 'ubuntu-latest'
+        shell: pwsh
         run: |
-          dotnet publish examples/WebStage -c Release -o artifacts/webstage
-          node tools/terminal-tests/verify-webstage.mjs
+          ./tools/build-site.ps1 -SkipBuild
+          node tools/terminal-tests/verify-webstage.mjs --site
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

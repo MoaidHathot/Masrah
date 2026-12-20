@@ -70,6 +70,8 @@ public sealed partial class Canvas
     public bool MergeBorders { get; set; }
     /// <summary>Optional per-canvas override for ambiguous and emoji widths. Return 0, 1 or 2.</summary>
     public Func<string, int>? WidthPolicy { get; set; }
+    /// <summary>Optional final transformation of logical text, e.g. Bidi.ForTerminal.</summary>
+    public Func<string, string>? TextTransform { get; set; }
     public bool NativeImages { get; set; }
     public List<ImagePlacement> Images { get; } = [];
     public List<Hotspot> Hotspots { get; } = [];
@@ -192,6 +194,7 @@ public sealed partial class Canvas
     {
         if (string.IsNullOrEmpty(text) || maxWidth <= 0)
             return 0;
+        if (TextTransform is not null) text = TextTransform(text);
         var limit = (int)Math.Min(int.MaxValue, (long)x + maxWidth);
         var start = x;
         if (DisplayText.IsSimple(text))

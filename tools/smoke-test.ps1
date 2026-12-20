@@ -25,9 +25,9 @@ try {
             $meta = $xml.package.metadata
             if ($meta.id -cne $id -or $meta.version -cne $Version) { throw "Invalid identity: $file" }
             if (!$zip.GetEntry('README.md') -or !$zip.GetEntry('LICENSE')) { throw "Missing package docs: $id" }
-            if ($id -eq 'Masrah.Playground') {
+            if ($id -in 'Masrah.Playground','Masrah.DevTools','Masrah.Pulse') {
                 if (!$zip.GetEntry('tools/net10.0/any/Masrah.dll') -or !$zip.GetEntry('tools/net10.0/any/DotnetToolSettings.xml')) {
-                    throw 'Incomplete playground tool'
+                    throw "Incomplete tool: $id"
                 }
             } elseif ($id -eq 'Masrah.Analyzers') {
                 if (!$zip.GetEntry('analyzers/dotnet/cs/Masrah.Analyzers.dll')) { throw 'Missing compiler analyzer' }
@@ -41,6 +41,13 @@ try {
     & dotnet tool install Masrah.Playground --version $Version --tool-path $tool --source $Feed --no-http-cache
     if ($LASTEXITCODE) { throw 'Tool installation failed.' }
     $exe = Join-Path $tool $(if ($IsWindows) { 'masrah.exe' } else { 'masrah' })
+    foreach ($item in @(@('Masrah.Pulse','pulse','PULSE'), @('Masrah.DevTools','masrah-devtools','DEVTOOLS'))) {
+        & dotnet tool install $item[0] --version $Version --tool-path $tool --source $Feed --no-http-cache
+        if ($LASTEXITCODE) { throw "Tool installation failed: $($item[0])" }
+        $app = Join-Path $tool ($item[1] + $(if ($IsWindows) { '.exe' } else { '' }))
+        $screen = & $app --snapshot
+        if ($LASTEXITCODE -or ($screen -join "`n") -notmatch $item[2]) { throw "Snapshot failed: $app" }
+    }
     $list = & $exe --list
     if ($LASTEXITCODE -or @($list).Count -ne 31 -or $list[0] -notmatch '^soundings\s') { throw 'Unexpected gallery contents.' }
     $turntable = & $exe turntable --ascii --plain --tree

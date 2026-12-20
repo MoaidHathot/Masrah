@@ -50,9 +50,17 @@ public static class Widgets
     public static void Backdrop(Canvas c, Theme theme, double time, bool snapshot)
     {
         c.Clear(theme.Background);
+        Backdrop(c, theme, time, snapshot, default);
+    }
+
+    /// <summary>Paint just the margins of an existing canvas, preserving the excluded area.</summary>
+    public static void Backdrop(Canvas c, Theme theme, double time, bool snapshot, Rect exclude)
+    {
+        exclude = exclude.Intersect(c.Bounds);
         for (var y = 0; y < c.Height; y++)
         for (var x = 0; x < c.Width; x++)
         {
+            if (exclude.Contains(x, y)) { x = exclude.Right - 1; continue; }
             var u = x / (double)c.Width;
             var v = y / (double)c.Height;
             var band = Math.Exp(-Math.Pow(u - v * 0.34 - 0.15 - Math.Sin(time * 0.12) * 0.06, 2) * 55);
@@ -65,6 +73,7 @@ public static class Widgets
         {
             var x = (i * 71 + 13) % c.Width;
             var y = (i * i * 7 + 5) % c.Height;
+            if (exclude.Contains(x, y)) continue;
             var sparkle = snapshot ? 0.3 : 0.18 + Math.Round((Math.Sin(time * 0.7 + i) + 1) * 2) / 4 * 0.3;
             c.Set(x, y, i % 9 == 0 ? '+' : c.Ascii ? '.' : '·', Rgb.Lerp(theme.Background, theme.Secondary, sparkle));
         }
@@ -117,9 +126,9 @@ public static class Widgets
     {
         var border = focused ? theme.Primary : hovered ? Rgb.Lerp(theme.Muted, theme.Primary, 0.5) : Rgb.Lerp(paper, theme.Muted, 0.6);
         if (!valid) border = theme.Danger;
-        c.Text(area.X, area.Y, label, focused ? theme.Primary : theme.Muted, CellStyle.Bold);
-        if (hint is not null)
-            c.Text(area.X + label.Length + 2, area.Y, hint, theme.Muted, CellStyle.Italic);
+        c.Text(area.X, area.Y, label, focused ? theme.Primary : theme.Muted, CellStyle.Bold, area.Width);
+        if (hint is not null && DisplayText.Width(label) + 2 + DisplayText.Width(hint) <= area.Width)
+            c.Text(area.X + DisplayText.Width(label) + 2, area.Y, hint, theme.Muted, CellStyle.Italic);
         var box = new Rect(area.X, area.Y + 1, area.Width, field.Multiline ? Math.Max(3, area.Height - 1) : 3);
         c.Box(box, border, Rgb.Lerp(paper, theme.Background, focused ? 0.55 : 0.35), focused ? BoxStyle.Heavy : BoxStyle.Rounded);
         var inner = box.Width - 4;

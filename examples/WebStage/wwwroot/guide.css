@@ -1,0 +1,19 @@
+#docs { margin:2rem 0; padding:1.2rem; border:1px solid #354454; border-radius:12px; color:#d4e1ed; line-height:1.6 }
+#docs summary { font-size:1.2rem; cursor:pointer; color:#84f1d1 }
+#docs a { color:#99d7ff }
+#docs pre { background:#09111b; padding:1rem; overflow:auto; font:14px/1.5 monospace }
+#docs #preview { line-height:1.15; font-size:clamp(8px,1.3vw,16px) }
+#docs .lab { display:flex; flex-wrap:wrap; gap:1rem }
+#docs input { accent-color:#84f1d1; max-width:100% }
+#results code { display:block; padding:.25rem; overflow-wrap:anywhere }
+#docs nav { gap:1.2rem; margin-top:1rem; font-size:.95rem }
+#docs h2 { margin-top:2rem; color:var(--a); font-size:1.3rem }
+#docs #preview { line-height:1.04; min-height:8rem; border-radius:8px }
+#editor { padding-bottom:1rem }
+#code { box-sizing:border-box; color:#e6faff; background:#051321; border:1px solid var(--line); width:100%; resize:vertical; border-radius:8px; padding:1rem; font:15px/1.45 Consolas,monospace; tab-size:4 }
+#runCode { color:#06121e; background:var(--a); font-weight:700 }
+#feedback { white-space:pre-wrap; overflow-wrap:anywhere; font-size:.92rem }
+#results { max-height:22rem; overflow:auto; margin-top:.7rem }
+#results code:nth-child(odd) { background:#0d1b2b }
+#results small { color:#86adb9; margin-right:.75rem }
+#search { width:28rem; padding:.6rem; background:#09111b; border:1px solid var(--line); border-radius:6px; color:white }

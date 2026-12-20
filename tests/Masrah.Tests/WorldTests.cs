@@ -6,6 +6,35 @@ namespace Masrah.Tests;
 public class WorldTests
 {
     [Fact]
+    public void AnimatedSkinInterpolatesParentAndRestoresBindPose()
+    {
+        const string json = """
+        {"asset":{"version":"2.0"},"scenes":[{"nodes":[0,1]}],"nodes":[{"mesh":0,"skin":0},{}],
+         "meshes":[{"primitives":[{"attributes":{"POSITION":0,"JOINTS_0":1,"WEIGHTS_0":2}}]}],
+         "skins":[{"joints":[1]}],"animations":[{"samplers":[{"input":3,"output":4}],
+         "channels":[{"sampler":0,"target":{"node":1,"path":"translation"}}]}],
+         "bufferViews":[{"buffer":0,"byteLength":128}],"accessors":[
+         {"bufferView":0,"type":"VEC3","count":3,"componentType":5126},
+         {"bufferView":0,"type":"VEC4","count":3,"byteOffset":36,"componentType":5121},
+         {"bufferView":0,"type":"VEC4","count":3,"byteOffset":48,"componentType":5126},
+         {"bufferView":0,"type":"SCALAR","count":2,"byteOffset":96,"componentType":5126},
+         {"bufferView":0,"type":"VEC3","count":2,"byteOffset":104,"componentType":5126}]}
+        """;
+        byte[] bytes = new byte[128];
+        foreach (int offset in new[] { 48, 64, 80, 100, 116 })
+            System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(offset), 1f);
+        var scene = MeshReader.GltfScene(json, bytes);
+        var surface = new PixelSurface(40, 20);
+        scene.Animation = 0;
+        scene.Time = .5;
+        scene.Draw(surface);
+        Assert.Equal(.5f, scene.Objects[0].Vertices[0].Position.X);
+        scene.Animation = -1;
+        scene.Draw(surface);
+        Assert.Equal(Vector3.Zero, scene.Objects[0].Vertices[0].Position);
+    }
+
+    [Fact]
     public void MeshReadersRespectRelativeIndicesStrideAndViewBounds()
     {
         var quad = MeshReader.Obj(new StringReader("v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf -4 -3 -2 -1"));
@@ -18,6 +47,9 @@ public class WorldTests
          "accessors":[{"bufferView":0,"type":"VEC3","count":3,"componentType":5126}]}
         """;
         Assert.Equal(2f, MeshReader.Gltf(json, bytes).Vertices[1].Position.X);
+        var scene = json.Insert(1, "\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"translation\":[4,0,0],\"children\":[1]},{\"scale\":[3,3,3],\"mesh\":0}],");
+        var instance = Assert.Single(MeshReader.GltfScene(scene, bytes).Objects);
+        Assert.Equal(10f, Vector3.Transform(instance.Vertices[1].Position, instance.Transform).X);
         Assert.Throws<FormatException>(() => MeshReader.Gltf(json, bytes[..36]));
     }
 
