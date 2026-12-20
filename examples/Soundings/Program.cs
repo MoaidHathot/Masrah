@@ -7,7 +7,9 @@ try
     int width = 144, height = 46, fps = 60, frames = 0;
     double start = 0;
     var shot = Shot.Tour;
-    bool night = false, serial = false, ascii = false, xray = false, rain = false;
+    var detail = SoundingsDetail.Auto;
+    var display = new DisplayOptions(NoMouse: false);
+    bool night = false, serial = false, xray = false, rain = false;
     for (var i = 0; i < args.Length; i++)
     {
         string Next() => ++i < args.Length ? args[i] : throw new ArgumentException("Missing option value.");
@@ -21,7 +23,18 @@ try
             case "--night": night = true; break;
             case "--rain": rain = true; break;
             case "--serial": serial = true; break;
-            case "--ascii": ascii = true; break;
+            case "--ascii": display = display with { Ascii = true }; break;
+            case "--no-motion": display = display with { NoMotion = true }; break;
+            case "--detail": detail = Soundings.ParseDetail(Next()); break;
+            case "--image":
+                var image = Next().ToLowerInvariant();
+                if (image is not ("auto" or "sixel" or "kitty" or "iterm" or "blocks")) throw new ArgumentException("Invalid --image mode.");
+                display = display with { Image = image };
+                break;
+            case "--cell-size":
+                if (!CellPixels.TryParse(Next(), out var cell)) throw new ArgumentException("Invalid --cell-size. Use WxH, e.g. 9x21.");
+                display = display with { CellSize = cell };
+                break;
             case "--xray": xray = true; break;
             case "--width": width = Number(1, 400); break;
             case "--height": height = Number(1, 160); break;
@@ -31,11 +44,12 @@ try
                 if (!double.TryParse(Next(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out start)
                     || !double.IsFinite(start) || start > 86400) throw new ArgumentException("Invalid start time.");
                 break;
-            default: throw new ArgumentException("Soundings [flight|waterline|dive] [--night] [--rain] [--fps N] [--serial] [--ascii] [--xray] [--frames N --at seconds --width W --height H]");
+            default: throw new ArgumentException("Soundings [flight|waterline|dive] [--detail auto|native|cells] [--image auto|sixel|kitty|iterm|blocks] [--cell-size WxH] [--no-motion] [--night] [--rain] [--fps N] [--serial] [--ascii] [--xray] [--frames N --at seconds --width W --height H]");
         }
     }
 
-    var app = new Soundings(shot, night, serial, rain).Create(fps, ascii);
+    var scene = new Soundings(shot, night, serial, rain) { Detail = detail };
+    var app = scene.Create().WithDisplay(display with { Fps = fps });
     app.Diagnostics.XRay = xray;
     app.Seek(TimeSpan.FromSeconds(start));
     if (frames == 0) return await app.RunAsync();

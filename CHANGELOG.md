@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Soundings now sharpens held views on native terminals. Press **H** for live HD, or use `--detail native` for the animated scene and high-resolution PNG, SVG and GIF artwork. Wide views use cell-aligned tiles, and the field guide follows the terminal's pixel density.
+
 ## 0.5.0-alpha.3
 
 - Added `AnsiText.Style` for scrollback and command output. It shares the fullscreen palette encoder, supports foreground, background and text attributes, and emits plain text for disabled color or redirected output.

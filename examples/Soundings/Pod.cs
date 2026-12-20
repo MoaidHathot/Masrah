@@ -24,6 +24,12 @@ internal sealed partial class Bay
             var a = new Plate(sketch, x, y, .49f + .19f * (i % 3));
             a.Fill(i % 3 == 0 ? 0xff9e5d : 0xfed184, new(-8,-3), new(-4,-1), new(0,-2), new(5,-1), new(7,0),
                 new(2,2), new(-4,1), new(-8,3), new(-7,0));
+            if (a.Fine)
+            {
+                a.Fill(0xeb8047, new(-3,-1.4f), new(-2,-3.1f), new(1,-1.5f));
+                a.Fill(0xffefbd, new(-5,0), new(5,.2f), new(2,1.6f));
+                a.Disc(0x143b54, 4, -.2f, .54f);
+            }
         }
         // Travel one full width per cycle. The maximum speed adjustment (46)
         // is smaller than 320 / tau, so both left-facing animals always advance.
@@ -46,7 +52,15 @@ internal sealed partial class Bay
                 var age = (i * .255f + phase * 3 / Tau) % 1;
                 var x = x2 + wrap + size * (28 + 27 * age) + 2 * Cos(phase + i);
                 var y = y2 - age * 27 + 3 * Sin(i);
-                if (y > cut + 3) art.Bar(rim, x, y, 1 + i % 2);
+                if (y <= cut + 3) continue;
+                if (art.Fine)
+                {
+                    float radius = .52f + .6f * (i % 2);
+                    art.Disc(rim, x, y, radius);
+                    if (radius > 1) art.Disc(0x187d97, x, y, radius * .7f);
+                    art.Disc(0xd2fff0, x - radius * .38f, y - radius * .42f, .24f);
+                }
+                else art.Bar(rim, x, y, 1 + i % 2);
             }
         }
 
@@ -120,6 +134,7 @@ internal sealed partial class Bay
             var y = 1 - height;
             var ink = i % 3 == 0 ? 0x65d6cd : foam;
             if (i % 5 == 0) a.Line(ink, x, y, x - side * 1.3f, y + (speed - 156 * age) * .045f, 1.5f);
+            else if (a.Fine) a.Disc(ink, x, y, i % 3 == 1 ? .95f : .53f);
             else a.Bar(ink, x, y, i % 3 == 1 ? 2 : 1, 1.5f);
         }
         var fade = (1 - elapsed / 2.25f) * Min(1, elapsed / .14f);
@@ -145,6 +160,7 @@ internal sealed partial class Bay
             var size = Min(12, h * .18f);
             art.Fill(color, new(u,y), new(u + side * size * .27f,y - size * .53f),
                 new(u + side * size,y - size * .8f), new(u + side * size * .54f,y - size * .18f));
+            if (art.Fine) art.Line(0x106174, u, y, u + side * size * .76f, y - size * .56f, .36f);
             prevX = u;
         }
     }
@@ -175,5 +191,17 @@ internal sealed partial class Bay
             new(-23,29), new(-31,24), new(-38,14));
         a.Fill(0x174462, new(-37,9), new(-30,22), new(-19,29), new(-25,28), new(-34,22));
         a.Disc(0x90c3cf, -58, 0, .95f);
+        if (a.Fine)
+        {
+            // Edge light on the back and fluke, a mouth crease and an eye glint.
+            a.Line(0x36809a, -58, -12.8f, -43, -15.6f, .55f);
+            a.Line(0x36809a, -43, -15.6f, -21, -16.6f, .55f);
+            a.Line(0x347792, 64, -3.9f, 68, -9.7f, .55f);
+            a.Line(0x347792, 68, -9.7f, 78, -14.5f, .55f);
+            a.Line(0x347792, -70, 2.9f, -61, 4.5f, .58f);
+            a.Line(0x347792, -61, 4.5f, -52, 3.5f, .58f);
+            a.Disc(ink, -58, 0, .71f);
+            a.Disc(white, -58.33f, -.34f, .26f);
+        }
     }
 }

@@ -90,9 +90,20 @@ public sealed partial class Sketch
     /// <summary>Fill a polygon using the even-odd rule. Vertices can be in either winding order.</summary>
     public void Polygon(ReadOnlySpan<Vector2> vertices, Rgb color, float opacity = 1)
     {
-        if (vertices.Length < 3) return;
+        if (vertices.Length < 3 || opacity <= 0) return;
+        // A fish fin or a window may cover only a handful of rows in a tall
+        // native picture. Only intersect edges on scanlines it can reach.
+        float minY = Height, maxY = 0;
+        foreach (var point in vertices)
+        {
+            minY = MathF.Min(minY, point.Y);
+            maxY = MathF.Max(maxY, point.Y);
+        }
+        int first = (int)MathF.Max(0, minY);
+        int last = (int)MathF.Ceiling(MathF.Min(Height, maxY));
+        var ink = color.ToVector();
         Span<float> crossings = vertices.Length <= 256 ? stackalloc float[vertices.Length] : new float[vertices.Length];
-        for (var y = 0; y < Height; y++)
+        for (var y = first; y < last; y++)
         {
             var row = y + 0.5f;
             var count = 0;
@@ -108,7 +119,9 @@ public sealed partial class Sketch
             {
                 var start = Math.Clamp((int)MathF.Ceiling(crossings[j] - 0.5f), 0, Width);
                 var end = Math.Clamp((int)MathF.Ceiling(crossings[j + 1] - 0.5f), 0, Width);
-                for (var x = start; x < end; x++) Surface.Blend(x, y, color.ToVector(), opacity);
+                if (start >= end) continue;
+                if (opacity >= 1) Surface.Row(y)[start..end].Fill(ink);
+                else for (var x = start; x < end; x++) Surface.Blend(x, y, ink, opacity);
             }
         }
     }

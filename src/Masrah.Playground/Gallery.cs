@@ -67,7 +67,11 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
     {
         current = Array.FindIndex(exhibits, e => e.Key == options.Demo);
         if (current < 0) throw new ArgumentException("Unknown scene. Use --list.");
-        if (exhibits[current].Scene is Soundings bay) bay.Configure(options.View, options.Night, options.Serial, options.Rain);
+        if (exhibits[current].Scene is Soundings bay)
+        {
+            bay.Configure(options.View, options.Night, options.Serial, options.Rain);
+            bay.Detail = options.Detail;
+        }
         if (exhibits[current].Scene is Acre acre) acre.Configure(options.AcreView, options.Night, options.Serial);
         if (exhibits[current].Scene is PrismRelay relay && options.Level is int level) relay.Load(level);
         if (exhibits[current].Scene is MasrahStudio studio) studio.PreviewSequence = options.Frames > 1;
@@ -75,7 +79,7 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
         stage = Stage.Create().WithThemes(Themes.Aurora, Themes.Synthwave, Themes.Ember, Themes.Glacier)
             .WithDisplay(options.Display).EnableDiagnostics().Intercept(Handle).Overlay(Overlay);
         foreach (var exhibit in exhibits) exhibit.Register(stage);
-        stage.NavigateTo(exhibits[current].Scene.GetType());
+        Activate();
         if (options.Duration is { } seconds) stage.WithDuration(TimeSpan.FromSeconds(seconds));
         stage.Diagnostics.XRay = options.XRay;
         if (options.Code) OpenSource();
@@ -88,7 +92,14 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
         current = (index + exhibits.Length) % exhibits.Length;
         source = false;
         stage.Speed = 1;
-        stage.NavigateTo(exhibits[current].Scene.GetType(), Transitions.Wipe(450.Milliseconds()));
+        Activate(Transitions.Wipe(450.Milliseconds()));
+    }
+
+    private void Activate(Transition? transition = null)
+    {
+        var scene = exhibits[current].Scene;
+        if (scene is Soundings bay) bay.Covered = () => menu || source;
+        stage.NavigateTo(scene.GetType(), transition);
     }
 
     private void CloseMenu()
@@ -240,8 +251,10 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
         }
         if (c.Width > 75 && c.Height > 10 && exhibits[current].Scene is not Patchwork)
         {
-            var hint = $" {current + 1:00}/{exhibits.Length}   F1 gallery   F2 source ";
-            var row = exhibits[current].Scene is ScreeningRoom && c.Height < 39 ? c.Height - 2 : 1;
+            // Native pixels sit above cells. Put navigation in the dock, outside the image.
+            bool native = exhibits[current].Scene is Soundings { NativeView: true };
+            var hint = native ? " F1 gallery  F2 source " : $" {current + 1:00}/{exhibits.Length}   F1 gallery   F2 source ";
+            var row = native ? c.Height - 1 : exhibits[current].Scene is ScreeningRoom && c.Height < 39 ? c.Height - 2 : 1;
             c.Text(c.Width - hint.Length - 2, row, hint, theme.Primary, background: theme.Background);
         }
     }

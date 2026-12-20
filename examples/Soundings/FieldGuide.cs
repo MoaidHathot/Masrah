@@ -44,19 +44,14 @@ internal sealed partial class Bay
 
     // Keep each resulting RGB image's identity stable so moving water never
     // causes another terminal image transmission.
-    public static RgbImage Illustration(int index)
+    public static RgbImage Illustration(int index, int scale)
     {
-        var p = new PixelSurface(160, 45);
+        // Each 32x9 group of surface cells is exactly 64x36 square samples.
+        var p = new PixelSurface(32 * scale, 9 * scale);
         for (var y = 0; y < p.Height; y++)
-            p.Row(y).Fill(Rgb.Lerp(Rgb.Hex(0xa2ebd9), Rgb.Hex(0x1886a2), y / 180d).ToVector());
+            p.Row(y).Fill(Rgb.Lerp(Rgb.Hex(0xa2ebd9), Rgb.Hex(0x1886a2), y / (double)p.Height).ToVector());
         DrawSubject(new Sketch(p), index);
-        var rgb = new byte[p.Pixels.Length * 3];
-        for (var i = 0; i < p.Pixels.Length; i++)
-        {
-            var color = Rgb.FromVector(p.Pixels[i]);
-            (rgb[3 * i], rgb[3 * i + 1], rgb[3 * i + 2]) = (color.R, color.G, color.B);
-        }
-        return new RgbImage(p.Width, p.Height, rgb);
+        return RgbImage.FromSurface(p);
     }
 }
 
@@ -105,7 +100,14 @@ internal sealed class FieldGuide
         {
             var area = body.Row(3, height);
             if (ProjectIllustration is { } project) mode = project(f, area, i, Entries[i].Title);
-            else f.Image(area, prints[i] ??= Bay.Illustration(i), ImageFit.Contain, cornerRadius: .8f);
+            else
+            {
+                var scale = f.Canvas.NativeImages && f.CellSize is { } cell
+                    ? Math.Clamp(Math.Min((area.Width * cell.Width + 63) / 64, (area.Height * cell.Height + 35) / 36), 5, 32)
+                    : 5;
+                if (prints[i]?.Width != scale * 64) prints[i] = Bay.Illustration(i, scale);
+                f.Image(area, prints[i]!, ImageFit.Contain, cornerRadius: .8f);
+            }
         }
         f.Text(body.Row(body.Height - 4), Entries[i].First);
         f.Text(body.Row(body.Height - 3), Entries[i].Second);

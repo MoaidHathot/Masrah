@@ -2,6 +2,9 @@ param(
     [ValidatePattern('^[a-z-]+$')] [string] $Scene = 'soundings',
     [switch] $XRay,
     [string] $ShofliDll,
+    [ValidateSet('cells','auto','native')] [string] $Detail,
+    [ValidateSet('flight','waterline','dive')] [string] $View = 'waterline',
+    [switch] $Night,
     [ValidateRange(32, 512)] [int] $Columns = 120,
     [ValidateRange(16, 160)] [int] $Rows = 40
 )
@@ -13,6 +16,11 @@ $app = Join-Path $root 'src/Masrah.Playground/bin/Release/net10.0/Masrah.Playgro
 if ($ShofliDll) { $app = (Resolve-Path -LiteralPath $ShofliDll).Path }
 if (-not (Test-Path $app)) { throw 'Build the Release configuration first.' }
 $OutputPath = Join-Path $root "artifacts/preview/windows-terminal-$Scene.png"
+if ($Detail) {
+    if ($Scene -ne 'soundings' -or $ShofliDll) { throw '-Detail is for Soundings.' }
+    $lighting = if ($Night) { 'night' } else { 'day' }
+    $OutputPath = Join-Path $root "artifacts/preview/windows-terminal-$Scene-$View-$lighting-$Detail.png"
+}
 [IO.Directory]::CreateDirectory((Split-Path $OutputPath -Parent)) | Out-Null
 $title = 'Masrah ' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
 
@@ -48,6 +56,8 @@ public static class CardWindowCapture {
 [CardWindowCapture]::SetProcessDpiAwarenessContext([IntPtr]::new(-4)) | Out-Null
 $dotnet = (Get-Command dotnet).Source
 $extra = if ($XRay) { '--xray' } else { '' }
+if ($Detail) { $extra += " --detail $Detail --view $View --no-motion" }
+if ($Night) { $extra += ' --night' }
 $originalWindow = [CardWindowCapture]::GetForegroundWindow()
 $parameters = if ($ShofliDll) {
     # Passing the built-in demo source starts the scripted watch immediately.
@@ -90,7 +100,7 @@ try {
         Start-Sleep -Milliseconds ([Math]::Max(0, 24000 - [int]$watch.ElapsedMilliseconds))
         Save-Window ($OutputPath.Replace('.png','-verdict.png'))
     } else {
-        Start-Sleep -Milliseconds 1200
+        Start-Sleep -Milliseconds $(if ($Detail) { 2350 } else { 1200 })
         Save-Window $OutputPath
         # Let --duration end the app, exercising normal terminal cleanup as well.
         Start-Sleep -Milliseconds ([Math]::Max(0, 5500 - [int]$watch.ElapsedMilliseconds))

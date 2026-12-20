@@ -2,6 +2,8 @@
 
 From a clone: `dotnet run -c Release --project src/Masrah.Playground -- workshop`. Replace `workshop` with any key from `--list`. A truecolor terminal around 120×40 is a good starting point. `F1` opens the gallery, `F2` the source viewer and `F12` the inspector. The original [Soundings](../examples/Soundings) remains the opening scene.
 
+In Soundings, **Space** holds and sharpens the current view on terminals with native graphics. Press **H** to toggle live HD and cells, or start with `soundings --detail native`. See [the rendering modes and export examples](../examples/Soundings#seeing-the-fine-details).
+
 ## Hands-on feature tour
 
 [Patchwork](../examples/Patchwork) reads real Git history with `patchwork --repo .`. Omit `--repo` for an offline sample. Press `?` for keys, `/` to filter, `F` for files and `Ctrl+F` to search a patch. The standalone example uses the current repository by default.

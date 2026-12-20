@@ -14,6 +14,7 @@ internal sealed partial class Bay
     private Sketch? pen;
     private bool? dark;
     private float waterline;
+    private float fold, interference, rake;
     public int Width => land.Width;
     public int Height => land.Height;
 
@@ -59,6 +60,10 @@ internal sealed partial class Bay
         if (cut < 184)
         {
             // Only this optical pass runs on workers; all other drawing is ordered.
+            // The phase offsets are uniform across millions of native samples.
+            (rake, var cosine) = SinCos(phase);
+            fold = .21f * rake;
+            interference = .35f * cosine;
             if (serial) light.Shader(illuminate, phase);
             else light.ParallelShader(illuminate, phase);
             Submerge(p, cut, phase, night);
@@ -77,8 +82,8 @@ internal sealed partial class Bay
         var x = pixel.UV.X;
         var u = (x + y * .00175f) / (1 + z * .23f);
         var t = pixel.Time;
-        var band = Sin(35 * u + .21f * Sin(t)) + .48f * Sin(69 * u + .35f * Cos(t));
-        var beam = Max(0, band) * .16f + (band > .78f ? .10f : 0) + Max(0, Sin(130 * u + Sin(t)) - .65f) * .30f;
+        var band = Sin(35 * u + fold) + .48f * Sin(69 * u + interference);
+        var beam = Max(0, band) * .16f + (band > .78f ? .10f : 0) + Max(0, Sin(130 * u + rake) - .65f) * .30f;
         var caustic = y < 15 ? .14f * Sin(y * 1.9f + Sin(29 * x + t * 4) * 2 + 3 * t) * (1 - y / 15) : 0;
         var level = .18f + (.52f + beam) * (1 - z) - (x - .5f) * (x - .5f) * .68f + caustic;
         return depths[Math.Clamp((int)(level * 96), 0, 96)];
@@ -116,9 +121,10 @@ internal sealed partial class Bay
             var u = (age - i * .23f) / 2;
             if (u is < 0 or > 1) continue;
             var r = Sqrt(u) * 130;
-            for (var k = 0; k < 480; k++)
+            int steps = Math.Max(480, (int)Ceiling(Tau * r * Max(p.Width / 320f, p.Height / 180f)));
+            for (var k = 0; k < steps; k++)
             {
-                var (s, c) = SinCos(k * Tau / 480);
+                var (s, c) = SinCos(k * Tau / steps);
                 p.Add((int)((origin.X + r * c) * p.Width / 320), (int)((origin.Y + r * s) * p.Height / 180),
                     new Vector3(.15f, .9f, .7f) * (1 - u));
             }
@@ -191,7 +197,9 @@ internal sealed partial class Bay
         Plane = new(px, py, 36 * scale, 17 * scale);
         if (px is > -50 and < 370)
             Floatplane(new Plate(sketch, px, py, scale, -.04f + .06f * Sin(phase * 2)), phase);
-        if (shift < 22) Jump(sketch, seconds, phase, shift, night);
+        // Use the camera position, not its pixel-rounded skyline offset. Otherwise
+        // switching resolution at the waterline can introduce a second adult.
+        if (waterline > 94) Jump(sketch, seconds, phase, shift, night);
     }
 
     private static void Ferry(Plate a, bool night)
@@ -211,6 +219,21 @@ internal sealed partial class Bay
             a.Bar(white, i - 4, -15, 8, 3);
             a.Bar(green, i - 3, -15, 6, 2);
             a.Bar(hull, i, -19, 1, 4);
+        }
+        if (a.Fine)
+        {
+            // Wheelhouse glazing, railings, life rings and a fine bow wave.
+            a.Line(white, -23, -12.9f, 23, -12.9f, .45f);
+            for (int x = -22; x <= 22; x += 2) a.Line(white, x, -13, x, -11.5f, .32f);
+            for (int end = -15; end <= 15; end += 30)
+            {
+                for (int i = -2; i <= 2; i += 2) a.Bar(night ? 0xffc560 : 0x21556c, end + i - .7f, -14.5f, 1.4f, 1.3f);
+                a.Disc(0xf34b21, end, -6.2f, 1.05f);
+                a.Disc(white, end, -6.2f, .49f);
+            }
+            a.Line(0x2ca195, -23, -2, 24, -2, .48f);
+            a.Ripple(wake, 16, .3f, 11, .85f);
+            a.Ripple(wake, -42, 2.2f, 26, .65f);
         }
     }
 
@@ -272,6 +295,18 @@ internal sealed partial class Bay
         var prop = 8 * Cos(phase * 73);
         a.Line(black, 27,1 - prop, 30,1 + prop, 1.4f);
         a.Disc(cream, 28,1, 2);
+        if (a.Fine && !distant)
+        {
+            // Cockpit glare, fuselage seams and twin float steps.
+            a.Line(cream, 12.4f, -6.5f, 14.2f, -3.6f, .55f);
+            a.Line(0x608fa5, -.8f, -6, 2.1f, -4, .62f);
+            a.Line(red, 10.8f, -.6f, 10.8f, 5, .45f);
+            a.Bar(black, 8, .6f, 1.6f, .55f);
+            a.Line(red, -14, -11, 18, -11, .55f);
+            a.Line(cream, 2, 14, 12, 14, .55f);
+            a.Line(black, 5, 10.4f, 6, 11.8f, .6f);
+            a.Line(black, 10, 13.3f, 11, 14.7f, .6f);
+        }
         if (distant)
         {
             a.Glow(0xff5037, -31, -12, 4, .6f + .35f * Cos(phase * 16));

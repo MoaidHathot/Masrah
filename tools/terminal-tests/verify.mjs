@@ -140,6 +140,38 @@ async function prismPreviews() {
   }
 }
 
+async function soundingsDetail() {
+  await start(null, true, [dll, 'soundings', '--no-motion', '--duration', '45']);
+  await wait('NATIVE HD');
+  await until(async () => packets > 0 && await images() > 0 && bytes === renderedBytes, 'held native bay');
+  await wait('F1 gallery');
+  await shot('soundings-hd-waterline');
+  const held = packets;
+  await delay(300);
+  assert.equal(packets, held, 'held view should reuse its bitmap');
+  active.write('h');
+  await wait('H HD');
+  await shot('soundings-cells-waterline');
+  active.write('1nh');
+  await wait('NATIVE HD');
+  await until(async () => packets > held && bytes === renderedBytes, 'night flight');
+  await shot('soundings-hd-night');
+  active.write('g');
+  await wait('FIELD GUIDE');
+  active.write('g3');
+  await wait('NATIVE HD');
+  await until(async () => bytes === renderedBytes && await images() > 0, 'dive');
+  await shot('soundings-hd-dive');
+  const dive = packets;
+  active.write(' ');
+  await wait('LIVE');
+  await until(() => packets > dive + 2, 'animated native artwork');
+  active.write('h');
+  await wait('H HD');
+  await finish();
+  console.log('PASS Soundings physical pixel rendering, hold, guide, live detail and cell fallback');
+}
+
 async function live() {
   await start(null, false, [dll, 'doctor', '--keyboard', '--duration', '35']);
   await wait('TERMINAL DIAGNOSTICS');
@@ -178,6 +210,7 @@ async function live() {
   await until(async () => /Delta\s+0 bytes/.test(await text()), 'held Soundings emits no scene changes');
   await finish();
   console.log('PASS default Soundings, weather, field guide, commands and idle diff');
+  await soundingsDetail();
 
   await start('acre', true);
   await wait('OLD PORT');
@@ -782,6 +815,7 @@ try {
   await page.addScriptTag({ path: require.resolve('@xterm/addon-image') });
   await page.exposeFunction('reply', data => active?.write(data));
   if (process.argv.includes('--shofli')) await shofli();
+  else if (process.argv.includes('--soundings')) await soundingsDetail();
   else if (process.argv.includes('--tools')) await tooling();
   else if (process.argv.includes('--patchwork-tour')) await patchworkTour();
   else if (process.argv.includes('--acre-preview')) await acrePreviews();

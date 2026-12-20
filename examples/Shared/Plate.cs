@@ -19,6 +19,10 @@ internal readonly partial struct Plate
     private readonly int bottom;
     private PixelSurface Surface => pen.Surface;
 
+    // Fine strokes need room to separate. Decide from the sheet resolution,
+    // not the actor's changing apparent size, so details never pop in mid-flight.
+    public bool Fine => scale.X >= 2 && scale.Y >= 2;
+
     public Plate(Sketch pen, float x = 0, float y = 0, float size = 1, float angle = 0, float bend = 0,
         int clipBottom = int.MaxValue, bool mirror = false)
     {

@@ -4,6 +4,9 @@ namespace Masrah.Examples;
 
 public enum Shot { Tour = -1, Flight, Waterline, Dive }
 
+/// <summary>Auto sharpens a held view; Native also projects moving artwork; Cells favors frame rate.</summary>
+public enum SoundingsDetail { Auto, Native, Cells }
+
 /// <summary>One continuous camera move from the Seattle skyline into Puget Sound.</summary>
 public sealed partial class Soundings : Scene
 {
@@ -18,6 +21,9 @@ public sealed partial class Soundings : Scene
     private double depth, from, movedAt = double.NegativeInfinity, pingAt = double.NegativeInfinity;
     private Vector2 ping;
 
+    public SoundingsDetail Detail { get; set; }
+    internal bool NativeView => backdrop is not null;
+
     public Soundings(Shot shot = Shot.Tour, bool night = false, bool serial = false, bool rain = false, bool film = false)
     {
         this.film = film;
@@ -31,6 +37,7 @@ public sealed partial class Soundings : Scene
             new("Toggle Seattle rain", () => this.rain = !this.rain),
             new("Open the field guide", () => guide.Show(0, false)),
             new("Send a sonar pulse", () => Ping(160, 108)),
+            new("Toggle HD artwork / cells", ToggleDetail),
             new("Toggle ordered / parallel light shader", () => this.serial = !this.serial),
             new("Inspect changed cells", () => Stage.Diagnostics.XRay = !Stage.Diagnostics.XRay));
     }
@@ -51,6 +58,24 @@ public sealed partial class Soundings : Scene
 
     internal bool Capturing => helm.IsOpen || guide.Choosing;
 
+    internal static SoundingsDetail ParseDetail(string value) => value.ToLowerInvariant() switch
+    {
+        "auto" => SoundingsDetail.Auto,
+        "native" => SoundingsDetail.Native,
+        "cells" => SoundingsDetail.Cells,
+        _ => throw new ArgumentException("--detail must be auto, native or cells.")
+    };
+
+    private bool WantsNative => Detail == SoundingsDetail.Native || Detail == SoundingsDetail.Auto && Stage.Paused;
+
+    private void ToggleDetail() => Detail = WantsNative ? SoundingsDetail.Cells : SoundingsDetail.Native;
+
+    public override void Leave()
+    {
+        backdrop = null;
+        bay = null;
+    }
+
     internal bool Handle(InputEvent input)
     {
         if (Capturing || input is not KeyInput key || key.Control || key.Alt) return false;
@@ -61,6 +86,7 @@ public sealed partial class Soundings : Scene
             case ConsoleKey.T: tour = !tour; if (!tour) SetView(selected); break;
             case ConsoleKey.N: night = !night; break;
             case ConsoleKey.R: rain = !rain; break;
+            case ConsoleKey.H: ToggleDetail(); break;
             case ConsoleKey.P: serial = !serial; break;
             case ConsoleKey.S: Ping(160, 108); break;
             case ConsoleKey.G when !guide.Open: guide.Show(0, false); break;
@@ -106,6 +132,8 @@ public sealed partial class Soundings : Scene
         var rows = f.Bounds.Height - 2;
         if (w < 42 || rows < 12)
         {
+            backdrop = null;
+            bay = null;
             f.Text(f.Bounds, "SOUNDINGS / resize to 42 x 14");
             return;
         }
@@ -130,8 +158,11 @@ public sealed partial class Soundings : Scene
         }
         if (f.Input.Activated("sound"))
         {
-            var x = (f.Input.MouseX + .5f) * 320 / w;
-            var y = (f.Input.MouseY + .5f) * 180 / rows;
+            // Use the displayed sheet, including any subcell padding cropped
+            // from its right and bottom edges, rather than the next camera pose.
+            var pitch = backdrop?.Exposure.Cell ?? new CellPixels(2, 4);
+            var x = (f.Input.MouseX + .5f) * pitch.Width * 320 / (backdrop is null ? w * 2 : bay!.Width);
+            var y = (f.Input.MouseY + .5f) * pitch.Height * 180 / (backdrop is null ? rows * 4 : bay!.Height);
             var id = bay?.Identify(x, y) ?? -1;
             if (id < 0) Ping(x, y);
             else guide.Show(id, x > 160);
@@ -142,22 +173,30 @@ public sealed partial class Soundings : Scene
         // Live crossings keep their own clocks through every camera loop.
         var seconds = film ? (time >= 14 ? time - 20 : time) : f.Seconds;
         var showers = rain || film && time is >= 7.9 and < 12;
-        var rendered = false;
-        DrawVectors(f, seconds, night || film && time >= 14, showers, ref rendered);
-        if (!rendered)
+        var dark = night || film && time >= 14;
+        var vector = false;
+        DrawVectors(f, seconds, dark, showers, ref vector);
+        if (!vector && !DrawNative(f, w, rows, seconds, dark, showers))
         {
-            var surface = f.Surface(w, rows);
-            if (bay is null || bay.Width != surface.Width || bay.Height != surface.Height) bay = new Bay(w, rows);
-            bay.Draw(surface, (float)depth, seconds, night || film && time >= 14, showers, serial, ping, (float)(f.Seconds - pingAt));
+            backdrop = null;
+            var surface = DrawBay(f, w, rows, seconds, dark, showers);
             surface.Present(f.Canvas, 0, 0, f.Theme.Background);
         }
         f.Canvas.Register(f.Bounds.Row(0, rows), "sound");
-        Dock(f, w, rows, showers, rendered);
+        Dock(f, w, rows, showers, vector);
         guide.Draw(f, rows);
         f.Center(helm);
         if (!f.Paused) f.RequestNextFrame();
         if (held != f.Paused && f.Paused) f.RedrawAfter(TimeSpan.FromMilliseconds(80));
         held = f.Paused;
+    }
+
+    private PixelSurface DrawBay(Frame f, int columns, int rows, double seconds, bool dark, bool showers)
+    {
+        var surface = f.Surface(columns, rows);
+        if (bay is null || bay.Width != surface.Width || bay.Height != surface.Height) bay = new Bay(columns, rows);
+        bay.Draw(surface, (float)depth, seconds, dark, showers, serial, ping, (float)(f.Seconds - pingAt));
+        return surface;
     }
 
     private void Dock(Frame f, int width, int y, bool showers, bool vector)
@@ -170,12 +209,19 @@ public sealed partial class Soundings : Scene
         f.Widget(shots, new Rect(left, y, tabsWidth, 1));
         var mode = f.Paused ? "HOLD" : tour ? "TOUR" : "LIVE";
         if (width >= 78) f.Canvas.Text(width - 6, y, mode, t.Accent, CellStyle.Bold);
-        if (width >= 110) f.Canvas.Text(width - 24, y, vector ? "VECTOR" : depth < .135 ? "SKY CACHE" : serial ? "ORDERED" : "PARALLEL", t.Muted);
+        if (width >= 110)
+        {
+            var renderer = vector ? "VECTOR" : NativeView ? "NATIVE HD" : Detail == SoundingsDetail.Native ? "CELLS"
+                : depth < .135 ? "SKY CACHE" : serial ? "ORDERED" : "PARALLEL";
+            f.Canvas.Text(width - 24, y, renderer, t.Muted);
+        }
         if (width >= 78 && showers) f.Canvas.Text(width - 13, y, "RAIN", t.Primary, CellStyle.Bold);
         var keys = vector && width >= 108 ? "Space hold  T tour  N night  R rain  S pulse  G guide  C commands  X x-ray  F stats  Esc close"
-            : width >= 108 ? "Space hold  T tour  N night  R rain  S pulse  G guide  C commands  P shader  X x-ray  F stats  Esc exit"
-            : width >= 72 ? "Space hold  T tour  N night  R rain  G guide  C commands  X x-ray  Esc"
-            : "Space hold  N night  R rain  G guide  Esc";
+            : NativeView && width >= 108 ? "Space hold  H cells  T tour  N night  R rain  S pulse  G guide  C commands  Esc"
+            : NativeView ? "Space hold  H cells  N night  G guide  Esc"
+            : width >= 108 ? "Space hold  H HD  T tour  N night  R rain  S pulse  G guide  C commands  P shader  X x-ray  F stats  Esc"
+            : width >= 72 ? "Space hold  H HD  T tour  N night  R rain  G guide  C commands  Esc"
+            : "Space hold  H HD  N night  G guide  Esc";
         f.Text(f.Bounds.Row(y + 1).Inset(1, 0), keys, t.Muted);
     }
 }

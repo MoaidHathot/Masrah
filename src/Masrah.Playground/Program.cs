@@ -85,6 +85,7 @@ namespace Masrah.Playground
         public bool Tree { get; private set; }
         public string Demo { get; private set; } = "soundings";
         public Shot View { get; private set; } = Shot.Tour;
+        public SoundingsDetail Detail { get; private set; }
         public AcreStop AcreView { get; private set; } = AcreStop.Tour;
         public int? Level { get; private set; }
         public bool Night { get; private set; }
@@ -135,16 +136,18 @@ namespace Masrah.Playground
             --film                             20-second Soundings, Acre, train or Prism replay
             --level 1..8                       Starting room for prism
             --view tour|flight|waterline|dive   Soundings camera
+            --detail auto|native|cells          Soundings: HD on hold (default), live HD or cells
             --view tour|port|khan|tunnel        Lanterns of Acre camera
             --night  --serial                  Soundings or Acre: moonlight, ordered shader
             --rain                             Soundings: Seattle rain
             --snapshot --width 120 --height 40 --time 0.5
             --frames N                         Export N frames, separated by form feed
             --color auto|truecolor|256|16|none   --image auto|sixel|kitty|iterm|blocks
+            --cell-size WxH                     Cell size in pixels if the terminal cannot report it
             --ascii  --no-motion  --no-mouse   --duration seconds  --fps 1..120 (default: 60)
 
             [ / ] browse  F1 gallery  F2 source  X x-ray  F stats  Space pause
-            Soundings: 1/2/3 camera  T tour  R rain  N aurora  G guide  C commands  S pulse  P shader
+            Soundings: 1/2/3 camera  H HD  T tour  R rain  N aurora  G guide  C commands  S pulse  P shader
             Acre: 1/2/3 view  T tour  N night  L lanterns  G postcards  C commands  P shader
             Prism: arrows/Tab select  Space/click turn  H hint  U undo  R reset  Enter next  P hold  I rules
             Train: T theme  R rain  N sunrise  +/- speed     Q / Esc quit
@@ -154,7 +157,7 @@ namespace Masrah.Playground
         {
             var cli = new Options();
             var hasScene = false;
-            string? view = null;
+            string? view = null, detail = null;
             for (var i = 0; i < args.Length; i++)
             {
                 var option = args[i];
@@ -180,6 +183,7 @@ namespace Masrah.Playground
                     case "--film": cli.Film = true; break;
                     case "--level": cli.Level = Count(1, RelayBoard.LevelCount); break;
                     case "--view": view = Choice("tour", "flight", "waterline", "dive", "port", "khan", "tunnel"); break;
+                    case "--detail": detail = Value(); break;
                     case "--night": cli.Night = true; break;
                     case "--rain": cli.Rain = true; break;
                     case "--serial": cli.Serial = true; break;
@@ -203,6 +207,10 @@ namespace Masrah.Playground
                     case "--height": cli.Height = Count(4, 160); break;
                     case "--color": cli.Display = cli.Display with { Color = Choice("auto", "truecolor", "256", "16", "none") }; break;
                     case "--image": cli.Display = cli.Display with { Image = Choice("auto", "sixel", "kitty", "iterm", "blocks") }; break;
+                    case "--cell-size":
+                        if (!CellPixels.TryParse(Value(), out var cell)) throw new ArgumentException("Invalid --cell-size. Use WxH, e.g. 9x21.");
+                        cli.Display = cli.Display with { CellSize = cell };
+                        break;
                     case "--fps": cli.Display = cli.Display with { Fps = Count(1, 120) }; break;
                     case "--no-mouse": cli.Display = cli.Display with { NoMouse = true }; break;
                     case "--no-motion": cli.Display = cli.Display with { NoMotion = true }; break;
@@ -223,6 +231,11 @@ namespace Masrah.Playground
             if (cli.Demo == "doctor") cli.Display = cli.Display with { ExtendedReports = true };
             if (cli.Repository != null && cli.Demo != "patchwork") throw new ArgumentException("--repo is for Patchwork.");
             if (cli.Demo != "soundings" && cli.Rain) throw new ArgumentException("--rain is for Soundings.");
+            if (detail != null)
+            {
+                if (cli.Demo != "soundings") throw new ArgumentException("--detail is for Soundings.");
+                cli.Detail = Soundings.ParseDetail(detail);
+            }
             if (cli.Demo is not ("soundings" or "acre") && (cli.Night || cli.Serial || view != null))
                 throw new ArgumentException("--night, --serial and --view are for Soundings or Acre.");
             if (view != null)
