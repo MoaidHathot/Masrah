@@ -35,7 +35,7 @@ dotnet run --project src/Masrah.Playground -c Release -- soundings --view flight
 | **X / F** | Spotlight: changed-cell heat map / byte counters |
 | **Space** | Pause or resume animation |
 | **1 / 2 / 3 / T** | Soundings: Flight, Waterline, Dive or toggle the automatic tour |
-| **− / +**, **A**, **H** | Soundings (source build): [lower/raise detail, adapt automatically, or toggle native HD and cells](examples/Soundings#seeing-the-fine-details). In Auto, Space sharpens the held view. |
+| **F9** | [Artwork detail](docs/Playground.md#adaptive-artwork) in 20 scenes (source build). Use **− / +** to step through levels, **A** for Auto, **H** for maximum detail or cells, then **Enter** to close. |
 | **N / R** | Soundings: moving aurora / wind-driven rain |
 | **G / C / S** | Soundings: field guide / commands / sonar pulse |
 | **P** | Soundings: compare parallel and ordered underwater lighting |
@@ -157,6 +157,8 @@ Register your screens with `Stage.Create().AddScene<Start>().AddScene<Results>()
 `new RgbImage(width, height, rgb24)` accepts a packed byte buffer. With `Masrah.Imaging.Stb`, use `await StbImage.LoadAsync(path)` from `Masrah.Imaging.Stb` to decode a JPEG or PNG. Keep the image instance and draw it with `f.Image(area, image, ImageFit.Cover, cornerRadius: 1)`.
 
 Native images are negotiated at runtime, including in Windows Terminal 1.22+. Stable Sixel placements survive animation without retransmission. Block, Braille, half-block and ASCII modes work with ordinary fonts. A terminal that cannot report native image support gets character art.
+
+In a source build, opt into [adaptive artwork](docs/Architecture.md#adaptive-artwork) with `Stage.Create().WithAdaptiveQuality()`. Standard pixel and shader callbacks follow the live frame budget. Use `frame.Artwork(area, draw)` to give an individual canvas region the same treatment. See the [gallery comparison](docs/Playground.md#adaptive-artwork).
 
 For a [custom rendering loop](https://github.com/MoaidHathot/Masrah/blob/v0.5.0-alpha.3/docs/ConsumerMigration.md), `Terminal.ActiveImageProtocol` reports the selected transport or `null` for cells. Set `DisplayOptions.AutomaticImages` to restrict negotiation. `Ascii` is strict by default; add `AsciiDecorationsOnly = true` for ASCII art with Unicode document text.
 

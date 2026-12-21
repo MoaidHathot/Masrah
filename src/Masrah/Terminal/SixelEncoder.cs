@@ -14,13 +14,9 @@ public sealed class SixelEncoder
     public string Encode(RgbImage image, int width, int height, Rgb matte = default, float cornerRadius = 0,
         ImageFit fit = ImageFit.Cover) => cache.Encode(image, width, height, matte, cornerRadius, fit);
 
-    internal static void Write(Utf8Buffer output, RgbImage image, int width, int height, Rgb matte, float radius)
+    internal static void Write(Utf8Buffer output, RgbImage image, int width, int height, Rgb matte, float radius,
+        ReadOnlySpan<Rgb> palette)
     {
-        // Only FastStretch leaves the source smaller than the wire raster.
-        // Fewer color planes keep the coarse levels cheaper to send as well.
-        int colorCount = image.Width * 4 <= width ? 64 : image.Width * 2 <= width ? 128 : 256;
-        Span<Rgb> colors = stackalloc Rgb[colorCount];
-        var palette = colors[..BuildPalette(image.Pixels, matte, colors)];
         output.Append("\x1bP0;1;0q\"1;1;"u8).Append(width).Append(';').Append(height);
         for (var i = 0; i < palette.Length; i++)
         {
@@ -191,7 +187,7 @@ public sealed class SixelEncoder
         return new(start, length, count, axis, (long)count * range * range);
     }
 
-    private static int BuildPalette(ReadOnlySpan<byte> pixels, Rgb matte, Span<Rgb> palette)
+    internal static int BuildPalette(ReadOnlySpan<byte> pixels, Rgb matte, Span<Rgb> palette)
     {
         var rented = ArrayPool<Bin>.Shared.Rent(BinCount);
         try
@@ -269,24 +265,37 @@ public sealed class SixelEncoder
 // string API retains just the string. Neither cache ever owns a pooled array.
 internal sealed class SixelCache<T>(Func<ReadOnlySpan<byte>, T> store)
 {
-    private readonly record struct Key(long Image, int Width, int Height, Rgb Matte, float Radius, ImageFit Fit);
+    private readonly record struct Key(long Image, long Palette, int Width, int Height, Rgb Matte, float Radius, ImageFit Fit);
+    private readonly Rgb[] colors = new Rgb[256];
+    private (long Source, int Limit, Rgb Matte) paletteKey;
+    private int paletteLength;
     private readonly Dictionary<Key, T> cache = new();
     private readonly Queue<(Key Key, int Length)> order = new();
     private int retained;
     public int Count => cache.Count;
     public int Retained => retained;
 
-    public T Encode(RgbImage image, int width, int height, Rgb matte, float radius, ImageFit fit)
+    public T Encode(RgbImage image, int width, int height, Rgb matte, float radius, ImageFit fit, RgbImage? source = null)
     {
         width = Math.Clamp(width, 1, ImageGeometry.SixelLimit);
         height = Math.Clamp(height, 1, ImageGeometry.SixelLimit);
         radius = Math.Clamp(radius, 0, Math.Min(width, height) * 0.5f);
-        var key = new Key(image.Id, width, height, matte, radius, fit);
+        if (source is { Width: > ImageGeometry.SixelLimit } or { Height: > ImageGeometry.SixelLimit }) source = null;
+        var key = new Key(image.Id, source?.Id ?? 0, width, height, matte, radius, fit);
         if (cache.TryGetValue(key, out var saved)) return saved;
         using var output = new Utf8Buffer(Math.Clamp(width * height / 2, 256, 65536), pooled: true);
         if (fit != ImageFit.FastStretch || radius > 0 || image.Width > width || image.Height > height)
             image = image.Resize(width, height, fit, matte);
-        SixelEncoder.Write(output, image, width, height, matte, radius);
+        // Only FastStretch leaves a smaller source. Reuse the parent palette
+        // across consecutive fragments without retaining the parent bitmap.
+        int colorCount = image.Width * 4 <= width ? 64 : image.Width * 2 <= width ? 128 : 256;
+        source ??= image;
+        if (paletteKey != (source.Id, colorCount, matte))
+        {
+            paletteLength = SixelEncoder.BuildPalette(source.Pixels, matte, colors.AsSpan(0, colorCount));
+            paletteKey = (source.Id, colorCount, matte);
+        }
+        SixelEncoder.Write(output, image, width, height, matte, radius, colors.AsSpan(0, paletteLength));
         var encoded = store(output.Written);
         const int limit = 8 * 1024 * 1024;
         if (output.Length > limit) return encoded;

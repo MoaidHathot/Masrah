@@ -94,7 +94,8 @@ public sealed class Atelier : Scene
     private void Poster(Frame f, Rect area)
     {
         if (area.IsEmpty) return;
-        var p = f.Surface(area.Width, area.Height);
+        var art = f.Artwork(area);
+        var p = art.Surface;
         var brush = new Sketch(p);
         var accent = tint.Value.ToVector();
         var h = p.Height; var w = p.Width;
@@ -109,13 +110,15 @@ public sealed class Atelier : Scene
         }
         if (stars.Value) for (var i = 0; i < 140; i++)
         {
-            var x = i * 2377 % w;
-            var y = i * 2591 % Math.Max(1, shore);
-            p.Add(x, y, Vector3.One * (.42f + .35f * Sin(t * 3 + i)));
+            var x = (int)((i * 2377 % (area.Width * 2)) * art.PixelScale.X);
+            var y = (int)((i * 2591 % Math.Max(1, (int)(area.Height * 4 * .76f))) * art.PixelScale.Y);
+            var sparkle = Vector3.One * (.42f + .35f * Sin(t * 3 + i));
+            p.Add(x, y, sparkle);
+            if (art.Scale > 1) p.Glow(x, y, sparkle, art.Scale * .45f, .7f);
             if (i < 3)
             {
-                var pos = new Vector2((w * .4f + i * .34f * w - t * 13 % w + w) % w, y * .6f);
-                brush.Line(pos, pos + new Vector2(8, -3), Rgb.White, .8f, .7f);
+                var pos = new Vector2((w * .4f + i * .34f * w - t * 13 * art.PixelScale.X % w + w) % w, y * .6f);
+                brush.Line(pos, pos + new Vector2(8, -3) * art.PixelScale, Rgb.White, .8f * art.Scale, .7f);
             }
         }
         p.Glow(sun.X, sun.Y, accent, h * .4f, .85f);
@@ -133,15 +136,15 @@ public sealed class Atelier : Scene
         }
         for (var i = 0; i < 13; i++)
         {
-            var x = i * 35 % w;
+            var x = (int)((i * 35 % (area.Width * 2)) * art.PixelScale.X);
             var dome = (i % 4 + 2) * h * .024f;
             brush.RoundRect(x - dome, shore - dome * 1.6f, x + dome, shore + 4, dome * .22f, Ink.ToVector());
             brush.Circle(x, shore - dome * 1.5f, dome * .85f, Ink.ToVector());
             brush.Line(new(x, shore - dome * 2), new(x, shore - dome * 3), Ink);
-            p.Glow(x, shore - dome, Gold.ToVector(), 1.2f, .96f);
+            p.Glow(x, shore - dome, Gold.ToVector(), 1.2f * art.Scale, .96f);
         }
         if (reflection.Value) p.Reflect(shore, t, .9f, 3);
-        p.Present(f.Canvas, area.X, area.Y, Ink);
+        art.Present();
     }
     private void Pass(Frame f, Rect box)
     {

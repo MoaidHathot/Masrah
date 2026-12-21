@@ -38,6 +38,7 @@ public readonly partial record struct Rect(int X, int Y, int Width, int Height)
 public readonly record struct ImagePlacement(int X, int Y, int Columns, int Rows, RgbImage Image,
     ImageFit Fit = ImageFit.Cover, Rgb Matte = default, float CornerRadius = 0)
 {
+    internal bool Artwork { get; init; }
     public Rect Bounds => new(X, Y, Columns, Rows);
     public bool Contains(int x, int y) => x >= X && x < X + Columns && y >= Y && y < Y + Rows;
 }
@@ -85,6 +86,7 @@ public sealed partial class Canvas
 
     public void Clear(Rgb background)
     {
+        ResetArtwork();
         Array.Fill(Cells, new Cell(' ', default, background));
         Images.Clear();
         Hotspots.Clear();
@@ -323,6 +325,7 @@ public sealed partial class Canvas
 
     public string ToPlainText()
     {
+        FinishArtwork();
         if (Images.Count > 0)
         {
             var fallback = new Canvas(Width, Height) { Ascii = Ascii, AsciiDecorationsOnly = AsciiDecorationsOnly };

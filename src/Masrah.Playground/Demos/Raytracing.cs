@@ -9,7 +9,11 @@ public sealed class Raytracing : Scene
 
     public override void Draw(Frame f)
     {
-        var p = f.Surface(f.Bounds.Width, f.Bounds.Height);
+        var art = f.Artwork(f.Bounds);
+        var p = art.Surface;
+        var depth = p.Depth;
+        var sky = f.Theme.Secondary.ToVector() * .48f;
+        var horizon = f.Theme.Background.ToVector();
         var t = (float)f.Seconds;
         Span<Sphere> balls =
         [
@@ -41,10 +45,10 @@ public sealed class Raytracing : Scene
                     hit = i;
                     nearest = d;
                 }
-                if (bounce == 0) p.Depth[y * p.Width + x] = nearest;
+                if (bounce == 0) depth[y * p.Width + x] = nearest;
                 if (nearest > 50)
                 {
-                    pixel += attenuation * Vector3.Lerp(f.Theme.Secondary.ToVector() * 0.48f, f.Theme.Background.ToVector(), Math.Clamp(direction.Y * 2, 0, 1));
+                    pixel += attenuation * Vector3.Lerp(sky, horizon, Math.Clamp(direction.Y * 2, 0, 1));
                     break;
                 }
                 origin += direction * nearest;
@@ -59,7 +63,7 @@ public sealed class Raytracing : Scene
             }
             p.Pixels[y * p.Width + x] = pixel;
         }
-        p.Present(f.Canvas, 0, 0, f.Theme.Background);
+        art.Present();
         f.Canvas.Text(2, 1, " GLASSHOUSE  /  3 BOUNCES ", f.Theme.Primary, CellStyle.Bold, background: f.Theme.Background);
         f.RequestNextFrame();
     }

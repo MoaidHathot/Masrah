@@ -43,11 +43,12 @@ npx playwright install chromium
 npm test
 node verify-mcp.mjs
 node verify.mjs --tools
+node verify.mjs --artwork
 npm run preview
 npm run record
 ```
 
-`MASRAH_PLAYGROUND_DLL` and `MASRAH_PROMPT_DLL` can point the harness at an isolated build. The [WebStage](../examples/WebStage) check publishes a separate static bundle and drives it in the browser. See [the engineering log](Evolution.md) for the comparison method, new workspace benchmarks and observed results.
+`MASRAH_PLAYGROUND_DLL` and `MASRAH_PROMPT_DLL` can point the harness at an isolated build. `--artwork` exercises native pixels, overlaid labels and F9 level changes in Chromatic Tide, Midnight Express, Acre, Prism Relay and Turntable, including a hint and a solve. `--soundings` covers the held camera, guide and live controls. The [WebStage](../examples/WebStage) check publishes a separate static bundle and drives it in the browser. See [the engineering log](Evolution.md) for the comparison method, new workspace benchmarks and observed results.
 
 Screenshots are written to `artifacts/preview`. `record` captures a single deterministic 240-frame `soundings --film` session at 144×46 and 12 FPS. Use `npm run record -- --train` for Midnight Express at 120×40. Both use form-feed separators. After recording Soundings, from the repository root with FFmpeg installed:
 

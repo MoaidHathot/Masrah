@@ -156,9 +156,11 @@ public sealed class Terminal : IDisposable
         return true;
     }
 
-    public RenderStats Present(Canvas canvas) => Present(canvas, Stopwatch.GetTimestamp()).Output;
+    public RenderStats Present(Canvas canvas) => PresentTimed(canvas, Stopwatch.GetTimestamp()).Output;
 
-    internal FrameTiming Present(Canvas canvas, long startedAt)
+    /// <summary>For custom owner loops: pass Stopwatch.GetTimestamp() from just before drawing
+    /// to include drawing, encoding and synchronous output in the next quality observation.</summary>
+    public FrameTiming PresentTimed(Canvas canvas, long startedAt)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         var encoding = Stopwatch.GetTimestamp();

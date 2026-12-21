@@ -31,7 +31,8 @@ public sealed partial class PrismRelay : Scene, IControlInput
         }
     }
     public int Selected => selected;
-    public Stage Create() => Masrah.Stage.Create().WithMouse().EnableDiagnostics().AddScene(this).Intercept(Intercept);
+    public Stage Create() => Masrah.Stage.Create().WithMouse().WithAdaptiveQuality().EnableDiagnostics().AddScene(this).Intercept(Intercept);
+    public override void Leave() => art = null;
 
     public override void Enter()
     {
@@ -129,6 +130,7 @@ public sealed partial class PrismRelay : Scene, IControlInput
             else if (k.Key == ConsoleKey.Q) Stage.Quit();
             return true;
         }
+        if (Stage.Quality.Handle(k, toggle: false)) return true;
         switch (k.Key)
         {
             case ConsoleKey.P: Stage.Paused = !Stage.Paused; return true;
@@ -198,9 +200,8 @@ public sealed partial class PrismRelay : Scene, IControlInput
             DrawSymbols(f, layout, time);
         else if (!projected)
         {
-            if (art is null || layout.Grid.Width != art.Width || layout.Grid.Height != art.Height)
-                art = new BenchArt(layout.TileWidth, layout.TileHeight);
-            art.Draw(f, layout.Grid, Board, time, lastTurn, since);
+            var layer = f.Artwork(layout.Grid, level: rules ? Quality.Cells : null);
+            BenchArt.Draw(ref art, layer, layout.TileWidth, layout.TileHeight, Board, time, lastTurn, since);
         }
         DrawInterface(f, layout, projected);
         if (rules) DrawRules(f);

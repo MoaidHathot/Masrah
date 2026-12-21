@@ -65,6 +65,7 @@ public sealed partial class Canvas
     // paints its background and can erase a glyph in a lower layer.
     public void ClearTransparent()
     {
+        ResetArtwork();
         Array.Clear(Cells);
         Hotspots.Clear(); Images.Clear(); clips.Clear(); clip = Bounds;
     }

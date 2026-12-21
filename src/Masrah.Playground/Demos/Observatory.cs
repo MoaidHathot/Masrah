@@ -49,8 +49,9 @@ public sealed class Observatory : Scene
     {
         var area = f.Bounds.Row(2, f.Bounds.Height - 4);
         if (area.IsEmpty) { f.Text(f.Bounds, "OBSERVATORY"); return; }
-        var surface = f.Surface(area.Width, area.Height, Rgb.Hex(0x030719));
-        var world = new Drawing2D(surface);
+        var art = f.Artwork(area, Rgb.Hex(0x030719), still: true);
+        var surface = art.Surface;
+        var world = new Drawing2D(art);
         world.ViewBox(0, 0, 900, 550, camera: camera);
         Vector2? pick = null;
         foreach (var input in f.Input.Events)
@@ -71,7 +72,7 @@ public sealed class Observatory : Scene
         var max = Bucket(world.ToWorld(new(surface.Width, surface.Height)));
         var nearest = float.MaxValue;
         var center = world.ToPixel(default);
-        surface.Glow(center.X, center.Y, new(.52f, .21f, .43f), Math.Min(80, surface.Height * .2f * camera.Zoom), .88f);
+        surface.Glow(center.X, center.Y, new(.52f, .21f, .43f), Math.Min(80 * art.Scale, surface.Height * .2f * camera.Zoom), .88f);
         for (var y = Math.Max(-10, min.Y); y <= Math.Min(10, max.Y); y++)
             for (var x = Math.Max(-15, min.X); x <= Math.Min(15, max.X); x++)
             {
@@ -84,13 +85,14 @@ public sealed class Observatory : Scene
                     if (pick is { } at && Vector2.DistanceSquared(star.At, at) is var d && d < nearest) { nearest = d; selected = i; }
                     var color = star.Color.ToVector() * star.Luminosity;
                     surface.Add((int)p.X, (int)p.Y, color);
-                    if (star.Luminosity > .9f || camera.Zoom > 5) surface.Glow(p.X, p.Y, color, Math.Min(6, .9f + camera.Zoom * .18f), .65f);
+                    if (star.Luminosity > .9f || camera.Zoom > 5) surface.Glow(p.X, p.Y, color, art.Scale * Math.Min(6, .9f + camera.Zoom * .18f), .65f);
+                    else if (art.Scale > 1) surface.Glow(p.X, p.Y, color, art.Scale * .45f, .6f);
                 }
             }
         var choice = stars[selected];
         var position = world.ToPixel(choice.At);
-        new Sketch(surface).Ring(position.X, position.Y, 6, 1.5f, f.Theme.Primary.ToVector());
-        surface.Present(f.Canvas, area.X, area.Y, f.Theme.Background);
+        new Sketch(surface).Ring(position.X, position.Y, 6 * art.Scale, 1.5f * art.Scale, f.Theme.Primary.ToVector());
+        art.Present();
         f.Text(f.Bounds, $" OBSERVATORY   /   SPIRAL 72     5,000 stars    {camera.Zoom:F1}x", f.Theme.Primary, CellStyle.Bold);
         f.Text(f.Bounds.Row(1), $" M-{selected:D4}   luminosity {choice.Luminosity:F2}", f.Theme.Accent);
         f.Text(f.Bounds.Row(area.Bottom), $" Galactic coordinates   {choice.At.X:F2}, {choice.At.Y:F2}   /   sector {Bucket(choice.At)}");

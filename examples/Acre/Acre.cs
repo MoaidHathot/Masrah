@@ -12,6 +12,7 @@ public sealed partial class Acre : Scene
     private readonly CommandPalette itinerary;
     private readonly Postcards cards = new();
     private AcreArt? art;
+    private (AcreStop From, AcreStop To, float Amount, float Time, float Light, bool Lamps, Vector2 Pointer) last;
     private AcreStop selected, previous;
     private bool touring, serial, lamps = true, held;
     private bool? night;
@@ -33,7 +34,8 @@ public sealed partial class Acre : Scene
             new("Toggle parallel tunnel shader", () => this.serial = !this.serial));
     }
 
-    public Stage Create() => Masrah.Stage.Create().WithMouse().EnableDiagnostics().AddScene(this).Intercept(Handle);
+    public Stage Create() => Masrah.Stage.Create().WithMouse().WithAdaptiveQuality().EnableDiagnostics().AddScene(this).Intercept(Handle);
+    public override void Leave() => art = null;
 
     internal void Configure(AcreStop view, bool moonlight, bool ordered)
     {
@@ -65,6 +67,7 @@ public sealed partial class Acre : Scene
     internal bool Handle(InputEvent input)
     {
         if (Capturing || input is not KeyInput key || key.Control || key.Alt) return false;
+        if (Stage.Quality.Handle(key)) return true;
         switch (key.Key)
         {
             case ConsoleKey.D1 or ConsoleKey.D2 or ConsoleKey.D3: Visit((AcreStop)(key.Key - ConsoleKey.D1)); break;
@@ -124,9 +127,14 @@ public sealed partial class Acre : Scene
         Project(f, from, to, amount, (float)t, pointer, ref projected);
         if (!projected)
         {
-            if (art is null || art.Columns != width || art.Rows != rows) art = new(width, rows);
-            var picture = art.Draw(from, to, amount, (float)t, twilight, lamps, serial, pointer);
-            picture.Present(f.Canvas, 0, 0, f.Theme.Background);
+            var layer = f.Artwork(f.Bounds.Row(0, rows), level: cards.Visible || itinerary.IsOpen ? Quality.Cells : null);
+            var view = (from, to, amount, (float)t, twilight, lamps, pointer);
+            if (last != view || !layer.TryReuse())
+            {
+                if (art is null || art.Columns != layer.Columns || art.Rows != layer.Rows) art = new(layer.Columns, layer.Rows);
+                layer.Present(art.Draw(from, to, amount, (float)t, twilight, lamps, serial, pointer));
+                last = view;
+            }
         }
         f.Canvas.Register(f.Bounds.Row(0, rows), "acre-picture");
         Dock(f, width, rows, projected);
@@ -150,9 +158,10 @@ public sealed partial class Acre : Scene
             f.Canvas.Text(w - 26, y, location, t.Accent, CellStyle.Bold);
         }
         if (w >= 60) f.Canvas.Text(w - 6, y, f.Paused ? "HOLD" : touring ? "TOUR" : "LIVE", t.Warning);
+        if (!projected && w >= 112) f.Canvas.Text(70, y, f.Quality.Label(w - 97), t.Primary);
         var keys = projected ? "Space hold   T tour   N night   L lanterns   G postcards   C commands   X x-ray   F stats"
-            : w >= 127 ? "Space hold   T tour   N night   L lanterns   G postcards   C commands   P shader   X x-ray   F stats   Esc exit"
-            : w >= 105 ? "Space hold  T tour  N night  L lamps  G postcards  C commands  P shader  X x-ray  F stats  Esc"
+            : w >= 127 ? "Space hold  +/- detail  A auto  H HD  T tour  N night  L lamps  G postcards  C commands  P shader  X x-ray  F stats"
+            : w >= 105 ? "Space hold  +/- detail  A auto  T tour  N night  L lamps  G postcards  C commands  P shader"
             : w >= 76 ? "Space hold   T tour   N night   L lamps   G postcards   C commands   Esc"
             : "Space hold  T tour  N night  L lamps  G";
         f.Text(f.Bounds.Row(y + 1).Inset(1, 0), keys, t.Muted);

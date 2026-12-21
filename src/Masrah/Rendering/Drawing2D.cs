@@ -38,6 +38,9 @@ public readonly record struct Brush2D(Rgb Start, Rgb End, Vector2 From, Vector2 
 /// <summary>Affine world coordinates over a PixelSurface. Pixel coordinates have their origin at the upper left.</summary>
 public sealed class Drawing2D(PixelSurface surface, CellPixels? cellSize = null)
 {
+    private readonly CellPixels samples = new(2, 4);
+    /// <summary>Use the current artwork's actual sample pitch for cell hit testing.</summary>
+    public Drawing2D(ArtworkLayer layer) : this(layer.Surface) => samples = layer.Samples;
     private Matrix3x2 transform = Matrix3x2.Identity, inverse = Matrix3x2.Identity;
     private readonly List<Vector2[]> clips = [];
     public PixelSurface Surface => surface;
@@ -56,7 +59,7 @@ public sealed class Drawing2D(PixelSurface surface, CellPixels? cellSize = null)
     {
         if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(nameof(width));
         var scale = new Vector2(surface.Width / width, surface.Height / height);
-        if (fit != ImageFit.Stretch)
+        if (fit is not (ImageFit.Stretch or ImageFit.FastStretch))
         {
             var aspect = cellSize is { IsValid: true } size ? size.Height / (2f * size.Width) : 1;
             var uniform = fit == ImageFit.Cover ? Math.Max(scale.X, scale.Y * aspect) : Math.Min(scale.X, scale.Y * aspect);
@@ -85,7 +88,7 @@ public sealed class Drawing2D(PixelSurface surface, CellPixels? cellSize = null)
     }
     public Vector2 ToPixel(Vector2 world) => Vector2.Transform(world, transform);
     public Vector2 ToWorld(Vector2 pixel) => Vector2.Transform(pixel, inverse);
-    public Vector2 FromCell(int x, int y) => ToWorld(new(x * 2f + 1, y * 4f + 2));
+    public Vector2 FromCell(int x, int y) => ToWorld(new((x + .5f) * samples.Width, (y + .5f) * samples.Height));
     public bool HitCircle(Vector2 pixel, Vector2 center, float radius) => Visible(pixel) && Vector2.DistanceSquared(ToWorld(pixel), center) <= radius * radius;
     public bool HitPath(Vector2 pixel, ReadOnlySpan<Vector2> path) => Visible(pixel) && Inside(path, ToWorld(pixel));
     public void Clip(ReadOnlySpan<Vector2> path)
@@ -167,6 +170,13 @@ public sealed partial class Frame
     public void Draw2D(Rect area, Action<Drawing2D> draw, PixelMode mode = PixelMode.Quadrants)
     {
         if (area.IsEmpty) return;
+        if (stage.AdaptiveArtwork && mode == PixelMode.Quadrants)
+        {
+            var layer = Artwork(area);
+            draw(layer.Native ? new(layer) : new(layer.Surface, CellSize));
+            layer.Present();
+            return;
+        }
         var target = Surface(area.Width, area.Height);
         draw(new(target, CellSize));
         target.Present(Canvas, area.X, area.Y, Theme.Background, mode);

@@ -41,6 +41,23 @@ public sealed class RgbImage
     public int Height { get; }
     public ReadOnlySpan<byte> Pixels => data;
 
+    // Adjacent pieces of a changing picture may remain still. Compare the
+    // visible pixels and preserve the previous placement identity when possible.
+    internal RgbImage Fragment(Rect crop, RgbImage? previous)
+    {
+        int stride = crop.Width * 3;
+        if (previous != null && previous.Width == crop.Width && previous.Height == crop.Height)
+        {
+            int row = 0;
+            while (row < crop.Height && Source(row).SequenceEqual(previous.Pixels.Slice(row * stride, stride))) row++;
+            if (row == crop.Height) return previous;
+        }
+        var image = new RgbImage(crop.Width, crop.Height);
+        for (int y = 0; y < crop.Height; y++) Source(y).CopyTo(image.data.AsSpan(y * stride));
+        return image;
+        ReadOnlySpan<byte> Source(int y) => Pixels.Slice(((y + crop.Y) * Width + crop.X) * 3, stride);
+    }
+
     /// <summary>Capture a procedural surface as an immutable RGB24 image at its original sample
     /// resolution. The optional crop is in pixels, not terminal cells. Reuse the result while the art is unchanged.</summary>
     public static RgbImage FromSurface(PixelSurface surface, Rect? crop = null)

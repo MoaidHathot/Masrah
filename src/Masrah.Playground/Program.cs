@@ -85,7 +85,7 @@ namespace Masrah.Playground
         public bool Tree { get; private set; }
         public string Demo { get; private set; } = "soundings";
         public Shot View { get; private set; } = Shot.Tour;
-        public SoundingsDetail Detail { get; private set; }
+        public Quality Detail { get; private set; }
         public AcreStop AcreView { get; private set; } = AcreStop.Tour;
         public int? Level { get; private set; }
         public bool Night { get; private set; }
@@ -136,7 +136,7 @@ namespace Masrah.Playground
             --film                             20-second Soundings, Acre, train or Prism replay
             --level 1..8                       Starting room for prism
             --view tour|flight|waterline|dive   Soundings camera
-            --detail auto|cells|low|medium|high|native   Soundings: adaptive (default) or fixed quality
+            --detail auto|cells|low|medium|high|native   Artwork: adaptive (default) or fixed quality
             --view tour|port|khan|tunnel        Lanterns of Acre camera
             --night  --serial                  Soundings or Acre: moonlight, ordered shader
             --rain                             Soundings: Seattle rain
@@ -146,7 +146,8 @@ namespace Masrah.Playground
             --cell-size WxH                     Cell size in pixels if the terminal cannot report it
             --ascii  --no-motion  --no-mouse   --duration seconds  --fps 1..120 (default: 60)
 
-            [ / ] browse  F1 gallery  F2 source  X x-ray  F stats  Space pause
+            [ / ] browse  F1 gallery  F2 source  F9 artwork detail  X x-ray  F stats  Space pause
+            Detail bar: +/- lower/raise  A auto  H HD/cells  Enter or Esc close
             Soundings: +/- detail  A auto  H HD/cells  1/2/3 camera  T tour  R rain  N aurora
                        G guide  C commands  S pulse  P shader
             Acre: 1/2/3 view  T tour  N night  L lanterns  G postcards  C commands  P shader
@@ -158,7 +159,7 @@ namespace Masrah.Playground
         {
             var cli = new Options();
             var hasScene = false;
-            string? view = null, detail = null;
+            string? view = null;
             for (var i = 0; i < args.Length; i++)
             {
                 var option = args[i];
@@ -184,7 +185,7 @@ namespace Masrah.Playground
                     case "--film": cli.Film = true; break;
                     case "--level": cli.Level = Count(1, RelayBoard.LevelCount); break;
                     case "--view": view = Choice("tour", "flight", "waterline", "dive", "port", "khan", "tunnel"); break;
-                    case "--detail": detail = Value(); break;
+                    case "--detail": cli.Detail = ArtworkQuality.Parse(Value()); break;
                     case "--night": cli.Night = true; break;
                     case "--rain": cli.Rain = true; break;
                     case "--serial": cli.Serial = true; break;
@@ -232,11 +233,6 @@ namespace Masrah.Playground
             if (cli.Demo == "doctor") cli.Display = cli.Display with { ExtendedReports = true };
             if (cli.Repository != null && cli.Demo != "patchwork") throw new ArgumentException("--repo is for Patchwork.");
             if (cli.Demo != "soundings" && cli.Rain) throw new ArgumentException("--rain is for Soundings.");
-            if (detail != null)
-            {
-                if (cli.Demo != "soundings") throw new ArgumentException("--detail is for Soundings.");
-                cli.Detail = Soundings.ParseDetail(detail);
-            }
             if (cli.Demo is not ("soundings" or "acre") && (cli.Night || cli.Serial || view != null))
                 throw new ArgumentException("--night, --serial and --view are for Soundings or Acre.");
             if (view != null)

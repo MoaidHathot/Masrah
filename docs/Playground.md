@@ -2,7 +2,29 @@
 
 From a clone: `dotnet run -c Release --project src/Masrah.Playground -- workshop`. Replace `workshop` with any key from `--list`. A truecolor terminal around 120×40 is a good starting point. `F1` opens the gallery, `F2` the source viewer and `F12` the inspector. The original [Soundings](../examples/Soundings) remains the opening scene.
 
-Soundings adapts detail to the measured frame time. Press **−** or **+** to lock a lower or higher level, **A** to resume automatic control, or **H** to jump between full HD and cells. In Auto, **Space** holds and sharpens the view. Try `soundings --detail medium` for a fixed starting level or `soundings --detail auto --fps 30` to give each frame more time. See [presets and exports](../examples/Soundings#seeing-the-fine-details).
+## Adaptive artwork
+
+The Playground starts in **Auto**. It measures drawing, encoding, output and gaps between live frames. On a graphics-capable terminal the artwork can move between **Cells → Low → Medium → High → Native** as the load changes. Auto also sharpens held views. Text and controls keep their cell layout.
+
+![Side-by-side exports of Midnight Express, Lanterns of Acre, Prism Relay and Chromatic Tide at Cells, Medium and Native quality](artwork.jpg)
+
+Press **F9** in a scene with artwork to adjust it while it runs. **− / +** or **Left / Right** locks a lower or higher level. **A** resumes Auto and **H** jumps between cells and the highest level that fits. **Enter**, **Esc** or **F9** closes the bar. Your preference follows you through the gallery; each new scene starts its own measurements. Try `--fps 30` to allow more detail per frame.
+
+```sh
+dotnet run -c Release --project src/Masrah.Playground -- acre --view port --detail auto
+dotnet run -c Release --project src/Masrah.Playground -- train --detail medium
+dotnet run -c Release --project src/Masrah.Playground -- prism --detail high --fps 30
+dotnet run -c Release --project src/Masrah.Playground -- plasma --detail native --export tide.png --width 144 --height 46
+```
+
+| Artwork | Scene keys |
+| --- | --- |
+| Illustrated scenes | `soundings`, `train`, `acre`, `aquarium` |
+| Shaders, particles and space | `plasma`, `particles`, `solar-system`, `raytracing`, `observatory`, `afterglow` |
+| Interactive worlds | `prism`, `workshop`, `flight`, `city`, `turntable` |
+| Artwork inside a user interface | `dashboard`, `studio`, `lumina`, `atelier`, `skyport` |
+
+Outside the bar, Soundings and Acre also take **− / +**, **A**, **H** directly. Midnight Express keeps **− / +** for speed, Prism keeps **H** for hints, and the map and mesh views retain their zoom keys. Studio and Turntable honor explicitly selected character modes. For deterministic PNG, SVG and GIF output choose a fixed bitmap level (`low` through `native`). See [sample sizes](../examples/Soundings#seeing-the-fine-details) and the [application API](Architecture.md#adaptive-artwork).
 
 ## Hands-on feature tour
 

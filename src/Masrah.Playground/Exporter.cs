@@ -1,4 +1,3 @@
-using Masrah.Examples;
 using Masrah.Export;
 
 namespace Masrah.Playground;
@@ -23,7 +22,7 @@ internal static class Exporter
         if (cli.Frames > 1 && extension is ".png" or ".svg" or ".ansi") throw new ArgumentException("Use GIF, HTML or cast for multiple frames.");
         // Match FrameExport's actual output grid. Do not collapse native artwork to
         // quadrant characters and enlarge those characters for an image export.
-        bool artwork = cli.Detail >= SoundingsDetail.Low && extension is ".png" or ".svg" or ".gif"
+        bool artwork = cli.Detail >= Quality.Low && extension is ".png" or ".svg" or ".gif"
             && !cli.Display.Ascii && !cli.Display.Plain && cli.Display.Image != "blocks";
         if (artwork) stage.WithDisplay(cli.Display with { CellSize = extension == ".svg" ? new(9, 18) : new(6, 12) });
         IEnumerable<(TimeSpan At, Canvas Frame)> Frames()

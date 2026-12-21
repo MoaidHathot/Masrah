@@ -23,6 +23,30 @@ public class ViewerTests
         Assert.Throws<InvalidDataException>(() => MeshReader.Stl(binary));
     }
     [Fact]
+    public void NativeViewerPicksTheSameObjectAfterAQualityChangeAndHonorsCharacterModes()
+    {
+        var cube = Mesh.Cube();
+        var viewer = new Viewer3D("model", cube) { AutoRotate = false };
+        var stage = Stage.Create().WithDisplay(new(CellSize: new(9, 21))).WithAdaptiveQuality(o => o.Level = Quality.Native)
+            .Draw(f => f.Widget(viewer, f.Bounds.Inset(3, 2)));
+        var ui = StageTest.Create(stage).WithSize(66, 32);
+        ui.NativeImages = true;
+        ui.Writer.ImagePixels = new(9, 21);
+        var picks = new List<Mesh?>();
+        viewer.Picked += picks.Add;
+        Assert.Equal(540, Assert.Single(ui.Canvas.Images).Image.Width);
+        ui.GetByRole(Role.Image).Click();
+        stage.Quality.Mode = Quality.Medium;
+        ui.Render();
+        Assert.Equal(240, Assert.Single(ui.Canvas.Images).Image.Width);
+        ui.GetByRole(Role.Image).Click();
+        Assert.Equal(2, picks.Count);
+        Assert.All(picks, picked => Assert.Same(cube, picked));
+        viewer.Mode = PixelMode.Braille;
+        Assert.Empty(ui.Render().Images);
+    }
+
+    [Fact]
     public void ViewerOrbitsPicksAndSwitchesRenderingWhileHeld()
     {
         var cube = Mesh.Cube(); var viewer = new Viewer3D("model", cube) { AutoRotate = false };

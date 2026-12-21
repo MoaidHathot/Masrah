@@ -21,8 +21,16 @@ public sealed class City : Scene
     public City() { }
     public City(bool film) => this.film = film;
 
+    public override void Leave()
+    {
+        skyline = [];
+        lights.Clear();
+        cache = default;
+    }
+
     public override void OnKey(KeyInput key)
     {
+        if (Stage.Quality.Handle(key, plusMinus: false)) return;
         switch (key.Char)
         {
             case '+' or '=': Stage.Speed = Math.Min(4, Stage.Speed * 1.25); break;
@@ -61,8 +69,8 @@ public sealed class City : Scene
         }
         sunrise = Math.Clamp(sunrise + direction * (time - start) / 3, 0, 1);
         start = time;
-        var surface = f.Surface(w, rows);
-        var p = new Paint(surface);
+        var artwork = f.Artwork(new(0, 0, w, rows), Ink);
+        var p = new Paint(artwork.Surface, artwork.Samples);
         // City lights, streets and architecture are deterministic. Only rebuild
         // the matte when the palette, the sun or the viewport changes.
         var day = (int)Math.Round(Easing.Smooth(sunrise) * 48);
@@ -81,7 +89,7 @@ public sealed class City : Scene
         Water(p, time, day / 48f);
         Ferry(p, time);
         if (rain) Rain(p, time);
-        surface.Present(c, 0, 0, Ink);
+        artwork.Present();
         if (!film)
         {
             var label = w >= 68 ? " M I D N I G H T   E X P R E S S " : " MIDNIGHT EXPRESS ";
@@ -91,6 +99,7 @@ public sealed class City : Scene
                 : w >= 65 ? "X x-ray  R rain  N sunrise  Space pause  Q quit" : "X x-ray  Space pause  Q quit";
             c.Fill(0, rows, w, 2, Ink);
             c.HorizontalLine(0, rows, w, f.Theme.Primary.Scale(0.28));
+            if (w >= 60) c.Text(2, rows, $" {f.Quality.Label()}  H HD  A auto ", f.Theme.Primary);
             c.Text(2, rows + 1, hint, f.Theme.Text);
             var mode = f.Paused ? " PAUSED " : rain ? " RAIN " : daylight ? " DAWN " : " NIGHT ";
             if (w > hint.Length + 13) c.Text(w - mode.Length - 2, rows + 1, mode, Ink, CellStyle.Bold, background: f.Theme.Primary);
@@ -111,7 +120,7 @@ public sealed class City : Scene
             var sky = v < 0.53 ? Rgb.Lerp(upper, middle, v / 0.53) : Rgb.Lerp(middle, horizon, (v - 0.53) / 0.47);
             p.Bar(0, y, p.W, 1, sky);
         }
-        for (var i = 0; i < p.W * p.Shore / 150; i++)
+        for (var i = 0; i < (int)(p.W / p.ScaleX) * (int)(p.Shore / p.ScaleY) / 150; i++)
         {
             var x = rng.Next(p.W);
             var y = rng.Next(Math.Max(1, p.Shore * 2 / 3));
@@ -145,37 +154,38 @@ public sealed class City : Scene
             p.Bar(x, dark, 1, p.Shore - dark, Rgb.Hex(0x353063));
         }
         for (var layer = 0; layer < 2; layer++)
-        for (var x = -4; x < p.W;)
+        for (var x = -p.X(4); x < p.W;)
         {
-            var width = rng.Next(6, 15) + 4 * layer;
+            var width = p.X(rng.Next(6, 15) + 4 * layer);
             var u = x / (double)p.W;
             var high = (u is < 0.39 or > 0.69) ? 0.58 : 0.31;
             var top = (int)(p.Shore * (1 - (0.17 + rng.NextDouble() * (high - 0.17)) * (1 - layer * 0.33)));
             var body = Rgb.Lerp(layer == 0 ? Rgb.Hex(0x292858) : Ink, theme.Secondary, rng.NextDouble() * 0.10 + day * 0.14);
             p.Bar(x, top, width, p.Shore - top, body);
-            p.Bar(x + 1, top - 2, width / 2, 2, body);
+            p.Bar(x + p.X(1), top - p.Y(2), width / 2, p.Y(2), body);
             p.Bar(x, top, 1, p.Shore - top, Rgb.Lerp(body, theme.Accent, 0.25));
-            if (rng.Next(5) == 0) p.Bar(x + 3, top - 6, 1, 5, body);
-            for (var wy = top + 3; wy < p.Rail - 2; wy += 4)
-            for (var wx = x + 2; wx < x + width - 1; wx += 3)
+            if (rng.Next(5) == 0) p.Bar(x + p.X(3), top - p.Y(6), 1, p.Y(5), body);
+            for (var wy = top + p.Y(3); wy < p.Rail - p.Y(2); wy += p.Y(4))
+            for (var wx = x + p.X(2); wx < x + width - p.X(1); wx += p.X(3))
             {
                 var on = rng.NextDouble() < 0.46;
                 var lamp = rng.Next(3) == 0 ? theme.Primary : Gold;
                 var window = Rgb.Lerp(body, lamp, on ? (0.75 - day * 0.46) : 0.09);
-                p.Bar(wx, wy, 1, 2, window);
+                p.Bar(wx, wy, p.X(1), p.Y(2), window);
                 if (rng.Next(10) == 0) lights.Add((wx, wy, lamp));
             }
-            x += width + rng.Next(0, 3);
+            x += width + p.X(rng.Next(0, 3));
         }
         Needle(p, theme);
         // Steel trestles, piers, rails and amber service lights.
         p.Bar(0, p.Rail, p.W, p.Shore - p.Rail, Ink);
         p.Bar(0, p.Rail, p.W, 1, Rgb.Hex(0x9298bc));
         p.Bar(0, p.Rail + 2, p.W, 1, Rgb.Hex(0x303964));
-        for (var x = 0; x < p.W; x += 18)
+        for (var x = 0; x < p.W; x += p.X(18))
         {
-            p.Bar(x, p.Rail + 3, 2, p.Shore - p.Rail - 3, Rgb.Hex(0x25355a));
-            p.Dot(x + 9, p.Rail + 2, Gold);
+            p.Bar(x, p.Rail + 3, p.X(2), p.Shore - p.Rail - 3, Rgb.Hex(0x25355a));
+            if (p.ScaleX > 1) p.Glow(x + p.X(9), p.Rail + 2, Gold, p.ScaleX, .25f);
+            p.Dot(x + p.X(9), p.Rail + 2, Gold);
         }
     }
 
@@ -188,33 +198,33 @@ public sealed class City : Scene
         {
             var u = (double)(y - deck) / (p.Rail - deck);
             var s = (int)(radius * (0.13 + 1.2 * Math.Pow(u - 0.38, 2)));
-            p.Bar(x - s - 1, y, 2, 1, Rgb.Hex(0x080c21));
-            p.Dot(x - s - 2, y, Rgb.Hex(0xff9f81));
-            p.Bar(x + s, y, 2, 1, Ink);
-            p.Dot(x + s + 1, y, theme.Primary.Scale(0.8));
-            p.Dot(x, y, Rgb.Hex(0x242944));
+            p.Bar(x - s - p.X(1), y, p.X(2), 1, Rgb.Hex(0x080c21));
+            p.Dot(x - s - p.X(1) - 1, y, Rgb.Hex(0xff9f81));
+            p.Bar(x + s, y, p.X(2), 1, Ink);
+            p.Dot(x + s + p.X(2) - 1, y, theme.Primary.Scale(0.8));
+            p.Bar(x, y, p.X(1), 1, Rgb.Hex(0x242944));
         }
-        p.Bar(x, deck - radius - 6, 1, radius + 6, Pearl);
-        p.Bar(x - 1, deck - 8, 3, 8, theme.Primary.Scale(0.75));
+        p.Bar(x, deck - radius - p.Y(6), 1, radius + p.Y(6), Pearl);
+        p.Bar(x - p.X(1), deck - p.Y(8), p.X(3), p.Y(8), theme.Primary.Scale(0.75));
         for (var i = -radius; i <= radius; i++)
         {
             var v = Math.Abs(i) / (double)radius;
-            var roof = deck - 2 - (int)(4 * (1 - v) * (1 - v));
-            p.Bar(x + i, roof, 1, deck - roof + (int)(4 * (1 - v)), Ink);
+            var roof = deck - p.Y(2) - (int)(p.Y(4) * (1 - v) * (1 - v));
+            p.Bar(x + i, roof, 1, deck - roof + (int)(p.Y(4) * (1 - v)), Ink);
             p.Dot(x + i, roof, Pearl);
-            if (v < 0.93) p.Bar(x + i, deck - 2, 1, 2, i % 3 == 0 ? Ink : Gold);
+            if (v < 0.93) p.Bar(x + i, deck - p.Y(2), 1, p.Y(2), i % p.X(3) == 0 ? Ink : Gold);
             p.Dot(x + i, deck, theme.Primary);
-            if (v < 0.62) p.Dot(x + i, deck + 3, theme.Accent);
+            if (v < 0.62) p.Dot(x + i, deck + p.Y(3), theme.Accent);
         }
     }
 
     private void NightLights(Paint p, double t, float day)
     {
         var beacon = (float)(0.5 + 0.5 * Math.Cos(t * 5));
-        p.Glow(p.W / 5, p.Shore * 32 / 100 - Math.Clamp(p.Shore / 8, 5, Math.Max(6, p.W / 10)) - 6, Rgb.Hex(0xff3555), 2.4f, beacon);
+        p.Glow(p.W / 5, p.Shore * 32 / 100 - Math.Clamp(p.Shore / 8, 5, Math.Max(6, p.W / 10)) - p.Y(6), Rgb.Hex(0xff3555), 2.4f * p.ScaleX, beacon);
         foreach (var light in lights)
             if (Math.Sin(t * 0.7 + light.X * 43 + light.Y * 7) > 0.96)
-                p.Dot(light.X, light.Y, light.Color.Scale(0.9 - day * 0.5));
+                p.Bar(light.X, light.Y, p.X(1), p.Y(1), light.Color.Scale(0.9 - day * 0.5));
         for (var i = 0; i < 12; i++)
         {
             var twinkle = Math.Max(0, Math.Sin(t * 1.9 + 17 * i));
@@ -232,41 +242,44 @@ public sealed class City : Scene
 
     private static void Train(Paint p, double time, Rgb accent)
     {
-        var car = Math.Clamp(p.W / 7, 19, 46);
+        // Dimensions and speed are defined on the original drawing sheet.
+        // Only the raster grid changes when the viewer adjusts quality.
+        var car = p.X(Math.Clamp((int)(p.W / p.ScaleX) / 7, 19, 46));
         var length = car * 4;
-        var period = p.W + length + 32;
-        var front = p.W + 10 - (int)((time * (p.W + length) / 8 + p.W * 0.71) % period);
-        var h = Math.Clamp(p.H / 10, 8, 16);
+        var period = p.W + length + p.X(32);
+        var front = p.W + p.X(10) - (int)((time * (p.W + length) / 8 + p.W * 0.71) % period);
+        var h = p.Y(Math.Clamp((int)(p.H / p.ScaleY) / 10, 8, 16));
         var roof = p.Rail - h;
         // The nose catches the track lights; the headlamp throws a tapered beam.
-        for (var i = 1; i <= 26; i++)
+        for (var i = 1; i <= p.X(26); i++)
         for (var dy = -i / 6; dy <= i / 6; dy++)
         {
             var x = front - i;
-            var y = p.Rail - 4 + dy;
-            p.Dot(x, y, Rgb.Lerp(p.Get(x, y), Pearl, (27 - i) / 65.0));
+            var y = p.Rail - p.Y(4) + dy;
+            p.Dot(x, y, Rgb.Lerp(p.Get(x, y), Pearl, (27 - i / p.ScaleX) / 65.0));
         }
         var body = Rgb.Hex(0xdbebfa);
         for (var i = 0; i < length; i++)
         {
             var x = front + i;
             var col = i % car;
-            var inset = Math.Max(0, 5 - Math.Min(i, length - 1 - i));
-            var split = col >= car - 2 && i < length - 2;
+            var inset = Math.Max(0, p.Y(5) - Math.Min(i, length - 1 - i));
+            var split = col >= car - p.X(2) && i < length - p.X(2);
             p.Bar(x, roof + inset, 1, h - inset, split ? Ink : body);
-            p.Bar(x, p.Rail - 2, 1, 2, Rgb.Hex(0x283354));
+            p.Bar(x, p.Rail - p.Y(2), 1, p.Y(2), Rgb.Hex(0x283354));
             if (split) continue;
             p.Dot(x, roof + inset, Rgb.Hex(0x6681ac));
-            p.Bar(x, p.Rail - 4, 1, 2, accent);
-            var window = col > 1 && col < car - 4 && col % 6 is not (0 or 1);
-            var ink = window ? (i % 17 > 10 ? Pearl : Gold) : Rgb.Hex(0x112341);
-            if (i < 6 || i >= length - 6) ink = Rgb.Hex(0x174061);
-            p.Bar(x, roof + 2 + inset, 1, h - 6 - inset, ink);
-            if (window && h >= 12 && i % 7 == 4) p.Bar(x, p.Rail - 7, 1, 3, Rgb.Hex(0x6b4443));
-            if (col == 1 || col == car - 4) p.Dot(x, p.Rail - 1, Ink);
+            p.Bar(x, p.Rail - p.Y(4), 1, p.Y(2), accent);
+            var window = col >= p.X(2) && col < car - p.X(4) && col % p.X(6) >= p.X(2);
+            var ink = window ? (i % p.X(17) > p.X(10) ? Pearl : Gold) : Rgb.Hex(0x112341);
+            if (i < p.X(6) || i >= length - p.X(6)) ink = Rgb.Hex(0x174061);
+            p.Bar(x, roof + p.Y(2) + inset, 1, h - p.Y(6) - inset, ink);
+            if (window && h >= p.Y(12) && i % p.X(7) == p.X(4))
+                p.Bar(x, p.Rail - p.Y(7), p.X(1), p.Y(3), Rgb.Hex(0x6b4443));
+            if (col == p.X(1) || col == car - p.X(4)) p.Dot(x, p.Rail - 1, Ink);
         }
-        p.Glow(front, p.Rail - 4, Pearl, 3.6f, 0.76f);
-        p.Glow(front + length, p.Rail - 4, Rgb.Hex(0xff2436), 2.1f, 0.9f);
+        p.Glow(front, p.Rail - p.Y(4), Pearl, 3.6f * p.ScaleX, 0.76f);
+        p.Glow(front + length, p.Rail - p.Y(4), Rgb.Hex(0xff2436), 2.1f * p.ScaleX, 0.9f);
     }
 
     private static void Water(Paint p, double time, float day)
@@ -297,29 +310,33 @@ public sealed class City : Scene
 
     private static void Ferry(Paint p, double time)
     {
-        var x = (int)((time * 5 + p.W * 0.17) % (p.W + 40)) - 12;
+        var x = (int)((time * 5 * p.ScaleX + p.W * 0.17) % (p.W + p.X(40))) - p.X(12);
         var y = p.Shore + (p.H - p.Shore) * 3 / 5;
-        p.Bar(x, y, 24, 2, Rgb.Hex(0x1e566b));
-        p.Bar(x + 2, y - 3, 19, 3, Pearl);
-        p.Bar(x + 6, y - 5, 10, 2, Rgb.Hex(0x9ab7c5));
-        p.Bar(x + 10, y - 8, 1, 4, Rgb.White);
-        for (var i = 3; i < 21; i += 3) p.Bar(x + i, y - 2, 2, 1, Ink);
-        p.Glow(x + 23, y, Gold, 2f, 0.8f);
-        for (var i = 0; i < 14; i += 3) p.Dot(x - i, y + 1, Rgb.Hex(0x80aaba).Scale(1 - i / 15.0));
+        p.Bar(x, y, p.X(24), p.Y(2), Rgb.Hex(0x1e566b));
+        p.Bar(x + p.X(2), y - p.Y(3), p.X(19), p.Y(3), Pearl);
+        p.Bar(x + p.X(6), y - p.Y(5), p.X(10), p.Y(2), Rgb.Hex(0x9ab7c5));
+        p.Bar(x + p.X(10), y - p.Y(8), 1, p.Y(4), Rgb.White);
+        for (var i = 3; i < 21; i += 3) p.Bar(x + p.X(i), y - p.Y(2), p.X(2), p.Y(1), Ink);
+        p.Glow(x + p.X(23), y, Gold, 2f * p.ScaleX, 0.8f);
+        for (var i = 0; i < 14; i += 3) p.Dot(x - p.X(i), y + p.Y(1), Rgb.Hex(0x80aaba).Scale(1 - i / 15.0));
     }
 
     private static void Rain(Paint p, double time)
     {
         for (var i = 0; i < p.W / 2; i++)
         {
-            var y = (int)(i * 391 + time * (92 + 8 * (i % 4))) % p.H;
+            var y = (int)((i * 391 + time * (92 + 8 * (i % 4))) * p.ScaleY % p.H);
             var x = (i * 59 + p.W - y / 4) % p.W;
-            for (var k = 0; k < 5; k++) p.Dot(x + k / 3, y - k, Rgb.Lerp(p.Get(x, y), Rgb.Hex(0xb7d9fe), 0.28 - k * 0.04));
+            for (var k = 0; k < p.Y(5); k++) p.Dot(x + k / 3, y - k, Rgb.Lerp(p.Get(x, y), Rgb.Hex(0xb7d9fe), 0.28 - k * 0.04 / p.ScaleY));
         }
     }
 
-    private readonly struct Paint(PixelSurface surface)
+    private readonly struct Paint(PixelSurface surface, CellPixels samples)
     {
+        public float ScaleX => samples.Width * .5f;
+        public float ScaleY => samples.Height * .25f;
+        public int X(int value) => (int)MathF.Round(value * ScaleX);
+        public int Y(int value) => (int)MathF.Round(value * ScaleY);
         public Vector3[] Pixels => surface.Pixels;
         public int W => surface.Width;
         public int H => surface.Height;

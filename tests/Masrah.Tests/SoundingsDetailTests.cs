@@ -181,7 +181,7 @@ public sealed class SoundingsDetailTests
         Assert.Empty(Render(true, true).Images);
         Assert.Empty(Render(false).Images);
         Assert.Throws<ArgumentException>(() => Options.Parse(["--detail", "unknown"]));
-        Assert.Throws<ArgumentException>(() => Options.Parse(["train", "--detail", "native"]));
+        Assert.Equal(Quality.Native, Options.Parse(["train", "--detail", "native"]).Detail);
         Assert.Throws<ArgumentException>(() => Options.Parse(["--cell-size", "0x24"]));
     }
 

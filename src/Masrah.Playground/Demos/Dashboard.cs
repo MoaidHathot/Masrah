@@ -19,15 +19,16 @@ public sealed class Dashboard : Scene
             f.Text(inner.Row(0), $"{value * 100:00.0}%", f.Theme.Text, CellStyle.Bold);
             if (inner.Height > 2) f.Progress(inner.Row(inner.Height - 1), value);
             if (inner.Height <= 4 || inner.Width < 1) continue;
-            var graph = f.Surface(inner.Width, inner.Height - 4, f.Theme.Panel);
+            var layer = f.Artwork(inner.Row(2, inner.Height - 4), f.Theme.Panel);
+            var graph = layer.Surface;
             var ink = f.Theme.Spectrum(i / 3.0);
             for (var x = 0; x < graph.Width; x++)
             {
-                var y = (int)((1 - Sample(t - (graph.Width - x) / 16.0)) * graph.Height);
+                var y = (int)((1 - Sample(t - (graph.Width - x) / (8d * layer.Samples.Width))) * graph.Height);
                 for (var row = y; row < graph.Height; row++)
-                    graph.Blend(x, row, ink.ToVector(), row == y ? 1 : 0.3f * (graph.Height - row) / graph.Height);
+                    graph.Blend(x, row, ink.ToVector(), row - y < layer.Scale ? 1 : 0.3f * (graph.Height - row) / graph.Height);
             }
-            graph.Present(f.Canvas, inner.X, inner.Y + 2, f.Theme.Panel);
+            layer.Present();
         }
     }
 }

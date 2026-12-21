@@ -84,11 +84,12 @@ public sealed class FlightDeck : Scene
         camera.Target = camera.Position + new Vector3(bank * .14f, -.12f + .18f * climb, -1);
         camera.Up = new(MathF.Sin(bank * .42f), MathF.Cos(bank * .42f), 0);
         var body = f.Bounds.Row(2, f.Bounds.Height - 4);
-        var surface = f.Surface(body.Width, body.Height);
+        var art = f.Artwork(body, still: hold);
+        var surface = art.Surface;
         for (var y = 0; y < surface.Height; y++) surface.Row(y).Fill(Vector3.Lerp(new(.04f, .07f, .29f), new(1, .52f, .35f), Math.Min(1, 1.9f * y / surface.Height)));
         surface.Glow(surface.Width * .66f, surface.Height * .31f, new(1, .78f, .29f), surface.Height * .13f, 1.2f);
         world.Draw(surface);
-        surface.Present(f.Canvas, body.X, body.Y, f.Theme.Background);
+        art.Present();
         var center = body.Center(13, 1);
         f.Text(center, "---[  +  ]---", Rgb.White, CellStyle.Bold);
         f.Text(f.Bounds, $" FLIGHT DECK   /   ALPINE RUN     {Speed} KT    ALT {Altitude * 100:0000}    SCORE {Score}", f.Theme.Primary);

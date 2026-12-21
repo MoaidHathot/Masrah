@@ -187,6 +187,38 @@ async function soundingsDetail() {
   console.log('PASS Soundings scaled images, hold, guide, live presets, auto and cell fallback');
 }
 
+async function galleryArtwork() {
+  for (const [scene, label] of [['plasma', 'CHROMATIC TIDE'], ['train', 'ELLIOTT BAY'],
+    ['acre', 'OLD PORT'], ['prism', 'FIRST LIGHT'], ['turntable', 'KINETIC ORRERY']]) {
+    await start(null, true, [dll, scene, '--no-motion', '--detail', 'medium', '--duration', '40']);
+    await wait(label);
+    await until(async () => packets > 0 && await images() > 0 && bytes === renderedBytes, scene + ' native image');
+    await shot('artwork-' + scene);
+    const held = packets;
+    active.write('\x1b[20~'); // F9
+    await wait('F9 DETAIL');
+    await wait('MANUAL MEDIUM');
+    active.write('-');
+    await wait('MANUAL LOW');
+    await until(async () => packets > held && bytes === renderedBytes, scene + ' live adjustment');
+    active.write('-');
+    await wait('MANUAL CELLS');
+    active.write('a');
+    await wait('AUTO NATIVE HD');
+    await until(async () => await images() > 0 && bytes === renderedBytes, scene + ' automatic hold');
+    active.write('\r');
+    await until(async () => !(await text()).includes('F9 DETAIL') && (await text()).includes(label), scene + ' resume controls');
+    if (scene === 'prism') {
+      active.write('h');
+      await wait('HINT  /  Turn G5');
+      active.write(' ');
+      await wait('CIRCUIT ONLINE');
+    }
+    await finish('\x1b');
+    console.log('PASS ' + scene + ' native art, visible text and F9 live controls');
+  }
+}
+
 async function live() {
   await start(null, false, [dll, 'doctor', '--keyboard', '--duration', '35']);
   await wait('TERMINAL DIAGNOSTICS');
@@ -831,6 +863,7 @@ try {
   await page.exposeFunction('reply', data => active?.write(data));
   if (process.argv.includes('--shofli')) await shofli();
   else if (process.argv.includes('--soundings')) await soundingsDetail();
+  else if (process.argv.includes('--artwork')) await galleryArtwork();
   else if (process.argv.includes('--tools')) await tooling();
   else if (process.argv.includes('--patchwork-tour')) await patchworkTour();
   else if (process.argv.includes('--acre-preview')) await acrePreviews();

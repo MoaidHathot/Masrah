@@ -88,6 +88,7 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
     /// <summary>UTF-8 diff, valid until the next operation on this writer. One writer per output.</summary>
     public ReadOnlySpan<byte> RenderUtf8(Canvas canvas)
     {
+        canvas.FinishArtwork();
         if (canvas.Images.Count != 0 && !ImagePixels.IsValid) throw new InvalidOperationException("Invalid terminal cell size.");
         builder.Clear();
         hasStyle = false;
@@ -213,7 +214,7 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
                 continue;
             }
             var encoded = Sixels.Encode(image.Image, image.Columns * ImagePixels.Width, image.Rows * ImagePixels.Height,
-                image.Matte, Math.Min(ImagePixels.Width, ImagePixels.Height) * image.CornerRadius, image.Fit);
+                image.Matte, Math.Min(ImagePixels.Width, ImagePixels.Height) * image.CornerRadius, image.Fit, canvas.PaletteSource(image));
             builder.Append("\u001b7");
             if (!SixelDisplayMode.HasValue) builder.Append("\x1b[?80s");
             // DECSDM reset = graphics start at the current cursor, not at page 0,0.

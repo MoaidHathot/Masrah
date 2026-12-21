@@ -60,6 +60,7 @@ public sealed partial class Frame
         Canvas.Monochrome = Capabilities is { Interactive: true, Colors: ColorMode.None };
         Canvas.NativeImages = native && !ascii && !Snapshot && !Canvas.Monochrome;
         Canvas.Clear(Theme.Background);
+        if (stage.AdaptiveArtwork) BeginArtwork();
         Semantics?.Begin(Canvas);
     }
 
@@ -202,6 +203,7 @@ public sealed partial class Frame
     public void Pixels(Rect area, Action<PixelSurface> draw, PixelMode mode = PixelMode.Quadrants, Rgb? paper = null)
     {
         if (area.IsEmpty) return;
+        if (stage.AdaptiveArtwork && mode == PixelMode.Quadrants) { Artwork(area, draw, paper); return; }
         var surface = Surface(area.Width, area.Height, paper);
         draw(surface);
         surface.Present(Canvas, area.X, area.Y, paper ?? Theme.Background, mode);
@@ -217,11 +219,14 @@ public sealed partial class Frame
     private void Shade(Rect area, Func<Pixel, Rgb> shader, PixelMode mode, bool parallel)
     {
         if (area.IsEmpty) return;
-        var surface = Surface(area.Width, area.Height);
-        var mouse = new Vector2((Input.MouseX - area.X) * 2, (Input.MouseY - area.Y) * 4);
+        var layer = stage.AdaptiveArtwork && mode == PixelMode.Quadrants ? Artwork(area) : null;
+        var surface = layer?.Surface ?? Surface(area.Width, area.Height);
+        var pitch = layer?.Samples ?? new CellPixels(2, 4);
+        var mouse = new Vector2((Input.MouseX - area.X) * pitch.Width, (Input.MouseY - area.Y) * pitch.Height);
         if (parallel) surface.ParallelShader(shader, (float)Seconds, mouse);
         else surface.Shader(shader, (float)Seconds, mouse);
-        surface.Present(Canvas, area.X, area.Y, Theme.Background, mode);
+        if (layer is null) surface.Present(Canvas, area.X, area.Y, Theme.Background, mode);
+        else layer.Present();
         RequestNextFrame("Shader");
     }
 
@@ -242,6 +247,9 @@ public sealed partial class Frame
     public void InvalidateLayer(string id) => layers.Remove(id);
     internal void EndScene()
     {
+        artwork.Clear();
+        nextArtwork = 0;
+        if (stage.AdaptiveArtwork) Quality.Reset();
         if (lifetime is null) return;
         using var ended = lifetime;
         lifetime = null;

@@ -514,8 +514,9 @@ public sealed class MasrahStudio : Scene, IControlInput
             f.Wake();
         }
         var area = Card(f, preview, "PREVIEW", Mint);
-        var surface = f.Surface(area.Width, area.Height);
-        var graphics = new Drawing2D(surface);
+        var art = f.Artwork(area, level: mode == PixelMode.Quadrants ? null : Quality.Cells, fallback: mode, still: !playing && !grabbing);
+        var surface = art.Surface;
+        var graphics = new Drawing2D(art);
         graphics.ViewBox(0, 0, 320, 180);
         Manipulate(f, area, graphics);
         var layer = Layer;
@@ -537,7 +538,7 @@ public sealed class MasrahStudio : Scene, IControlInput
         grabbing = f.Input.PointerOwner != null;
         Clip.Paint(graphics, tick);
         if (effect) grade.Apply(surface);
-        surface.Present(c, area.X, area.Y, t.Background, mode);
+        art.Present();
         if (!playing && !full && layer.Visible)
         {
             var mid = graphics.ToPixel(new(pose.X, pose.Y));
@@ -545,8 +546,8 @@ public sealed class MasrahStudio : Scene, IControlInput
             for (var sign = -1; sign <= 1; sign += 2)
             {
                 var at = mid + sign * edge;
-                var x = area.X + (int)MathF.Floor(at.X / 2);
-                var y = area.Y + (int)MathF.Floor(at.Y / 4);
+                var x = area.X + (int)MathF.Floor(at.X / art.Samples.Width);
+                var y = area.Y + (int)MathF.Floor(at.Y / art.Samples.Height);
                 if (area.Contains(x, y)) c.Set(x, y, sign < 0 ? '[' : ']', Mint, Ink);
             }
         }

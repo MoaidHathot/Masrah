@@ -19,6 +19,7 @@ public sealed class CircuitCity : Scene
     public int Population { get; private set; } = 6;
     public int Power { get; private set; } = 3;
     private float lotRadius;
+    private CellPixels pitch = new(2, 4);
     public CircuitCity()
     {
         tiles[21] = tiles[29] = tiles[48] = 1;
@@ -45,7 +46,7 @@ public sealed class CircuitCity : Scene
             var lot = -1;
             foreach (var (i, at) in terrain)
             {
-                var d = Math.Abs(at.X - (m.X * 2 + 1)) + 2 * Math.Abs(at.Y - ((m.Y - 2) * 4 + 2));
+                var d = Math.Abs(at.X - (m.X + .5f) * pitch.Width) + 2 * Math.Abs(at.Y - (m.Y - 1.5f) * pitch.Height);
                 if (d < best) { lot = i; best = d; }
             }
             if (lot >= 0) { selected = lot; Build(); }
@@ -77,7 +78,9 @@ public sealed class CircuitCity : Scene
             if (Power >= 0) Credits += ((int)(time / 3) - previous) * Population / 2;
             f.RequestNextFrame("Turbines");
         }
-        var surface = f.Surface(area.Width, area.Height, Rgb.Hex(0x081c38));
+        var art = f.Artwork(area, Rgb.Hex(0x081c38), still: paused);
+        pitch = art.Samples;
+        var surface = art.Surface;
         var pen = new Sketch(surface);
         var unit = Math.Min(surface.Width / 20f, surface.Height / 12f) * zoom / 10f;
         lotRadius = unit;
@@ -98,11 +101,11 @@ public sealed class CircuitCity : Scene
             if (tile == 2)
             {
                 var hub = at - v * 3;
-                pen.Line(at, hub, Rgb.White, 1.5f);
+                pen.Line(at, hub, Rgb.White, 1.5f * art.Scale);
                 for (var j = 0; j < 3; j++)
                 {
                     var (s, c) = MathF.SinCos((float)time * 1.7f + j * MathF.Tau / 3 + i);
-                    pen.Line(hub, hub + new Vector2(s, c) * unit * .8f, Rgb.Cyan, 1.5f);
+                    pen.Line(hub, hub + new Vector2(s, c) * unit * .8f, Rgb.Cyan, 1.5f * art.Scale);
                 }
                 continue;
             }
@@ -112,9 +115,9 @@ public sealed class CircuitCity : Scene
             pen.Polygon([at - u, roof - u, roof + v, at + v], Rgb.Hex(0x475086));
             pen.Polygon([at + u, roof + u, roof + v, at + v], Rgb.Hex(0x9268a0));
             pen.Polygon([roof - u, roof - v, roof + u, roof + v], i == selected ? Rgb.White : Rgb.Hex(0xff998b));
-            if (Power >= 0) surface.Glow(at.X + u.X * .5f, at.Y - height.Y * .35f, new(1, .79f, .34f), 1.5f, 1.3f);
+            if (Power >= 0) surface.Glow(at.X + u.X * .5f, at.Y - height.Y * .35f, new(1, .79f, .34f), 1.5f * art.Scale, 1.3f);
         }
-        surface.Present(f.Canvas, area.X, area.Y, f.Theme.Background);
+        art.Present();
         f.Text(f.Bounds, $" CIRCUIT CITY    ${Credits}    Population {Population}/40    Power {Power:+0;-0;0}", f.Theme.Primary, CellStyle.Bold);
         f.Text(f.Bounds.Row(1), $" Build {Names[tool]}   ${Cost[tool]}    Lot {selected + 1}", f.Theme.Accent);
         f.Text(f.Bounds.Row(area.Bottom), " " + notice);

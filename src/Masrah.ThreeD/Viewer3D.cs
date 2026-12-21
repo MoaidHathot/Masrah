@@ -60,6 +60,7 @@ public sealed class Viewer3D : Control
         Zoom = Math.Clamp(Zoom * factor, .12f, 12);
     }
     private void Pick(Mesh? mesh) { Selected = mesh; Picked?.Invoke(mesh); }
+    private CellPixels pitch = new(2, 4);
     public override bool Handle(InputEvent input, ControlContext context)
     {
         if (input is MouseInput m)
@@ -69,7 +70,8 @@ public sealed class Viewer3D : Control
             if (!drag) return false;
             if (m.Kind == MouseKind.Release)
             {
-                if (!moved && context.Hit) Pick(World.Pick(2 * (m.X - context.Area.X) + 1, 4 * (m.Y - context.Area.Y) + 2));
+                if (!moved && context.Hit) Pick(World.Pick((m.X - context.Area.X) * pitch.Width + pitch.Width / 2,
+                    (m.Y - context.Area.Y) * pitch.Height + pitch.Height / 2));
                 moved = drag = false; return true;
             }
             if (m.Kind != MouseKind.Move) return false;
@@ -114,7 +116,9 @@ public sealed class Viewer3D : Control
         Register(frame, area);
         frame.Semantics?.Describe(Id, Role.Image, Id, actions: SemanticAction.Adjust | SemanticAction.Click | SemanticAction.Focus, description: "Orbit, pan, zoom and pick meshes");
         if (AutoRotate && !frame.ReducedMotion && !frame.Paused) { Orbit((float)(frame.Delta.TotalSeconds * .42), 0); frame.RequestNextFrame("3D orbit"); }
-        var s = frame.Surface(area.Width, area.Height);
+        var art = frame.Artwork(area, level: Mode == PixelMode.Quadrants ? null : Quality.Cells, fallback: Mode);
+        pitch = art.Samples;
+        var s = art.Surface;
         var transform = Matrix4x4.CreateFromYawPitchRoll(Yaw, Pitch, 0);
         var camera = World.Camera;
         var extent = radius / Math.Min(1, s.Width / (float)s.Height);
@@ -124,6 +128,6 @@ public sealed class Viewer3D : Control
         camera.OrthographicHeight = Orthographic ? extent * 2.2f / Zoom : null;
         camera.FieldOfView = 2 * MathF.Atan(.53f / Zoom);
         World.Draw(s);
-        s.Present(frame.Canvas, area.X, area.Y, frame.Theme.Background, Mode);
+        art.Present();
     }
 }

@@ -30,7 +30,8 @@ public sealed class Afterglow : Scene
     {
         var area = f.Bounds.Row(2, f.Bounds.Height - 5);
         if (area.IsEmpty) { f.Text(f.Bounds, "AFTERGLOW"); return; }
-        var surface = f.Surface(area.Width, area.Height, Rgb.Hex(0x0a031a));
+        var art = f.Artwork(area, Rgb.Hex(0x0a031a), still: hold);
+        var surface = art.Surface;
         var dt = hold ? TimeSpan.Zero : f.Delta;
         position += dt.TotalSeconds;
         var playhead = f.Draggable("playhead", f.Bounds.Row(area.Bottom));
@@ -61,12 +62,12 @@ public sealed class Afterglow : Scene
             }
         }
         Spectrum.Waveform(surface, audio, Rgb.White, .25f);
-        pulses.Origin = new(surface.Width / 2, mid);
+        pulses.Origin = new(area.Width, area.Height * 2);
         if (analyzer.Beat && dt > TimeSpan.Zero) pulses.Burst(70);
         pulses.Update(dt);
-        pulses.Draw(surface);
+        pulses.Draw(surface, art.PixelScale);
         effects.Apply(surface);
-        surface.Present(f.Canvas, area.X, area.Y, f.Theme.Background);
+        art.Present();
         f.Text(f.Bounds, $" AFTERGLOW   /   PCM LAB    {tempo} BPM    {Patches[patch]}", f.Theme.Accent, CellStyle.Bold);
         f.Text(f.Bounds.Row(1), $" 512 samples    RMS {analyzer.Rms:F3}    {(hold ? "HOLD" : "LIVE")}", f.Theme.Primary);
         f.Canvas.HorizontalLine(0, area.Bottom, area.Width, f.Theme.Muted);

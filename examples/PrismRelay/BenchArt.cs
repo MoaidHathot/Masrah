@@ -3,7 +3,7 @@ using static System.MathF;
 
 namespace Masrah.Examples;
 
-// A tile has two horizontal and four vertical samples per terminal cell. Paint
+// A tile follows the active sample density, independently of cell hit testing. Paint
 // its material, optics and beam halos once per circuit change. Only the packets,
 // moving mirror and short bursts of light need to be animated on subsequent frames.
 internal sealed class BenchArt
@@ -14,8 +14,6 @@ internal sealed class BenchArt
     private readonly float unit;
     private RelayBoard? cached;
     private int orientation;
-    public int Width => image.Columns;
-    public int Height => image.Rows;
 
     private static readonly Vector3[] Light =
     [
@@ -25,16 +23,25 @@ internal sealed class BenchArt
 
     public static Rgb Ink(int spectrum) => Rgb.FromVector(Light[spectrum] + new Vector3(.16f));
 
-    public BenchArt(int tileWidth, int tileHeight)
+    private BenchArt(int columns, int rows, int dx, int dy)
     {
-        image = new PixelSurface(tileWidth * RelayBoard.Columns, tileHeight * RelayBoard.Rows);
+        image = new PixelSurface(columns, rows);
         plate = new Vector3[image.Pixels.Length];
-        dx = tileWidth * 2;
-        dy = tileHeight * 4;
+        this.dx = dx;
+        this.dy = dy;
         unit = Min(dx, dy);
     }
 
-    public void Draw(Frame f, Rect area, RelayBoard board, float time, int turned, float elapsed)
+    public static void Draw(ref BenchArt? art, ArtworkLayer layer, int tileWidth, int tileHeight,
+        RelayBoard board, float time, int turned, float elapsed)
+    {
+        int dx = tileWidth * layer.Samples.Width, dy = tileHeight * layer.Samples.Height;
+        if (art == null || art.dx != dx || art.dy != dy) art = new(layer.Columns, layer.Rows, dx, dy);
+        art.Paint(board, time, turned, elapsed);
+        layer.Present(art.image);
+    }
+
+    private void Paint(RelayBoard board, float time, int turned, float elapsed)
     {
         if (board != cached || orientation != board.Orientation)
         {
@@ -57,7 +64,6 @@ internal sealed class BenchArt
                 foreach (var sink in board.Targets)
                     Sparks(sink, Light[board.Target(sink)], elapsed / 1.35f, 3.6f);
         }
-        image.Present(f.Canvas, area.X, area.Y, f.Theme.Background);
     }
 
     private void PaintTile(RelayBoard board, int index, float rotation)

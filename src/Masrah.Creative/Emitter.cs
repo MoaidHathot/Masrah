@@ -101,15 +101,19 @@ public sealed class Emitter
         Burst((int)Math.Min(pool.Length, remainder));
         remainder %= 1;
     }
-    public void Draw(PixelSurface surface)
+    public void Draw(PixelSurface surface) => Draw(surface, Vector2.One);
+
+    /// <summary>Keep the simulation in logical coordinates as the artwork resolution changes.</summary>
+    public void Draw(PixelSurface surface, Vector2 scale)
     {
+        float size = Math.Min(scale.X, scale.Y);
         foreach (ref readonly var p in Particles)
         {
             var age = p.Age / p.Lifetime;
             var index = age * (colors.Length - 1);
             var i = (int)index;
             var tint = Vector3.Lerp(colors[i].ToVector(), colors[Math.Min(i + 1, colors.Length - 1)].ToVector(), index - i);
-            surface.Glow(p.Position.X, p.Position.Y, tint, p.Radius, Intensity * (FadeOut ? 1 - age : 1));
+            surface.Glow(p.Position.X * scale.X, p.Position.Y * scale.Y, tint, p.Radius * size, Intensity * (FadeOut ? 1 - age : 1));
         }
     }
 }

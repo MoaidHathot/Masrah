@@ -96,14 +96,15 @@ public sealed class Lumina : Scene
     private void Paint(Frame f, Rect area)
     {
         if (area.IsEmpty) return;
-        var image = f.Surface(area.Width, area.Height, Rgb.Hex(0x080719));
+        var layer = f.Artwork(area, Rgb.Hex(0x080719), still: hold || dark);
+        var image = layer.Surface;
         var a = Looks[look].A.ToVector();
         var b = Looks[look].B.ToVector();
         var w = image.Width; var h = image.Height;
         var t = (float)clock;
         var beat = .5f + .5f * Cos(12 * t);
         var level = (float)gain.Value;
-        stars.Origin = new(w * .5f, h * .42f);
+        stars.Origin = new(area.Width, area.Height * 4 * .42f);
         if (!dark)
         {
             // A bank of moving light cones and their reflections, sampled in one pass.
@@ -157,10 +158,10 @@ public sealed class Lumina : Scene
                 }
             }
             if (!hold) stars.Update(f.Delta);
-            stars.Draw(image);
+            stars.Draw(image, layer.PixelScale);
             grade.Apply(image);
         }
-        image.Present(f.Canvas, area.X, area.Y, Ink);
+        layer.Present();
     }
     public override void Draw(Frame f)
     {

@@ -99,7 +99,8 @@ public sealed class Skyport : Scene
         var body = Card(f, area, "SECTOR  7  /  RADAR", Ice);
         if (board.Count == 0 || body.Height < 5) { f.Text(body, "No scheduled departures"); return; }
         var (plot, stats) = body.SplitLeft(body.Width > 34 ? body.Width - 16 : body.Width);
-        var surface = f.Surface(plot.Width, plot.Height, Ink);
+        var art = f.Artwork(plot, Ink);
+        var surface = art.Surface;
         var pen = new Sketch(surface);
         var mid = new Vector2(surface.Width / 2f, surface.Height / 2f);
         var radius = Math.Min(mid.X, mid.Y) * .92f;
@@ -116,18 +117,18 @@ public sealed class Skyport : Scene
                 var power = side > 0 && value > 0 ? .5f * Math.Max(0, value - side) * (1 - .45f * d) : 0;
                 surface.Add(i, j, new Vector3(.01f, .8f, .72f) * (.08f + power));
             }
-        for (var i = 1; i <= 4; i++) pen.Ring(mid.X, mid.Y, i * radius / 4, .8f, new(.04f, .44f, .48f));
-        pen.Line(mid, mid + radius * sweep, Mint, 1.2f);
+        for (var i = 1; i <= 4; i++) pen.Ring(mid.X, mid.Y, i * radius / 4, .8f * art.Scale, new(.04f, .44f, .48f));
+        pen.Line(mid, mid + radius * sweep, Mint, 1.2f * art.Scale);
         for (var i = 0; i < 25; i++)
         {
             var n = Current + i;
             var arc = n * 2.39f + (float)f.Seconds * .06f;
             var p = mid + new Vector2(Cos(arc), Sin(arc)) * radius * (.25f + n * 31 % 70 / 100f);
             var color = i == 0 ? Gold : Mint;
-            if (i == 0) pen.Ring(p.X, p.Y, 4, 1.3f, color.ToVector());
-            surface.Glow(p.X, p.Y, color.ToVector(), i == 0 ? 2 : 1, 1.4f);
+            if (i == 0) pen.Ring(p.X, p.Y, 4 * art.Scale, 1.3f * art.Scale, color.ToVector());
+            surface.Glow(p.X, p.Y, color.ToVector(), (i == 0 ? 2 : 1) * art.Scale, 1.4f);
         }
-        surface.Present(f.Canvas, plot.X, plot.Y, Ink);
+        art.Present();
         f.Text(stats.Row(0), Call(Current), Gold, CellStyle.Bold);
         f.Text(stats.Row(1), Destinations[Current % Destinations.Length], Rgb.White);
         f.Text(stats.Row(3), "GATE  " + Gate(Current), Mint);

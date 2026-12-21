@@ -36,6 +36,56 @@ Sixel uses a pooled histogram and reusable six-row bands. Palette matches are co
 
 ### Adaptive artwork
 
+Opt in once per stage. `WithAdaptiveQuality()` adapts ordinary `Frame.Pixels`, `Shader`, `ParallelShader`, `Draw2D` and `Viewer3D` drawing in the default quadrant mode. Applications that need an exact grid can continue to borrow `Frame.Surface`. The engine registers no keys by default.
+
+```csharp
+var app = Stage.Create().WithAdaptiveQuality(options =>
+{
+    options.TargetFps = 60;           // defaults to the stage rate
+    options.Minimum = Quality.Cells; // automatic floor
+    options.Maximum = Quality.Native;
+    options.SharpenOnPause = true;
+});
+app.Draw(frame =>
+{
+    var view = frame.Bounds.Row(1, frame.Bounds.Height - 1);
+    frame.Artwork(view, surface =>
+    {
+        float x = (.5f + .32f * MathF.Sin((float)frame.Seconds)) * surface.Width;
+        surface.Glow(x, surface.Height * .5f, Rgb.Cyan.ToVector(), surface.Height * .18f, 1);
+    });
+    frame.Text(frame.Bounds, frame.Quality.Label());
+    frame.RequestNextFrame();
+});
+await app.RunAsync();
+```
+
+`stage.Quality.Mode` selects `Auto` or a fixed level. Bind `Step(-1)`, `Step(1)` and `Toggle()` in your own command map, or forward unclaimed keys to `stage.Quality.Handle(key)` outside editors. Each region can request `level: Quality.Cells` for character art, a fixed density for a particular image, or `still: true` for a locally held view. Regions share the frame's `MaxPixels` source budget (4,194,304 by default). Check `layer.Level` for the actual resolution choice. ASCII, monochrome, snapshots, clipping and missing image geometry use the cell path. Use `stage.Quality.Suspended` when composing a full-screen modal.
+
+For retained painters use `var layer = frame.Artwork(area)`. Draw into `layer.Surface` and call `layer.Present()`, or provide your own `PixelSurface` sized to `layer.Columns` and `layer.Rows`. `layer.TryReuse()` presents a previous native capture when the scene knows the pose hasn't changed; redraw if it returns false. Frame layers are borrowed in call order. Keep state such as a simulation, selection or camera outside the pixel buffer. `layer.PixelScale` scales logical 2×4 art, `layer.ToPixel(x, y)` maps canvas cells to sample centers and `new Drawing2D(layer)` supports local `FromCell`. For input routed before drawing, use the previous frame's sample pitch. See [Soundings](../examples/Soundings/Soundings.cs) and [Viewer3D](../src/Masrah.ThreeD/Viewer3D.cs).
+
+Artwork leaves holes for text, including wide labels and selection marks, painted over it later in the same frame. Unchanged visible pieces keep their identity. Very fragmented overlays use a cell fallback. Keep regular `Frame.Image` placements and their explicit `Occlude` behavior for photographs, icons and other static images.
+
+**Custom terminal loops:** retain one `ArtworkQuality` per output and one `ArtworkLayer` per drawing region. On the owner thread, after polling and clearing the canvas, use the active protocol and measured cell geometry:
+
+```csharp
+// Outside the loop: var quality = new ArtworkQuality(); var logo = new ArtworkLayer();
+// FrameTiming? previous = null; var clock = Stopwatch.StartNew();
+var started = Stopwatch.GetTimestamp();
+canvas.NativeImages = terminal.NativeImages;
+quality.BeginFrame(canvas.Bounds, terminal.Writer.ImagePixels, terminal.ActiveImageProtocol,
+    clock.Elapsed, previous, targetFps: 30, paused: held);
+logo.Begin(canvas, logoArea, quality);
+if (poseChanged || !logo.TryReuse())
+{
+    PaintLogo(logo.Surface);
+    logo.Present();
+}
+previous = terminal.PresentTimed(canvas, started);
+```
+
+Use the same target as your pacer and omit the prior sample across idle intervals. `AnsiWriter` resolves artwork before encoding. Call `canvas.FinishArtwork()` first if inspecting the placements directly.
+
 `Frame.PreviousTiming` reports the last completed console frame in this scene. `Draw` includes input, update and composition. `Encode` and `Write` cover the actual diff and synchronous stream write, including backpressure. `Output` is the corresponding `RenderStats`. The pacer's sleep and any display work after the terminal accepts the bytes are outside `Total`. The first frame and headless `RenderAt` calls have no sample.
 
 Keep an `AdaptiveQuality` per animation. Level zero is the least expensive path. Choose what each level changes: sample density, shader passes or other drawing cost. Feed one observation per live picture using wall time, independent of animation speed:
@@ -59,7 +109,7 @@ The controller steps down after repeated deadline misses, waits for sustained sp
 
 `ImageTiles` maps a smaller sample grid to a full-size cell rectangle. For example, with 9×21 physical pixels per cell, use `new ImageTiles(120, 38, new(4, 8), new(9, 21), ImageProtocol.Sixel)` to draw 480×304 samples over 1,080×798 pixels. Keep the grid until geometry changes. Borrow `frame.Surface(grid.SurfaceColumns, grid.SurfaceRows)`, paint across it once and call `grid.Capture(surface)`. Call `grid.Present(frame.Canvas)` every frame, skipping capture when held. Only changed RGB24 tiles receive a new image identity. Tile edges and protocol limits use the destination cells, so padding never appears between tiles. Smaller optional `tileColumns` and `tileRows` help with localized motion; a dense full-screen effect often benefits from fewer palettes and packets.
 
-The grid uses `ImageFit.FastStretch`. Sixel expands runs and row masks without allocating a destination bitmap. At 2× and 4× horizontal enlargement it limits the palette to 128 and 64 colors respectively, reducing the number of planes to send. Kitty and iTerm2 can scale the smaller source in the terminal. Software rendering uses nearest neighbors. See [Soundings](../examples/Soundings/NativeBackdrop.cs) for a bounded example with cell fallback.
+The grid uses `ImageFit.FastStretch`. Sixel expands runs and row masks without allocating a destination bitmap. At 2× and 4× horizontal enlargement it limits the palette to 128 and 64 colors respectively, reducing the number of planes to send. Kitty and iTerm2 can scale the smaller source in the terminal. Software rendering uses nearest neighbors. See [ArtworkLayer](../src/Masrah/Rendering/ArtworkLayer.cs) for the bounded presentation path.
 
 ## Transport and diagnostics
 

@@ -53,6 +53,7 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
     private int selection;
     private bool menu;
     private bool source;
+    private bool detailBar;
     private int top;
     private int left;
     private string[] lines = [];
@@ -68,16 +69,14 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
         current = Array.FindIndex(exhibits, e => e.Key == options.Demo);
         if (current < 0) throw new ArgumentException("Unknown scene. Use --list.");
         if (exhibits[current].Scene is Soundings bay)
-        {
             bay.Configure(options.View, options.Night, options.Serial, options.Rain);
-            bay.Detail = options.Detail;
-        }
         if (exhibits[current].Scene is Acre acre) acre.Configure(options.AcreView, options.Night, options.Serial);
         if (exhibits[current].Scene is PrismRelay relay && options.Level is int level) relay.Load(level);
-        if (exhibits[current].Scene is MasrahStudio studio) studio.PreviewSequence = options.Frames > 1;
+        if (exhibits[current].Scene is MasrahStudio studio) studio.PreviewSequence = options.Frames > 1 || options.Output != null;
         if (exhibits[current].Scene is Turntable viewer && options.MeshPath != null) viewer.Load(options.MeshPath, options.MeshBuffer);
         stage = Stage.Create().WithThemes(Themes.Aurora, Themes.Synthwave, Themes.Ember, Themes.Glacier)
-            .WithDisplay(options.Display).EnableDiagnostics().Intercept(Handle).Overlay(Overlay);
+            .WithDisplay(options.Display).WithAdaptiveQuality(q => q.Level = options.Detail)
+            .EnableDiagnostics().Intercept(Handle).Overlay(Overlay);
         foreach (var exhibit in exhibits) exhibit.Register(stage);
         Activate();
         if (options.Duration is { } seconds) stage.WithDuration(TimeSpan.FromSeconds(seconds));
@@ -97,14 +96,14 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
 
     private void Activate(Transition? transition = null)
     {
-        var scene = exhibits[current].Scene;
-        if (scene is Soundings bay) bay.Covered = () => menu || source;
-        stage.NavigateTo(scene.GetType(), transition);
+        stage.Quality.Suspended = detailBar = false;
+        stage.NavigateTo(exhibits[current].Scene.GetType(), transition);
     }
 
     private void CloseMenu()
     {
         menu = false;
+        stage.Quality.Suspended = source;
         stage.Paused = pausedBefore;
         stage.Diagnostics.ShowStats = statsBefore;
         stage.Diagnostics.XRay = inspectedBefore;
@@ -132,7 +131,7 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
         }
         lines = sourceLines.ToArray();
         sourceWidth = lines.Max(l => l.Length);
-        source = true;
+        source = stage.Quality.Suspended = true;
         left = top = 0;
     }
 
@@ -155,13 +154,25 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
             return true;
         }
         if (input is not KeyInput key) return source;
+        if (detailBar)
+        {
+            switch (key.Key)
+            {
+                case ConsoleKey.Escape or ConsoleKey.Enter or ConsoleKey.F9: detailBar = false; break;
+                case ConsoleKey.LeftArrow: stage.Quality.Step(-1); break;
+                case ConsoleKey.RightArrow: stage.Quality.Step(1); break;
+                case ConsoleKey.Q: stage.Quit(); break;
+                default: stage.Quality.Handle(key); break;
+            }
+            return true;
+        }
         var soundings = exhibits[current].Scene as Soundings;
         var acre = exhibits[current].Scene as Acre;
         if (!source && (soundings?.Capturing == true || acre?.Capturing == true) && key.Key is not (ConsoleKey.F1 or ConsoleKey.F2)) return false;
         var interactive = exhibits[current].Scene is Controls or ScreeningRoom or Station or PrismWorkshop or MasrahStudio or Workbench or CircuitCity or Archive or Lumina or Atelier or Skyport or Patchwork or Turntable;
         if (key.Key == ConsoleKey.F1 || key.Char == '?' && !interactive)
         {
-            menu = true; selection = current; pausedBefore = stage.Paused; stage.Paused = true;
+            menu = stage.Quality.Suspended = true; selection = current; pausedBefore = stage.Paused; stage.Paused = true;
             inspectedBefore = stage.Diagnostics.XRay;
             statsBefore = stage.Diagnostics.ShowStats;
             stage.Diagnostics.XRay = stage.Diagnostics.ShowStats = false;
@@ -169,14 +180,14 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
         }
         if (key.Key == ConsoleKey.F2 || key.Char is 'c' or 'C' && !interactive && soundings is null && acre is null)
         {
-            if (source) source = false; else OpenSource();
+            if (source) source = stage.Quality.Suspended = false; else OpenSource();
             return true;
         }
         if (source)
         {
             switch (key.Key)
             {
-                case ConsoleKey.Escape: source = false; break;
+                case ConsoleKey.Escape: source = stage.Quality.Suspended = false; break;
                 case ConsoleKey.Q: stage.Quit(); break;
                 case ConsoleKey.PageUp: top -= 10; break;
                 case ConsoleKey.PageDown: top += 10; break;
@@ -188,12 +199,18 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
             }
             return true;
         }
+        if (!film && key is { Key: ConsoleKey.F9, Control: false, Alt: false } && stage.Quality.HasArtwork)
+        {
+            detailBar = true;
+            return true;
+        }
         if (interactive) return false;
         if (key.Char is '[' or ']') { Visit(current + (key.Char == '[' ? -1 : 1)); return true; }
         if (soundings is not null) return soundings.Handle(input);
         if (acre is not null) return acre.Handle(input);
         if (exhibits[current].Scene is PrismRelay relay) return relay.Intercept(input);
         if (exhibits[current].Scene is City) return false;
+        if (stage.Quality.HasArtwork && stage.Quality.Handle(key, plusMinus: exhibits[current].Scene is not Observatory)) return true;
         switch (key.Key)
         {
             case ConsoleKey.Q: stage.Quit(); return true;
@@ -249,12 +266,32 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
             f.Text(body.Row(body.Height - 1), "Arrows / PgUp / PgDn   Esc close source", theme.Accent);
             return;
         }
+        if (detailBar)
+        {
+            c.Fill(c.Bounds.Row(0), theme.Panel);
+            var fps = f.Quality.FramesPerSecond;
+            var meter = fps > 0 ? $"  {fps} FPS" : "";
+            var hint = c.Width >= 92 ? "  -/+ lower/raise   A auto   H HD/cells   Enter close" : "  -/+  A auto  Esc";
+            var message = c.Width >= 58 ? $" F9 DETAIL   {f.Quality.Label()}{meter}{hint}"
+                : $" {f.Quality.Label(12)}  -/+  A auto  Esc";
+            f.Text(c.Bounds.Row(0), message, theme.Primary, CellStyle.Bold);
+            return;
+        }
         if (c.Width > 75 && c.Height > 10 && exhibits[current].Scene is not Patchwork)
         {
-            // Native pixels sit above cells. Put navigation in the dock, outside the image.
-            bool native = exhibits[current].Scene is Soundings { NativeView: true };
-            var hint = native ? " F1 gallery  F2 source " : $" {current + 1:00}/{exhibits.Length}   F1 gallery   F2 source ";
+            bool native = exhibits[current].Scene is Soundings && f.Quality.Level > Quality.Cells;
+            var hint = native ? " F1 gallery  F2 source " : f.Quality.HasArtwork
+                ? " F1 gallery  F2 source  F9 detail " : $" {current + 1:00}/{exhibits.Length}   F1 gallery   F2 source ";
             var row = native ? c.Height - 1 : exhibits[current].Scene is ScreeningRoom && c.Height < 39 ? c.Height - 2 : 1;
+            if (f.Quality.HasArtwork && exhibits[current].Scene is not (Soundings or Acre or City) && c.Width >= 110)
+            {
+                string status = f.Quality.Label();
+                if (f.Quality.FramesPerSecond > 0) status += $"  {f.Quality.FramesPerSecond,3} FPS";
+                int start = c.Width - hint.Length - status.Length - 4;
+                if (c.Row(row).Slice(start, status.Length + 2).IndexOfAnyExcept(new Cell(' ', default, theme.Background)) < 0
+                    || f.Quality.Level > Quality.Cells && c.Images.Exists(image => image.Contains(start, row)))
+                    hint += $" {status} ";
+            }
             c.Text(c.Width - hint.Length - 2, row, hint, theme.Primary, background: theme.Background);
         }
     }

@@ -13,7 +13,7 @@ try
     int width = 144, height = 46, fps = 60, frames = 0;
     double start = 0;
     var shot = Shot.Tour;
-    var detail = SoundingsDetail.Auto;
+    var detail = Quality.Auto;
     var display = new DisplayOptions(NoMouse: false);
     bool night = false, serial = false, xray = false, rain = false;
     for (var i = 0; i < args.Length; i++)
@@ -32,7 +32,7 @@ try
             case "--serial": serial = true; break;
             case "--ascii": display = display with { Ascii = true }; break;
             case "--no-motion": display = display with { NoMotion = true }; break;
-            case "--detail": detail = Soundings.ParseDetail(Next()); break;
+            case "--detail": detail = ArtworkQuality.Parse(Next()); break;
             case "--image":
                 var image = Next().ToLowerInvariant();
                 if (image is not ("auto" or "sixel" or "kitty" or "iterm" or "blocks")) throw new ArgumentException("Invalid --image mode.");
@@ -55,8 +55,9 @@ try
         }
     }
 
-    var scene = new Soundings(shot, night, serial, rain) { Detail = detail };
+    var scene = new Soundings(shot, night, serial, rain);
     var app = scene.Create().WithDisplay(display with { Fps = fps });
+    app.Quality.Mode = detail;
     app.Diagnostics.XRay = xray;
     app.Seek(TimeSpan.FromSeconds(start));
     if (frames == 0) return await app.RunAsync();

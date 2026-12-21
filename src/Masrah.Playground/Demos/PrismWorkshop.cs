@@ -16,6 +16,7 @@ public sealed class PrismWorkshop : Scene, IControlInput
     private readonly SplitPane tray;
     private RelayBoard? board;
     private BenchArt? art;
+    public override void Leave() => art = null;
     private string? before;
     private string notice = "Paint or drag a tile. T tests the circuit.";
     private int brush = 1, cursor = 42;
@@ -151,8 +152,7 @@ public sealed class PrismWorkshop : Scene, IControlInput
         grid = region.Center(dx * 9, dy * 6);
         if (dy >= 3 && dx >= 6 && !c.Ascii)
         {
-            if (art == null || art.Width != grid.Width || art.Height != grid.Height) art = new BenchArt(dx, dy);
-            art.Draw(f, grid, Board, (float)(f.Seconds % 15), -1, 2);
+            BenchArt.Draw(ref art, f.Artwork(grid), dx, dy, Board, (float)(f.Seconds % 15), -1, 2);
             if (!f.Paused && !Board.Solved) f.RequestNextFrame();
         }
         else

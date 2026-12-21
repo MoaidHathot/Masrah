@@ -389,6 +389,7 @@ public sealed partial class Stage
         else throw new InvalidOperationException("Provide a drawing callback or add a scene.");
         frame.DrawOverlays();
         overlay?.Invoke(frame);
+        frame.FinishArtwork();
         if (frame.Input.Finish()) Invalidate();
         frame.Semantics?.Complete(frame.Input.Focused, frame.Input.Modal);
         if (watching) Diagnostics.Measure(startTick, beforeDraw);
@@ -550,7 +551,7 @@ public sealed partial class Stage
                 var startedAt = Stopwatch.GetTimestamp();
                 var result = Step(width, height, start + now, events, terminal.Capabilities.Ascii, terminal.NativeImages, false, terminal);
                 if (quit) break;
-                frame.PreviousTiming = terminal.Present(result, startedAt);
+                frame.PreviousTiming = terminal.PresentTimed(result, startedAt);
                 pacer.Presented(clock.Elapsed.TotalSeconds);
             }
             var animated = wantsFrame && !Paused;
