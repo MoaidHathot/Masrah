@@ -24,6 +24,9 @@ public sealed partial class Canvas
 
     /// <summary>Native images are an overlay. Use Occlude before covering them with text.</summary>
     public void Image(Rect area, RgbImage image, ImageFit fit = ImageFit.Contain, Rgb? matte = null, float cornerRadius = 0)
+        => PlaceImage(area, image, fit, matte, cornerRadius, null);
+
+    internal void PlaceImage(Rect area, RgbImage image, ImageFit fit, Rgb? matte, float cornerRadius, object? paletteSeries)
     {
         var visible = area.Intersect(clip);
         if (visible.IsEmpty) return;
@@ -32,7 +35,8 @@ public sealed partial class Canvas
         if (NativeImages && !Ascii && visible == area)
         {
             Fill(area, paper);
-            Images.Add(new(area.X, area.Y, area.Width, area.Height, image, fit, paper, cornerRadius));
+            Images.Add(new ImagePlacement(area.X, area.Y, area.Width, area.Height, image, fit, paper, cornerRadius)
+                { PaletteSeries = paletteSeries });
         }
         else BlockImage.Draw(this, area, image, paper, fit, cornerRadius);
     }

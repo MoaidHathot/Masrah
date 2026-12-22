@@ -39,6 +39,9 @@ public readonly record struct ImagePlacement(int X, int Y, int Columns, int Rows
     ImageFit Fit = ImageFit.Cover, Rgb Matte = default, float CornerRadius = 0)
 {
     internal bool Artwork { get; init; }
+    // Independent of the immutable frame image. Caption fragments inherit the
+    // same identity, and replacing the tile grid starts a new color history.
+    internal object? PaletteSeries { get; init; }
     public Rect Bounds => new(X, Y, Columns, Rows);
     public bool Contains(int x, int y) => x >= X && x < X + Columns && y >= Y && y < Y + Rows;
 }

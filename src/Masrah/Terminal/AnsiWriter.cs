@@ -214,7 +214,8 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
                 continue;
             }
             var encoded = Sixels.Encode(image.Image, image.Columns * ImagePixels.Width, image.Rows * ImagePixels.Height,
-                image.Matte, Math.Min(ImagePixels.Width, ImagePixels.Height) * image.CornerRadius, image.Fit, canvas.PaletteSource(image));
+                image.Matte, Math.Min(ImagePixels.Width, ImagePixels.Height) * image.CornerRadius, image.Fit,
+                canvas.PaletteSource(image), image.PaletteSeries);
             builder.Append("\u001b7");
             if (!SixelDisplayMode.HasValue) builder.Append("\x1b[?80s");
             // DECSDM reset = graphics start at the current cursor, not at page 0,0.

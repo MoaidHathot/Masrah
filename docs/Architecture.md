@@ -111,6 +111,8 @@ The controller steps down after repeated deadline misses, waits for sustained sp
 
 The grid uses `ImageFit.FastStretch`. Sixel expands runs and row masks without allocating a destination bitmap. At 2× and 4× horizontal enlargement it limits the palette to 128 and 64 colors respectively, reducing the number of planes to send. Kitty and iTerm2 can scale the smaller source in the terminal. Software rendering uses nearest neighbors. See [ArtworkLayer](../src/Masrah/Rendering/ArtworkLayer.cs) for the bounded presentation path.
 
+For animated Sixel tiles, keep the same grid across frames. Once a tile uses the full color budget, the writer reuses its palette so moving objects don't recolor stationary gradients. It checks up to 1,024 fixed sample positions against the original color error and fits a new palette when the light or scene changes enough. Fragments around captions share the same source and history. A new grid starts a fresh history.
+
 ## Transport and diagnostics
 
 `AnsiWriter.RenderUtf8` returns a borrowed span of the changed runs, with cursor motion, style changes and optional OSC 8 links, synchronized updates and Sixel. Use a separate writer per target. `Render` and `Snapshot` return strings for convenience. `Invalidate` requests a full repaint next time. The writer exposes `Stats` and a borrowed `Damage` mask. Send returned deltas in order and call `Invalidate` if the destination is reset.

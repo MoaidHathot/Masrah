@@ -4,7 +4,7 @@ namespace Masrah;
 /// the changed tiles. Present every frame so the writer can retain unchanged placements.</summary>
 public sealed class ImageTiles
 {
-    private readonly (Rect Area, Rect Crop, RgbImage? Image)[] tiles;
+    private readonly (Rect Area, Rect Crop, RgbImage? Image, object? Series)[] tiles;
 
     /// <param name="columns">Destination width in cells.</param>
     /// <param name="rows">Destination height in cells.</param>
@@ -29,14 +29,14 @@ public sealed class ImageTiles
         SurfaceColumns = checked(columns * samples.Width + 1) / 2;
         SurfaceRows = checked(rows * samples.Height + 3) / 4;
         int across = 1 + (columns - 1) / tileColumns, down = 1 + (rows - 1) / tileRows;
-        tiles = new (Rect, Rect, RgbImage?)[checked(across * down)];
+        tiles = new (Rect, Rect, RgbImage?, object?)[checked(across * down)];
         for (int j = 0; j < down; j++)
         for (int i = 0; i < across; i++)
         {
             int x = i * tileColumns, y = j * tileRows;
             var area = new Rect(x, y, Math.Min(tileColumns, columns - x), Math.Min(tileRows, rows - y));
             var crop = new Rect(x * samples.Width, y * samples.Height, area.Width * samples.Width, area.Height * samples.Height);
-            tiles[j * across + i] = (area, crop, null);
+            tiles[j * across + i] = (area, crop, null, protocol == ImageProtocol.Sixel ? new object() : null);
         }
     }
 
@@ -64,7 +64,7 @@ public sealed class ImageTiles
     public void Present(Canvas canvas, int x = 0, int y = 0)
     {
         if (tiles[0].Image is null) throw new InvalidOperationException("Capture the surface before presenting it.");
-        foreach (var (area, _, image) in tiles)
-            canvas.Image(area with { X = area.X + x, Y = area.Y + y }, image!, ImageFit.FastStretch);
+        foreach (var (area, _, image, series) in tiles)
+            canvas.PlaceImage(area with { X = area.X + x, Y = area.Y + y }, image!, ImageFit.FastStretch, null, 0, series);
     }
 }

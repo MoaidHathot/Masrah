@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace Masrah;
@@ -54,14 +55,8 @@ public sealed class SixelEncoder
         Span<int> edges = width == targetWidth ? [] : stackalloc int[width + 1];
         for (int i = 0; i < edges.Length; i++) edges[i] = (i * targetWidth + (width - 1) / 2) / width;
         var pixels = image.Pixels;
-        // A planar palette lets one SIMD instruction compare several colors.
         Span<int> channels = stackalloc int[palette.Length * 3];
-        for (var i = 0; i < palette.Length; i++)
-        {
-            channels[i] = palette[i].R;
-            channels[i + palette.Length] = palette[i].G;
-            channels[i + 2 * palette.Length] = palette[i].B;
-        }
+        PrepareChannels(palette, channels);
         Span<int> lengths = stackalloc int[palette.Length];
         for (var row = 0; row < height; row += 6)
         {
@@ -133,6 +128,38 @@ public sealed class SixelEncoder
     }
 
     private static int BinIndex(int r, int g, int b) => (r >> 3) * 1024 + (g >> 3) * 32 + (b >> 3);
+
+    // A planar palette lets one SIMD instruction compare several colors.
+    private static void PrepareChannels(ReadOnlySpan<Rgb> palette, Span<int> channels)
+    {
+        for (var i = 0; i < palette.Length; i++)
+        {
+            channels[i] = palette[i].R;
+            channels[i + palette.Length] = palette[i].G;
+            channels[i + 2 * palette.Length] = palette[i].B;
+        }
+    }
+
+    // Measure how well the existing colors still represent this tile. Sample
+    // the same positions each time. A golden-ratio step through the flattened
+    // image avoids fixed strides that alias horizontal bands.
+    internal static double ColorError(ReadOnlySpan<byte> pixels, ReadOnlySpan<Rgb> palette)
+    {
+        Span<int> channels = stackalloc int[palette.Length * 3];
+        PrepareChannels(palette, channels);
+        int count = pixels.Length / 3, samples = Math.Min(count, 1024);
+        long error = 0;
+        for (int i = 0; i < samples; i++)
+        {
+            int pixel = samples == count ? i : (int)((unchecked((uint)i * 2654435769u) * (ulong)count) >> 32);
+            int offset = pixel * 3;
+            int r = pixels[offset], g = pixels[offset + 1], b = pixels[offset + 2];
+            var color = palette[Nearest(channels, r, g, b)];
+            int dr = color.R - r, dg = color.G - g, db = color.B - b;
+            error += dr * dr + dg * dg + db * db;
+        }
+        return (double)error / samples;
+    }
 
     private static int Nearest(ReadOnlySpan<int> channels, int r, int g, int b)
     {
@@ -267,21 +294,57 @@ internal sealed class SixelCache<T>(Func<ReadOnlySpan<byte>, T> store)
 {
     private readonly record struct Key(long Image, long Palette, int Width, int Height, Rgb Matte, float Radius, ImageFit Fit);
     private readonly Rgb[] colors = new Rgb[256];
-    private (long Source, int Limit, Rgb Matte) paletteKey;
+    private (long Source, int Limit, Rgb Matte, bool Animated) paletteKey;
     private int paletteLength;
+    private readonly ConditionalWeakTable<object, PaletteHistory> histories = new();
+
+    // Rebuilding a median-cut palette for every exposure makes distant motion
+    // change the color of a perfectly still sky. Keep the palette while its
+    // error stays near the original fit. Compare against the anchor, not the
+    // preceding frame, so a gradual change of lighting also gets a fresh fit.
+    private sealed class PaletteHistory
+    {
+        private Rgb[]? anchor;
+        private double errorLimit;
+
+        public int Select(ReadOnlySpan<byte> pixels, Rgb matte, Span<Rgb> colors)
+        {
+            if (anchor != null && anchor.Length == colors.Length && anchor[0] == matte &&
+                SixelEncoder.ColorError(pixels, anchor) <= errorLimit)
+            {
+                anchor.CopyTo(colors);
+                return colors.Length;
+            }
+
+            int length = SixelEncoder.BuildPalette(pixels, matte, colors);
+            // Sparse images need no lossy palette reduction. Let small new
+            // accents take their own slots immediately, even on a solid field.
+            if (length < colors.Length) anchor = null;
+            else
+            {
+                if (anchor?.Length != length) anchor = new Rgb[length];
+                colors.CopyTo(anchor);
+                // Allow a 75% increase over the initial quantization noise
+                // plus about six RGB levels per channel for minor motion.
+                errorLimit = SixelEncoder.ColorError(pixels, colors) * 1.75 + 100;
+            }
+            return length;
+        }
+    }
     private readonly Dictionary<Key, T> cache = new();
     private readonly Queue<(Key Key, int Length)> order = new();
     private int retained;
     public int Count => cache.Count;
     public int Retained => retained;
 
-    public T Encode(RgbImage image, int width, int height, Rgb matte, float radius, ImageFit fit, RgbImage? source = null)
+    public T Encode(RgbImage image, int width, int height, Rgb matte, float radius, ImageFit fit,
+        RgbImage? source = null, object? series = null)
     {
         width = Math.Clamp(width, 1, ImageGeometry.SixelLimit);
         height = Math.Clamp(height, 1, ImageGeometry.SixelLimit);
         radius = Math.Clamp(radius, 0, Math.Min(width, height) * 0.5f);
         if (source is { Width: > ImageGeometry.SixelLimit } or { Height: > ImageGeometry.SixelLimit }) source = null;
-        var key = new Key(image.Id, source?.Id ?? 0, width, height, matte, radius, fit);
+        var key = new Key(image.Id, source?.Id ?? (series == null ? 0 : image.Id), width, height, matte, radius, fit);
         if (cache.TryGetValue(key, out var saved)) return saved;
         using var output = new Utf8Buffer(Math.Clamp(width * height / 2, 256, 65536), pooled: true);
         if (fit != ImageFit.FastStretch || radius > 0 || image.Width > width || image.Height > height)
@@ -290,10 +353,13 @@ internal sealed class SixelCache<T>(Func<ReadOnlySpan<byte>, T> store)
         // across consecutive fragments without retaining the parent bitmap.
         int colorCount = image.Width * 4 <= width ? 64 : image.Width * 2 <= width ? 128 : 256;
         source ??= image;
-        if (paletteKey != (source.Id, colorCount, matte))
+        var selection = (source.Id, colorCount, matte, series != null);
+        if (paletteKey != selection)
         {
-            paletteLength = SixelEncoder.BuildPalette(source.Pixels, matte, colors.AsSpan(0, colorCount));
-            paletteKey = (source.Id, colorCount, matte);
+            var destination = colors.AsSpan(0, colorCount);
+            paletteLength = series == null ? SixelEncoder.BuildPalette(source.Pixels, matte, destination)
+                : histories.GetValue(series, static _ => new()).Select(source.Pixels, matte, destination);
+            paletteKey = selection;
         }
         SixelEncoder.Write(output, image, width, height, matte, radius, colors.AsSpan(0, paletteLength));
         var encoded = store(output.Written);

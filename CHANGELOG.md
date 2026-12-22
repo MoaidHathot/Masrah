@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Stabilized Sixel colors across animated artwork frames. Boats and waves in Acre no longer make the sunset shimmer at Low detail; lighting and scene changes can still refresh the palette.
 - `Stage.WithAdaptiveQuality()` brings automatic and manual detail to pixel, shader and 2D drawing. `Frame.Artwork` and `ArtworkLayer` support mixed text/graphics, per-region policies and custom owner loops. The Playground's **F9** detail bar and `--detail` presets cover 20 scenes, including Acre, Midnight Express, Prism Relay, Studio and Turntable.
 - Soundings adapts to live rendering and output costs. Use **− / +** to set detail, **A** to resume Auto, **H** for native HD or cells and **Space** to hold. Fixed `--detail` presets also work for PNG, SVG and GIF artwork. The field guide follows terminal pixel density.
 - Added `Frame.PreviousTiming`, `AdaptiveQuality`, `ImageTiles` and `ImageFit.FastStretch` for [adaptive artwork](docs/Architecture.md#adaptive-artwork), including scaled Sixel runs, terminal-side raster scaling and reuse of unchanged regions.
