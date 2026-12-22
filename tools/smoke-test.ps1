@@ -49,7 +49,7 @@ try {
         if ($LASTEXITCODE -or ($screen -join "`n") -notmatch $item[2]) { throw "Snapshot failed: $app" }
     }
     $list = & $exe --list
-    if ($LASTEXITCODE -or @($list).Count -ne 31 -or $list[0] -notmatch '^soundings\s') { throw 'Unexpected gallery contents.' }
+    if ($LASTEXITCODE -or @($list).Count -ne 32 -or $list[0] -notmatch '^soundings\s') { throw 'Unexpected gallery contents.' }
     $turntable = & $exe turntable --ascii --plain --tree
     if ($LASTEXITCODE -or ($turntable -join "`n") -notmatch 'Image#mesh') { throw 'Missing viewer semantics.' }
     $review = & $exe patchwork --snapshot --plain --ascii

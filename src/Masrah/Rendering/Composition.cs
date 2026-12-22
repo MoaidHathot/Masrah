@@ -26,6 +26,34 @@ public sealed partial class Canvas
     public void Image(Rect area, RgbImage image, ImageFit fit = ImageFit.Contain, Rgb? matte = null, float cornerRadius = 0)
         => PlaceImage(area, image, fit, matte, cornerRadius, null);
 
+    /// <summary>Scroll an image through the current clip at a fixed scale. Pass the full document
+    /// rectangle, including offscreen rows, and the same cell geometry as the output writer.</summary>
+    public void ImageWindow(Rect area, RgbImage image, CellPixels pixels, ImageFit fit = ImageFit.Contain, Rgb? matte = null,
+        bool terminalBackground = false)
+    {
+        var visible = area.Intersect(clip);
+        if (visible.IsEmpty) return;
+        if (!NativeImages || Ascii || !pixels.IsValid)
+        {
+            var paper = matte ?? this[visible.X, visible.Y].Background;
+            Occlude(visible);
+            BlockImage.Draw(this, area, image, paper, fit);
+            return;
+        }
+        var background = matte ?? this[visible.X, visible.Y].Background;
+        var full = image.Resize(checked(area.Width * pixels.Width), checked(area.Height * pixels.Height), fit, background);
+        var source = new Rect((visible.X - area.X) * pixels.Width, (visible.Y - area.Y) * pixels.Height,
+            visible.Width * pixels.Width, visible.Height * pixels.Height);
+        var slice = full.Crop(source);
+        Occlude(visible);
+        Fill(visible, background);
+        if (terminalBackground && !slice.Rgba.IsEmpty)
+            for (int y = visible.Y; y < visible.Bottom; y++)
+                Row(y).Slice(visible.X, visible.Width).Fill(new(' ', default, background, CellStyle.DefaultBackground));
+        Images.Add(new ImagePlacement(visible.X, visible.Y, visible.Width, visible.Height, slice, ImageFit.Stretch, background)
+            { WindowSource = full, SourcePixels = source });
+    }
+
     internal void PlaceImage(Rect area, RgbImage image, ImageFit fit, Rgb? matte, float cornerRadius, object? paletteSeries)
     {
         var visible = area.Intersect(clip);
@@ -43,6 +71,8 @@ public sealed partial class Canvas
 
     public void Occlude(Rect area)
     {
+        for (int i = SizedRuns.Count - 1; i >= 0; i--)
+            if (!area.Intersect(SizedRuns[i].Bounds).IsEmpty) SizedRuns.RemoveAt(i);
         for (var i = Images.Count - 1; i >= 0; i--)
         {
             var p = Images[i];
@@ -71,6 +101,7 @@ public sealed partial class Canvas
     {
         ResetArtwork();
         Array.Clear(Cells);
+        SizedRuns.Clear();
         Hotspots.Clear(); Images.Clear(); clips.Clear(); clip = Bounds;
     }
 

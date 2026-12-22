@@ -3,7 +3,12 @@ using System.Globalization;
 namespace Masrah;
 
 [Flags]
-public enum CellStyle : byte { None = 0, Bold = 1, Italic = 2, Underline = 4, Dim = 8 }
+public enum CellStyle : byte
+{
+    None = 0, Bold = 1, Italic = 2, Underline = 4, Dim = 8, Strikethrough = 16, Reverse = 32,
+    /// <summary>Use the terminal's default paper (including transparency) instead of an RGB background.</summary>
+    DefaultBackground = 64
+}
 
 // A cell holds one terminal column. Wide graphemes (CJK, emoji) store their text in
 // Cluster and mark the following cell as a continuation, which is never written.
@@ -38,10 +43,16 @@ public readonly partial record struct Rect(int X, int Y, int Width, int Height)
 public readonly record struct ImagePlacement(int X, int Y, int Columns, int Rows, RgbImage Image,
     ImageFit Fit = ImageFit.Cover, Rgb Matte = default, float CornerRadius = 0)
 {
+    /// <summary>Measured extent between the two cell edges when the terminal's physical cell
+    /// pitch is fractional. Sixel needs actual pixels; Kitty and iTerm2 use Columns and Rows.</summary>
+    public (int Width, int Height)? SixelSize { get; init; }
     internal bool Artwork { get; init; }
     // Independent of the immutable frame image. Caption fragments inherit the
     // same identity, and replacing the tile grid starts a new color history.
     internal object? PaletteSeries { get; init; }
+    // Windowed placements retain the original raster for transports that support source rectangles.
+    internal RgbImage? WindowSource { get; init; }
+    internal Rect SourcePixels { get; init; }
     public Rect Bounds => new(X, Y, Columns, Rows);
     public bool Contains(int x, int y) => x >= X && x < X + Columns && y >= Y && y < Y + Rows;
 }
@@ -87,10 +98,14 @@ public sealed partial class Canvas
 
     public Cell this[int x, int y] => Cells[y * Width + x];
 
-    public void Clear(Rgb background)
+    public void Clear(Rgb background) => Clear(background, default, CellStyle.None);
+
+    /// <summary>Start a fresh frame of uniformly styled spaces, including terminal-default paper.</summary>
+    public void Clear(Rgb background, Rgb foreground, CellStyle style)
     {
         ResetArtwork();
-        Array.Fill(Cells, new Cell(' ', default, background));
+        Array.Fill(Cells, new Cell(' ', foreground, background, style));
+        SizedRuns.Clear();
         Images.Clear();
         Hotspots.Clear();
         clips.Clear();
@@ -157,7 +172,7 @@ public sealed partial class Canvas
         if (!clip.Contains(x, y))
             return;
         var index = y * Width + x;
-        Cells[index] = Cells[index] with { Background = background };
+        Cells[index] = Cells[index] with { Background = background, Style = Cells[index].Style & ~CellStyle.DefaultBackground };
     }
 
     // The caller will overwrite every cell in the clipped area with single-column

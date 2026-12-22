@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.5.0-alpha.5
+
+- Added [Masrah.Markdown](docs/Markdown.md), an optional Markdig-based reader and editor with wrapped search and selection, local editing with disk conflict checks, syntax-colored source, responsive galleries and source-line navigation. The core library still has no runtime dependencies.
+- Explore the new **Folio** exhibit with `dnx Masrah.Playground@0.5.0-alpha.5 -- markdown`. Open your own file with `--document file.md`. Inline pictures default to one third of the viewport, bounded to 6–18 rows.
+- Added clipped image windows, alpha-preserving Kitty and iTerm2 output, reuse of Kitty uploads, and measured Sixel tile sizes for fractional cell widths. Added opt-in text sizing negotiation and support for reverse and strikethrough styles.
+
 ## 0.5.0-alpha.4
 
 - `Stage.WithAdaptiveQuality()` brings automatic and manual detail to pixel, shader and 2D drawing. `Frame.Artwork` and `ArtworkLayer` support mixed text/graphics, per-region policies and custom owner loops. The Playground's **F9** detail bar and `--detail` presets cover 20 scenes, including Acre, Midnight Express, Prism Relay, Studio and Turntable.

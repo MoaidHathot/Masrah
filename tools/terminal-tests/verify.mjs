@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { gzipSync } from 'node:zlib';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -22,7 +22,10 @@ const shot = name => page.locator('.xterm-screen').screenshot({ path: path.join(
 const text = () => page.evaluate(() => Array.from({ length: window.term.rows }, (_, i) =>
   window.term.buffer.active.getLine(window.term.buffer.active.baseY + i)?.translateToString(true) ?? '').join('\n'));
 const images = () => page.evaluate(() => window.images?.storageUsage ?? 0);
+const wheel = (up, x, y, ctrl = true) => `\x1b[<${(up ? 64 : 65) + (ctrl ? 16 : 0)};${x + 1};${y + 1}M`;
+const rasterSizes = () => [...rasterData.matchAll(/\x1bP[0-9;]*q"1;1;(\d+);(\d+)/g)].map(m => [+m[1], +m[2]]);
 let active, exit, queue, bytes, renderedBytes, packets, otherGraphics, subscription;
+let measureRasters = false, rasterData = '';
 
 async function reset(cols, rows, native = false) {
   await page.evaluate(({ cols, rows, native }) => {
@@ -58,13 +61,13 @@ async function until(predicate, description, limit = 10000) {
 }
 const wait = label => until(async () => (await text()).includes(label), label);
 
-async function start(scene, native = false, external = null, extraEnv = {}) {
-  await reset(120, 40, native);
+async function start(scene, native = false, external = null, extraEnv = {}, cols = 120, rows = 40, cwd = root, command = dotnet) {
+  await reset(cols, rows, native);
   bytes = renderedBytes = packets = otherGraphics = 0;
   queue = Promise.resolve();
   const args = external ?? [dll, scene, '--duration', '35', '--fps', '20'];
-  const proc = pty.spawn(dotnet, args, {
-    cols: 120, rows: 40, name: 'xterm-256color', cwd: root, env: { ...env, ...extraEnv },
+  const proc = pty.spawn(command, args, {
+    cols, rows, name: 'xterm-256color', cwd, env: { ...env, ...extraEnv },
     ...(process.platform === 'win32' && native ? { useConptyDll: true } : {})
   });
   active = proc;
@@ -84,6 +87,7 @@ async function start(scene, native = false, external = null, extraEnv = {}) {
     } finally { writing = false; }
   }
   subscription = proc.onData(data => {
+    if (measureRasters) rasterData += data;
     bytes += Buffer.byteLength(data);
     const stream = prefix + data;
     packets += (stream.match(/\x1bP[0-9;]*q/g) ?? []).length;
@@ -104,7 +108,7 @@ async function finish(key = 'q', allowed = [0]) {
 
 async function previews() {
   const demos = run(['--list']).trimEnd().split(/\r?\n/).map(line => line.split(/\s/)[0]);
-  assert.equal(demos.length, 31);
+  assert.equal(demos.length, 32);
   assert.equal(new Set(demos).size, demos.length);
   assert.equal(demos[0], 'soundings');
   for (const name of [...demos, 'source', 'sunset']) {
@@ -865,12 +869,280 @@ async function shofli() {
   await shofliScrollback(assembly);
 }
 
+async function editReader() {
+  const exe = process.env.READMD_DLL;
+  assert(exe, 'Set READMD_DLL');
+  const folder = await mkdtemp(path.join(dir, 'edit-reader-'));
+  const file = path.join(folder, 'draft.md');
+  const original = '# Field notes\r\n\r\n**Strong**, *emphasis*, `code` and [a link](#sample).\r\n\r\n> [!TIP]\r\n> Select a line and try live editing.\r\n\r\n## Sample\r\n\r\n```csharp\r\nvar read = new MarkdownReader("doc", text);\r\n```\r\n';
+  try {
+    await writeFile(file, original);
+    await writeFile(path.join(folder, '.readmd.json'), JSON.stringify({rememberPosition:false, network:false}));
+    await start('editor', false, [exe, file, '--masrah', '--offline', '--graphics','none','--theme','dark','--background','solid'], {}, 140, 30);
+    await wait('Field notes');
+    active.write(':set gra'); await wait('graphics');
+    await shot('markdown-completion');
+    active.write('\t'); await wait(':set graphics=');
+    active.write('\x1b'); await until(async () => !(await text()).includes(':set graphics='), 'command cancellation');
+    active.write(':widtth'); await wait(':widtth');
+    active.write('\x1b[D\x1b[D\x1b[3~'); await wait(':width');
+    active.write('\x1b[F 90%\r'); await wait('Width: 90%');
+    active.write('V'); await wait('# Field notes');
+    active.write('i'); await wait('EDIT');
+    active.write('\x1b[F **updated**');
+    await wait('Field notes updated');
+    assert.equal(await readFile(file, 'utf8'), original, 'preview leaked to disk');
+    await shot('markdown-editor');
+    active.write('\x1a'); await until(async () => !(await text()).includes('Field notes updated'), 'undo');
+    active.write('\x19'); await wait('Field notes updated');
+    active.write('\x13'); await wait('Saved');
+    const saved = original.replace('Field notes', 'Field notes **updated**');
+    assert.equal(await readFile(file, 'utf8'), saved);
+    active.write(' temporary'); await wait('EDIT*');
+    await writeFile(file, 'External revision\n');
+    await wait('File changed on disk');
+    active.write('\x13'); await wait('Save failed');
+    assert.equal(await readFile(file, 'utf8'), 'External revision\n');
+    active.write('\x1b'); await wait('Unsaved changes');
+    active.write('d'); await wait('External revision');
+    await finish();
+    const photo = path.join(folder, 'Evening sky.png');
+    await writeFile(photo, await readFile(path.join(root, 'docs', 'raytracing.png')));
+    await writeFile(file, original);
+    await start('editor', true, [exe, file, '--masrah', '--offline', '--graphics','sixel','--theme','dark','--background','solid'], {}, 158, 40);
+    await wait('Strong');
+    active.write('i'); await wait('F7 ');
+    if (process.platform === 'win32') assert.match((await text()).split('\n').at(-1), /Ctrl\+V.*F6.*image/i);
+    active.write('\x1b[B\x1b[18~'); await wait('Image path:');
+    active.write('"Evening sky.png"\r'); await wait('Image staged');
+    await until(async () => (await text()).includes('![Evening sky](assets/image-') && bytes === renderedBytes && await images() > 0, 'image and Markdown link preview');
+    assert.equal(await readFile(file, 'utf8'), original, 'image preview leaked to disk');
+    assert(!(await readdir(folder)).includes('assets'));
+    await shot('markdown-insert');
+    active.write('\x1a'); await until(async () => !(await text()).includes('Evening sky'), 'undo image');
+    active.write('\x19'); await wait('![Evening sky]');
+    active.write('\x13'); await wait('Saved · 1 image');
+    const linked = await readFile(file, 'utf8');
+    const filename = linked.match(/!\[Evening sky\]\(assets\/(image-[a-f0-9]+\.png)\)/)?.[1];
+    assert(filename, `missing relative PNG link: ${linked}`);
+    assert.deepEqual(await readdir(path.join(folder, 'assets')), [filename]);
+    const savedImage = await readFile(path.join(folder,'assets', filename));
+    assert.equal(savedImage.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+    assert((await readFile(photo)).subarray(16,24).equals(savedImage.subarray(16,24)), 'PNG dimensions');
+    active.write('\x1b'); await until(async () => !(await text()).includes('EDIT') && (await text()).includes('Evening sky'), 'close saved draft');
+    active.write('v'); await wait('1/1');
+    active.write('\x1b'); await wait('Evening sky');
+    await finish();
+    console.log('PASS completion, caret correction, live edit, undo/redo, explicit CRLF save, external conflict, discard, image insertion, preview and PNG save');
+  } finally { await rm(folder,{recursive:true,force:true}); }
+}
+
+async function wideReader() {
+  const exe = process.env.READMD_DLL;
+  assert(exe, 'Set READMD_DLL to the Masrah-enabled readmd.dll');
+  const work = await mkdtemp(path.join(dir, 'wide-reader-'));
+  const dirName = path.join(work, 'docs');
+  await mkdir(dirName);
+  const file = path.join(dirName, 'Reader.md');
+  const settings = path.join(dirName, '.readmd.json');
+  const config = { rememberPosition:false, network:false, watch:false };
+  await page.setViewportSize({width: 3200, height: 1700});
+  try {
+    const article = await readFile(path.join(root, 'docs/Reader.md'), 'utf8');
+    await writeFile(file, article.split('## Field notes')[0]);
+    for (const match of article.matchAll(/!\[.*?\]\(([\w-]+\.png)\)/g))
+      await writeFile(path.join(dirName, match[1]), await readFile(path.join(root, 'docs', match[1])));
+    await writeFile(settings, JSON.stringify(config));
+    const args = [file, '--masrah', '--offline', '--theme', 'dracula', '--graphics', 'sixel', '--background', 'solid'];
+    const ready = async () => {
+      await wait('Reader.cs');
+      await until(async () => packets >= 4 && (await images()) > 0 && (await text()).includes('Ray tracing') &&
+        !(await text()).includes('Reflective spheres') && !(await text()).includes('Three native images'), 'two Gallery plates');
+      await delay(320);
+      await queue;
+    };
+    if (process.env.READMD_PREVIOUS_DLL) {
+      await start('reader', true, [process.env.READMD_PREVIOUS_DLL, ...args], {}, 270, 70);
+      await ready(); await shot('markdown-wide-before'); await finish();
+    }
+    measureRasters = true; rasterData = '';
+    await start('reader', true, [exe, ...args], {}, 270, 70);
+    await ready();
+    await wait('width 261');
+    const lines = (await text()).split('\n');
+    const header = lines.find(l => l.includes('Reader.cs'));
+    assert(header.indexOf('Reader.cs') < 20 && header.indexOf('Copy') > 250, header);
+    const sizes = rasterSizes();
+    const bounds = await page.locator('.xterm-screen').boundingBox();
+    const plate = (w, h) => w >= bounds.width * .13 && h >= bounds.height * .19;
+    assert(sizes.filter(([w,h]) => plate(w,h)).length >= 8 && sizes.every(([w,h]) => h <= bounds.height * .27), `default thumbnails: ${JSON.stringify(sizes)}`);
+    assert(lines.some(l => l.includes('Ray tracing') && l.includes('Text entry and focus')) && lines.some(l => l.includes('King Street')));
+    await shot('markdown-wide');
+    const zoom = async (input, status, test) => {
+      rasterData = '';
+      active.write(input); await wait(status);
+      await until(() => renderedBytes === bytes && test(rasterSizes()), status + ' raster size');
+      return rasterSizes();
+    };
+    const small = await zoom(wheel(false, 42, 21).repeat(3), 'Images 71%', s => s.length >= 8 && s.slice(-8).every(([,h]) => h < bounds.height * .2));
+    await zoom(wheel(true, 42, 21).repeat(3), 'Images 100%', s => s.filter(([w,h]) => plate(w,h)).length >= 8);
+    const large = await zoom(':image-rows 46\r', 'Image height: 46', s => s.filter(([w,h]) => w > bounds.width * .40 && h > bounds.height * .47).length >= 2);
+    await shot('markdown-wide-large');
+    await zoom(':image-rows auto\r', 'Image height: 18', s => s.filter(([w,h]) => plate(w,h)).length >= 8);
+    console.log(`PASS 270×70 inline Ctrl+wheel and larger override. Raster sizes ${JSON.stringify({small, large})}`);
+    const mouseTracking = () => page.evaluate(() => window.term.modes.mouseTrackingMode);
+    const tracking = await mouseTracking();
+    active.write(':mouse off\r'); await wait('Mouse released');
+    assert.equal(await mouseTracking(), 'none');
+    active.write(':mouse on\r'); await wait('Reader mouse');
+    assert.equal(await mouseTracking(), tracking, 'mouse capture restored');
+    await zoom(wheel(false, 42, 21), 'Images 89%', s => s.some(([,h]) => h > bounds.height * .17));
+    active.write(':zoom reset\r'); await wait('Images 100%');
+    active.write('gg');
+    active.write('v'); await wait('fit 100%');
+    rasterData = '';
+    active.write(wheel(true, 137, 30).repeat(8)); await wait('200%');
+    await until(() => rasterSizes().length >= 4 && bytes === renderedBytes, 'tiled focus at 200% and refinement');
+    const tiles = rasterSizes().slice(-2);
+    // Compute the two outer edges from the whole terminal. Rounding the cell width
+    // before multiplication would leave a visible vertical stripe between the packets.
+    assert.equal(tiles[0][0] + tiles[1][0], Math.floor(bounds.width * 269 / 270));
+    assert(tiles.every(([w,h]) => w <= 2048 && h === Math.floor(bounds.height * 69 / 70)), `zoom tiles: ${JSON.stringify(tiles)}`);
+    await shot('markdown-wide-zoom');
+    active.write('0'); await wait('fit 100%');
+    active.write('\x1b'); await wait('Reader.cs');
+    measureRasters = false; rasterData = '';
+    active.write('w'); await wait('Width: 100');
+    assert((await text()).split('\n').find(l => l.includes('Reader.cs')).indexOf('Reader.cs') > 80);
+    active.write('w'); await wait('Width: auto');
+    active.write(':width 90%\r'); await wait('242/269');
+    active.write(':width 0\r'); await wait('269/269');
+    active.write('V'); await wait('# Masrah');
+    await queue; await shot('markdown-wide-source'); await finish();
+    await writeFile(settings, JSON.stringify({...config, maxWidth:'80%', maxImageRows:12}));
+    await start('reader', false, [exe, file, '--masrah', '--graphics', 'none', '--offline'], {}, 270, 70);
+    await wait('width 215'); await finish();
+    await start('reader', false, [exe, file, '--masrah', '--graphics', 'none', '--offline','--width','0'], {}, 270, 70);
+    await wait('width 269'); await finish();
+    // Exercise the exact reader command and the full file in an isolated copy so a
+    // remembered position from a reader's own session is never consumed or changed.
+    await writeFile(file, article);
+    await writeFile(path.join(dirName, 'midnight-express.gif'), await readFile(path.join(root, 'docs', 'midnight-express.gif')));
+    await writeFile(settings, JSON.stringify({rememberPosition:false}));
+    const launch = ['--masrah', '--offline', '--background', 'solid', path.join('docs','Reader.md')];
+    const shim = process.env.READMD_EXE;
+    await start('reader', true, shim ? launch : [exe, ...launch], {}, 270, 70, work, shim ?? dotnet);
+    await ready(); await wait('F6');
+    assert(!(await text()).includes('image error'));
+    await shot('markdown-reader');
+    active.write('G'); await wait('The train crossing');
+    const still = packets;
+    await until(() => packets >= still + 2, 'offline GIF in docs directory');
+    assert(!(await text()).includes('image error'));
+    await finish();
+    console.log(`PASS 270×70: default, presets, 90%, source pane, config and CLI precedence. Raster dimensions ${JSON.stringify(sizes)}`);
+  } finally { await rm(work, {recursive:true, force:true}); }
+}
+
+async function markdown() {
+  const exe = process.env.READMD_DLL;
+  if (!exe) throw Error('Set READMD_DLL to the Masrah-enabled readmd.dll');
+  const folder = await mkdtemp(path.join(dir, 'reader-'));
+  const fixture = path.join(folder, 'plates.md');
+  try {
+    const raw = await readFile(path.join(root, 'README.md'), 'utf8');
+    const gallery = raw.slice(raw.indexOf('## Gallery'), raw.indexOf('### Lanterns of Acre'))
+      .replaceAll('https://raw.githubusercontent.com/MoaidHathot/Masrah/main/docs/', '../');
+    assert.equal(gallery.match(/!\[/g).length, 8);
+    // The fixture and all of its image files live under the same temporary root. No remote fetches.
+    for (const match of gallery.matchAll(/!\[.*?\]\(\.\.\/(.*?\.png)\)/g))
+      await writeFile(path.join(folder, match[1]), await readFile(path.join(root, 'docs', match[1])));
+    await writeFile(path.join(folder, '.readmd.json'), JSON.stringify({ rememberPosition: false, network: false }));
+    await writeFile(fixture, `# Masrah · مسرح\n\nMasrah is a .NET 10 library for **interactive terminal** applications, procedural graphics and animation.\n\n> [!TIP]\n> Click a picture to inspect it, or press \`v\`.\n\n\`\`\`csharp title="Example.cs" {2}\nvar page = new MarkdownReader("read", markdown);\nawait Stage.RunAsync(f => f.Widget(page, f.Bounds));\n\`\`\`\n\n${gallery.replaceAll('../', './')}\n\n## End of article\n`);
+    const args = [exe, fixture, '--masrah', '--graphics', 'sixel', '--theme', 'dark', '--background', 'solid', '--offline', '--no-watch'];
+    await start('reader', true, args);
+    await wait('Example.cs');
+    await until(async () => packets >= 6 && (await images()) > 0 && (await text()).includes('Ray tracing') &&
+      !/Reflective spheres|Three native images|Solar system|Box office form/.test(await text()), 'typeset headings and inline images');
+    await delay(340); // allow deferred TextMate colors to settle for the screenshot
+    await queue;
+    await shot('markdown');
+    active.write('V'); await wait('# Masrah');
+    await shot('markdown-source');
+    active.write('V'); await until(async () => !(await text()).includes('# Masrah'), 'close source');
+    const initial = bytes;
+    active.write('v');
+    await until(async () => bytes > initial + 1000 && !(await text()).includes('Example.cs'), 'inspect image');
+    await wait('1/8');
+    active.write('n'); await wait('2/8');
+    active.write('p'); await wait('1/8');
+    active.write('\x1b[C'); await wait('2/8');
+    active.write('\x1b[5~'); await wait('1/8');
+    await shot('markdown-inspect');
+    const initialPackets = packets;
+    active.write(wheel(true, 78, 20).repeat(8)); await wait('200%');
+    await until(() => packets > initialPackets + 1 && bytes === renderedBytes, 'wheel preview and refinement');
+    await shot('markdown-zoom');
+    active.write(wheel(false, 78, 20, false).repeat(8)); await wait('fit 100%');
+    active.write('-'); await wait('92%');
+    active.write('0'); await wait('fit 100%');
+    active.write('\x1b'); await wait('Example.cs');
+    active.write('/interactive terminal\r'); await wait('1/1');
+    active.write('\x1b');
+    await until(async () => !(await text()).includes('1/1'), 'clear search');
+    active.write('15j');
+    await until(async () => !(await text()).includes('Example.cs') && (await images()) > 0, 'scroll through native crops');
+    await shot('markdown-gallery');
+    active.write('G'); await wait('King Street');
+    await queue;
+    await page.evaluate(() => window.term.resize(48, 28));
+    active.resize(48, 28);
+    await delay(220); // pass the owner's resize debounce, including fresh cell geometry
+    measureRasters = true;
+    active.write('gg'); await wait('Example.cs');
+    await until(async () => (await text()).includes('Ray tracing') && !(await text()).includes('Multiple Sixel'), 'stack gallery');
+    await until(async () => rasterData.includes('\x1bP0;1;0q'), 'native raster after resize');
+    await delay(160);
+    await queue;
+    const sizes = rasterSizes();
+    const bounds = await page.locator('.xterm-screen').boundingBox();
+    assert(sizes.length >= 3 && sizes.every(([w,h]) => w <= bounds.width && h < bounds.height), `out-of-bounds rasters: ${JSON.stringify(sizes)}`);
+    assert.match((await text()).split('\n').at(-1), /find|help|count|plates/i);
+    measureRasters = false;
+    await shot('markdown-compact');
+    await finish();
+    await writeFile(path.join(folder, 'tour.gif'), await readFile(path.join(root, 'examples/Soundings/tour.gif')));
+    await writeFile(fixture, '![Animated Soundings](tour.gif)\n\nA moving picture.\n\n$$\n\\int_0^\\infty e^{-x^2} dx = \\frac{\\sqrt{\\pi}}{2}\n$$\n');
+    await start('reader', true, args);
+    await wait('A moving picture.');
+    await until(() => packets >= 5, 'animated GIF frames');
+    if (env.READMD_MATH_BROWSER) await until(async () => !(await text()).includes('√') && (await text()).includes('A moving picture.'), 'typeset equation');
+    active.write('P'); await wait('Animation paused');
+    const paused = packets;
+    await delay(340);
+    assert.equal(packets, paused, 'paused frames are stable');
+    await shot('markdown-media');
+    active.write('P'); await until(() => packets > paused + 1, 'animation resumes');
+    await finish();
+    await start('markdown', true); await wait('Field notes');
+    await until(async () => (await images()) > 0, 'Folio images');
+    await shot('folio');
+    active.write('V'); await wait('# Field notes');
+    active.write('t'); await wait('Gallery');
+    await finish();
+    console.log('PASS readmd/Masrah: Sixel, focus, wrapped search, gallery, resize, Folio and cleanup');
+  } finally { await rm(folder, { recursive: true, force: true }); }
+}
+
 try {
   await page.setContent(`<style>${css} body{margin:0;background:#080c18}#terminal{display:inline-block}.xterm-viewport{overflow:hidden!important}</style><div id="terminal"></div>`);
   await page.addScriptTag({ path: xterm });
   await page.addScriptTag({ path: require.resolve('@xterm/addon-image') });
   await page.exposeFunction('reply', data => active?.write(data));
-  if (process.argv.includes('--shofli')) await shofli();
+  if (process.argv.includes('--markdown-edit')) await editReader();
+  else if (process.argv.includes('--markdown-wide')) await wideReader();
+  else if (process.argv.includes('--markdown')) await markdown();
+  else if (process.argv.includes('--shofli')) await shofli();
   else if (process.argv.includes('--soundings')) await soundingsDetail();
   else if (process.argv.includes('--artwork')) await galleryArtwork();
   else if (process.argv.includes('--tools')) await tooling();

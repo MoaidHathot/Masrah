@@ -15,6 +15,9 @@ public sealed class RgbImage
 {
     private static long nextId;
     private readonly byte[] data;
+    private byte[]? rgba;
+    private (Rect Area, RgbImage Image)? lastCrop;
+    private (Rect Area, RgbImage Image)? otherCrop;
     private readonly Dictionary<(int, int, ImageFit, Rgb), RgbImage> scaled = [];
     private int retainedBytes;
 
@@ -40,6 +43,52 @@ public sealed class RgbImage
     public int Width { get; }
     public int Height { get; }
     public ReadOnlySpan<byte> Pixels => data;
+    internal ReadOnlySpan<byte> Rgba => rgba;
+
+    /// <summary>Unpremultiplied RGBA at final display resolution. RGB sampling, resizing and
+    /// Sixel use the matte composite; pixel-exact Kitty/iTerm2 placements retain transparency.</summary>
+    public static RgbImage FromRgba(int width, int height, ReadOnlySpan<byte> pixels, Rgb matte)
+    {
+        if (width < 1 || height < 1 || (long)width * height > int.MaxValue / 4 || pixels.Length != width * height * 4)
+            throw new ArgumentException("Expected width × height RGBA pixels.", nameof(pixels));
+        var image = new RgbImage(width, height);
+        bool opaque = true;
+        for (int i = 0, j = 0; i < pixels.Length; i += 4, j += 3)
+        {
+            int a = pixels[i + 3];
+            opaque &= a == 255;
+            image.data[j] = (byte)((pixels[i] * a + matte.R * (255 - a) + 127) / 255);
+            image.data[j + 1] = (byte)((pixels[i + 1] * a + matte.G * (255 - a) + 127) / 255);
+            image.data[j + 2] = (byte)((pixels[i + 2] * a + matte.B * (255 - a) + 127) / 255);
+        }
+        if (!opaque) image.rgba = pixels.ToArray();
+        return image;
+    }
+
+    /// <summary>A pixel rectangle. Retain at most two windows (the same image may be clipped
+    /// at both page edges), never a copy for every scroll position.</summary>
+    public RgbImage Crop(Rect area)
+    {
+        if (area.IsEmpty || area.X < 0 || area.Y < 0 || area.X > Width - area.Width || area.Y > Height - area.Height)
+            throw new ArgumentOutOfRangeException(nameof(area));
+        if (area.Width == Width && area.Height == Height) return this;
+        lock (scaled)
+        {
+            if (lastCrop is { } last && last.Area == area) return last.Image;
+            if (otherCrop is { } other && other.Area == area) { (lastCrop, otherCrop) = (otherCrop, lastCrop); return other.Image; }
+            var result = Fragment(area, null);
+            if (rgba != null)
+            {
+                int stride = area.Width * 4;
+                result.rgba = GC.AllocateUninitializedArray<byte>(area.Height * stride);
+                for (int y = 0; y < area.Height; y++)
+                    rgba.AsSpan(((area.Y + y) * Width + area.X) * 4, stride).CopyTo(result.rgba.AsSpan(y * stride));
+            }
+            otherCrop = lastCrop is { } prior && prior.Image.data.Length <= 4 * 1024 * 1024 ? prior : null;
+            lastCrop = (area, result);
+            return result;
+        }
+    }
 
     // Adjacent pieces of a changing picture may remain still. Compare the
     // visible pixels and preserve the previous placement identity when possible.

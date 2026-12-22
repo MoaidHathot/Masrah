@@ -25,6 +25,26 @@ internal sealed class Utf8Buffer(int capacity, bool pooled = false) : IBufferWri
     public ReadOnlySpan<byte> Written => buffer.AsSpan(0, Length);
     public ReadOnlyMemory<byte> WrittenMemory => buffer.AsMemory(0, Length);
     public void Clear() => Length = 0;
+
+    // Explicit tmux passthrough for a complete graphics packet, including its saved cursor.
+    public void WrapTmux(int start)
+    {
+        var copy = ArrayPool<byte>.Shared.Rent(Length - start);
+        try
+        {
+            var data = copy.AsSpan(0, Length - start);
+            Written[start..].CopyTo(data);
+            Length = start;
+            Append("\x1bPtmux;"u8);
+            while (data.IndexOf((byte)27) is int i && i >= 0)
+            {
+                Append(data[..(i + 1)]).Append('\x1b');
+                data = data[(i + 1)..];
+            }
+            Append(data).Append("\x1b\\"u8);
+        }
+        finally { ArrayPool<byte>.Shared.Return(copy); }
+    }
     public void Advance(int count) => Length += count;
     public Memory<byte> GetMemory(int sizeHint = 0)
     {

@@ -46,7 +46,8 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
         Show("atelier", "Nightfall Atelier", () => new Atelier()),
         Show("skyport", "Skyport", () => new Skyport()),
         Show("patchwork", "Patchwork", () => review ?? new Patchwork()),
-        Show("turntable", "Turntable", () => new Turntable())
+        Show("turntable", "Turntable", () => new Turntable()),
+        Show("markdown", "Folio", () => new Folio())
     ];
     private Stage stage = null!;
     private int current;
@@ -68,6 +69,11 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
     {
         current = Array.FindIndex(exhibits, e => e.Key == options.Demo);
         if (current < 0) throw new ArgumentException("Unknown scene. Use --list.");
+        if (exhibits[current].Scene is Folio folio)
+        {
+            if (options.DocumentPath != null) folio.Load(options.DocumentPath, options.ReplayPath == null && options.RecordPath == null && !options.Snapshot);
+            folio.Configure(options.ReadingWidth, options.ImageRows);
+        }
         if (exhibits[current].Scene is Soundings bay)
             bay.Configure(options.View, options.Night, options.Serial, options.Rain);
         if (exhibits[current].Scene is Acre acre) acre.Configure(options.AcreView, options.Night, options.Serial);
@@ -75,7 +81,7 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
         if (exhibits[current].Scene is MasrahStudio studio) studio.PreviewSequence = options.Frames > 1 || options.Output != null;
         if (exhibits[current].Scene is Turntable viewer && options.MeshPath != null) viewer.Load(options.MeshPath, options.MeshBuffer);
         stage = Stage.Create().WithThemes(Themes.Aurora, Themes.Synthwave, Themes.Ember, Themes.Glacier)
-            .WithDisplay(options.Display).WithAdaptiveQuality(q => q.Level = options.Detail)
+            .WithDisplay(options.Display with { ProbeTextSizing = options.Demo == "markdown" }).WithAdaptiveQuality(q => q.Level = options.Detail)
             .EnableDiagnostics().Intercept(Handle).Overlay(Overlay);
         foreach (var exhibit in exhibits) exhibit.Register(stage);
         Activate();
@@ -137,6 +143,7 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
 
     private bool Handle(InputEvent input)
     {
+        if (!menu && !source && exhibits[current].Scene is Folio active && active.HandleModal(input)) return true;
         if (input is KeyInput { Control: true, Key: ConsoleKey.C }) return false;
         if (menu)
         {
@@ -154,6 +161,7 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
             return true;
         }
         if (input is not KeyInput key) return source;
+        if (!source && key.Key == ConsoleKey.Escape && exhibits[current].Scene is Folio folio && folio.Close()) return true;
         if (detailBar)
         {
             switch (key.Key)
@@ -169,7 +177,7 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
         var soundings = exhibits[current].Scene as Soundings;
         var acre = exhibits[current].Scene as Acre;
         if (!source && (soundings?.Capturing == true || acre?.Capturing == true) && key.Key is not (ConsoleKey.F1 or ConsoleKey.F2)) return false;
-        var interactive = exhibits[current].Scene is Controls or ScreeningRoom or Station or PrismWorkshop or MasrahStudio or Workbench or CircuitCity or Archive or Lumina or Atelier or Skyport or Patchwork or Turntable;
+        var interactive = exhibits[current].Scene is Controls or ScreeningRoom or Station or PrismWorkshop or MasrahStudio or Workbench or CircuitCity or Archive or Lumina or Atelier or Skyport or Patchwork or Turntable or Folio;
         if (key.Key == ConsoleKey.F1 || key.Char == '?' && !interactive)
         {
             menu = stage.Quality.Suspended = true; selection = current; pausedBefore = stage.Paused; stage.Paused = true;

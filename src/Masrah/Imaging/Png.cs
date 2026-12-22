@@ -3,7 +3,7 @@ using System.IO.Compression;
 
 namespace Masrah;
 
-/// <summary>Lossless RGB24 transport shared by iTerm2 and offline export.</summary>
+/// <summary>Lossless RGB or RGBA transport shared by iTerm2 and offline export.</summary>
 public static class Png
 {
     private static readonly uint[] Table = CrcTable();
@@ -39,15 +39,18 @@ public static class Png
         BinaryPrimitives.WriteInt32BigEndian(header, image.Width);
         BinaryPrimitives.WriteInt32BigEndian(header[4..], image.Height);
         header[8] = 8;
-        header[9] = 2;
+        bool alpha = !image.Rgba.IsEmpty;
+        header[9] = alpha ? (byte)6 : (byte)2;
         Chunk(target, "IHDR"u8, header);
         using var data = new MemoryStream();
         using (var deflate = new ZLibStream(data, CompressionLevel.Fastest, leaveOpen: true))
         {
+            int stride = image.Width * (alpha ? 4 : 3);
+            var pixels = alpha ? image.Rgba : image.Pixels;
             for (var i = 0; i < image.Height; i++)
             {
                 deflate.WriteByte(0);
-                deflate.Write(image.Pixels.Slice(i * image.Width * 3, image.Width * 3));
+                deflate.Write(pixels.Slice(i * stride, stride));
             }
         }
         Chunk(target, "IDAT"u8, data.GetBuffer().AsSpan(0, (int)data.Length));

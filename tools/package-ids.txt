@@ -5,6 +5,7 @@ Masrah.Workspaces
 Masrah.Creative
 Masrah.Export
 Masrah.Globalization
+Masrah.Markdown
 Masrah.ThreeD
 Masrah.Elm
 Masrah.Hosting

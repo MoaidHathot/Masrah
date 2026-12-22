@@ -9,6 +9,9 @@ using Masrah.Globalization;
 using Masrah.Charts;
 using Masrah.Reactive;
 
+var reader = new Masrah.Markdown.MarkdownReader("manual", "# Manual\n\nA **document**.");
+StageTest.Create(f => f.Widget(reader, f.Bounds)).WithSize(60, 10).ExpectVisible("document");
+
 var display = new DisplayOptions(Ascii: true) { AsciiDecorationsOnly = true, AutomaticImages = ImageProtocols.Sixel };
 var unicode = Stage.Create().WithDisplay(display).Draw(f =>
 {

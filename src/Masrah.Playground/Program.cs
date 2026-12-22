@@ -81,6 +81,9 @@ namespace Masrah.Playground
     {
         public string? Repository { get; private set; }
         public string? MeshPath { get; private set; }
+        public string? DocumentPath { get; private set; }
+        public int? ReadingWidth { get; private set; }
+        public int? ImageRows { get; private set; }
         public string? MeshBuffer { get; private set; }
         public bool Tree { get; private set; }
         public string Demo { get; private set; } = "soundings";
@@ -121,6 +124,8 @@ namespace Masrah.Playground
             studio                             Motion editor: H guide, F3 commands, F6 file
             patchwork [--repo directory]       Git review desk (sample history by default)
             turntable [--mesh file]            Inspect .obj, .stl or .gltf with --buffer file.bin
+            markdown [--document file.md]      Folio: / find, V source, i edit, v images, w width
+              --reading-width N --image-rows N   Page cap (0 full), image height (0 automatic)
             --tree                             Dump a semantic frame with roles, bounds and states
             --show-code                        Open the embedded C# source
             --xray                             Inspect changes and UTF-8 bytes
@@ -181,6 +186,12 @@ namespace Masrah.Playground
                     case "--repo": cli.Repository = Value(); break;
                     case "--tree": cli.Tree = true; break;
                     case "--mesh": cli.MeshPath = Value(); break;
+                    case "--document": cli.DocumentPath = Value(); break;
+                    case "--reading-width":
+                        cli.ReadingWidth = Count(0, int.MaxValue);
+                        if (cli.ReadingWidth is > 0 and < 20) throw new ArgumentException("--reading-width must be 0 or at least 20 columns.");
+                        break;
+                    case "--image-rows": cli.ImageRows = Count(0, 128); break;
                     case "--buffer": cli.MeshBuffer = Value(); break;
                     case "--film": cli.Film = true; break;
                     case "--level": cli.Level = Count(1, RelayBoard.LevelCount); break;
@@ -232,6 +243,8 @@ namespace Masrah.Playground
                 throw new ArgumentException("Choose a single output mode.");
             if (cli.Demo == "doctor") cli.Display = cli.Display with { ExtendedReports = true };
             if (cli.Repository != null && cli.Demo != "patchwork") throw new ArgumentException("--repo is for Patchwork.");
+            if ((cli.DocumentPath != null || cli.ReadingWidth != null || cli.ImageRows != null) && cli.Demo != "markdown")
+                throw new ArgumentException("Use --document, --reading-width and --image-rows with markdown.");
             if (cli.Demo != "soundings" && cli.Rain) throw new ArgumentException("--rain is for Soundings.");
             if (cli.Demo is not ("soundings" or "acre") && (cli.Night || cli.Serial || view != null))
                 throw new ArgumentException("--night, --serial and --view are for Soundings or Acre.");

@@ -69,8 +69,8 @@ jobs:
         run: |
           set -euo pipefail
           files=(packages/*.nupkg)
-          test "${#files[@]}" = 20
-          for id in Masrah Masrah.Imaging.Stb Masrah.Testing Masrah.Workspaces Masrah.Creative Masrah.Export Masrah.Globalization Masrah.ThreeD Masrah.Elm Masrah.Hosting Masrah.Extensions.Hosting Masrah.Reactive Masrah.Charts Masrah.Automation Masrah.Mcp Masrah.Analyzers Masrah.Playground Masrah.DevTools Masrah.Pulse Masrah.Templates; do
+          test "${#files[@]}" = 21
+          for id in Masrah Masrah.Imaging.Stb Masrah.Testing Masrah.Workspaces Masrah.Creative Masrah.Export Masrah.Globalization Masrah.Markdown Masrah.ThreeD Masrah.Elm Masrah.Hosting Masrah.Extensions.Hosting Masrah.Reactive Masrah.Charts Masrah.Automation Masrah.Mcp Masrah.Analyzers Masrah.Playground Masrah.DevTools Masrah.Pulse Masrah.Templates; do
             test -f "packages/$id.$VERSION.nupkg"
           done
       - name: Exchange GitHub OIDC identity with NuGet.org
@@ -85,7 +85,7 @@ jobs:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
         run: |
           set -euo pipefail
-          for id in Masrah Masrah.Imaging.Stb Masrah.Testing Masrah.Workspaces Masrah.Creative Masrah.Export Masrah.Globalization Masrah.ThreeD Masrah.Elm Masrah.Hosting Masrah.Extensions.Hosting Masrah.Reactive Masrah.Charts Masrah.Automation Masrah.Mcp Masrah.Analyzers Masrah.Playground Masrah.DevTools Masrah.Pulse Masrah.Templates; do
+          for id in Masrah Masrah.Imaging.Stb Masrah.Testing Masrah.Workspaces Masrah.Creative Masrah.Export Masrah.Globalization Masrah.Markdown Masrah.ThreeD Masrah.Elm Masrah.Hosting Masrah.Extensions.Hosting Masrah.Reactive Masrah.Charts Masrah.Automation Masrah.Mcp Masrah.Analyzers Masrah.Playground Masrah.DevTools Masrah.Pulse Masrah.Templates; do
             dotnet nuget push "packages/$id.$VERSION.nupkg" --source https://api.nuget.org/v3/index.json --no-symbols --skip-duplicate
           done
 

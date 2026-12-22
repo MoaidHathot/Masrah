@@ -123,6 +123,11 @@ public sealed class Terminal : IDisposable
     {
         var size = TerminalSession.Size(options.Viewport);
         var resized = size != lastSize;
+        if (lastSize.Width == 0 && options.ProbeTextSizing && !options.Ascii && size.Width >= 6 && size.Height >= 2)
+        {
+            reports.TextSizing = new();
+            Console.Write(TextSizingProbe.Query);
+        }
         if (query && Input.ExtendedReports)
         {
             Input.ExpectReports(now + .35);

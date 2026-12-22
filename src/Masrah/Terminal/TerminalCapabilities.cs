@@ -6,6 +6,7 @@ public sealed record DisplayOptions(string Color = "auto", string Image = "auto"
     bool NoMotion = false, bool Plain = false, bool NoMouse = true, CellPixels? CellSize = null, int Fps = 60)
 {
     public bool ExtendedReports { get; init; }
+    public bool ProbeTextSizing { get; init; }
     public bool EnhancedKeyboard { get; init; }
     /// <summary>Apply the ASCII fallback to chrome and artwork, retaining Unicode content in Text.</summary>
     public bool AsciiDecorationsOnly { get; init; }

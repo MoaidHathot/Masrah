@@ -72,6 +72,7 @@ Validation runs on submit, in order per field. Return an error string or null. I
 | `TreeView` | Pass `TreeNode` roots. Right expands or enters a branch, Left collapses or goes to the parent. |
 | `FileBrowser` | Read-only directory listing. Construct with an initial directory, subscribe to `FileSelected`. Backspace goes up. `Navigate(path)` enumerates synchronously; failed navigation preserves the prior listing and exposes `Error`. |
 | `MarkdownView` | Cached wrapping, headings, bullets, quotes, bold/italic, inline/fenced code and HTTP(S) links. A terminal-oriented subset, with plain text for unsupported syntax. |
+| [`MarkdownReader`](Markdown.md) (optional `Masrah.Markdown`) | Parsed Markdig document, anchor navigation, galleries, measured tables, selectable text, search, code and custom media. |
 | `Chart.Bars`, `Chart.Sparkline` | Live numeric samples, signed values, gaps for non-finite samples and ASCII fallback. |
 
 See [King Street](../src/Masrah.Playground/Demos/Station.cs) for an example with 100,000 departures and one million events.

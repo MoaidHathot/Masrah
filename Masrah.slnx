@@ -18,6 +18,7 @@
     <Project Path="src/Masrah.ThreeD/Masrah.ThreeD.csproj" />
     <Project Path="src/Masrah.Export/Masrah.Export.csproj" />
     <Project Path="src/Masrah.Globalization/Masrah.Globalization.csproj" />
+    <Project Path="src/Masrah.Markdown/Masrah.Markdown.csproj" />
     <Project Path="src/Masrah.Templates/Masrah.Templates.csproj" />
     <Project Path="src/Masrah.Imaging.Stb/Masrah.Imaging.Stb.csproj" />
     <Project Path="src/Masrah.Testing/Masrah.Testing.csproj" />

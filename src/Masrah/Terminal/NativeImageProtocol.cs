@@ -39,7 +39,7 @@ public static class NativeImageProtocol
         return protocol;
     }
 
-    internal static void Write(Utf8Buffer output, ImagePlacement placement, CellPixels cell, ImageProtocol protocol, int id)
+    internal static void Write(Utf8Buffer output, ImagePlacement placement, CellPixels cell, ImageProtocol protocol, int id, bool move = false)
     {
         var w = Math.Min(ImageGeometry.RasterLimit, placement.Columns * cell.Width);
         var h = Math.Min(ImageGeometry.RasterLimit, placement.Rows * cell.Height);
@@ -67,9 +67,21 @@ public static class NativeImageProtocol
         output.Append("\u001b7\x1b[").Append(placement.Y + 1).Append(';').Append(placement.X + 1).Append('H');
         if (protocol == ImageProtocol.Kitty)
         {
-            output.Append("\x1b_Ga=T,f=24,q=2,C=1,i=").Append(id).Append(",s=").Append(image.Width).Append(",v=").Append(image.Height)
-                .Append(",c=").Append(placement.Columns).Append(",r=").Append(placement.Rows).Append(',');
-            var pixels = image.Pixels;
+            image = placement.WindowSource ?? image;
+            var alpha = !image.Rgba.IsEmpty;
+            if (move) output.Append("\x1b_Ga=p");
+            else output.Append("\x1b_Ga=T,f=").Append(alpha ? 32 : 24);
+            output.Append(",q=2,C=1,i=").Append(id).Append(",p=1");
+            if (!move) output.Append(",s=").Append(image.Width).Append(",v=").Append(image.Height);
+            output.Append(",c=").Append(placement.Columns).Append(",r=").Append(placement.Rows);
+            if (placement.WindowSource != null)
+            {
+                var rect = placement.SourcePixels;
+                output.Append(",x=").Append(rect.X).Append(",y=").Append(rect.Y).Append(",w=").Append(rect.Width).Append(",h=").Append(rect.Height);
+            }
+            if (move) { output.Append(";\x1b\\\u001b8"); return; }
+            output.Append(',');
+            var pixels = alpha ? image.Rgba : image.Pixels;
             while (!pixels.IsEmpty)
             {
                 // 3072 raw bytes encode to exactly one 4096-character APC payload.

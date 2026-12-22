@@ -13,6 +13,7 @@
     <PackageReference Include="Masrah.ThreeD" Version="[$(MasrahVersion)]" />
     <PackageReference Include="Masrah.Export" Version="[$(MasrahVersion)]" />
     <PackageReference Include="Masrah.Globalization" Version="[$(MasrahVersion)]" />
+    <PackageReference Include="Masrah.Markdown" Version="[$(MasrahVersion)]" />
     <PackageReference Include="Masrah.Analyzers" Version="[$(MasrahVersion)]" PrivateAssets="all" />
     <PackageReference Include="Masrah.Mcp" Version="[$(MasrahVersion)]" />
     <PackageReference Include="Masrah.Automation" Version="[$(MasrahVersion)]" />

@@ -3,10 +3,11 @@
     <OutputType>Exe</OutputType>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>masrah</ToolCommandName>
-    <Description>Explore 31 terminal exhibits including Soundings, Patchwork, a motion editor, a 3D viewer, workspaces, games and the Spotlight inspector.</Description>
+    <Description>Explore 32 terminal exhibits including Soundings, a Markdown reader, Patchwork, a motion editor, a 3D viewer, workspaces, games and the Spotlight inspector.</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Masrah/Masrah.csproj" />
+    <ProjectReference Include="../Masrah.Markdown/Masrah.Markdown.csproj" />
     <ProjectReference Include="../Masrah.Workspaces/Masrah.Workspaces.csproj" />
     <ProjectReference Include="../Masrah.Creative/Masrah.Creative.csproj" />
     <ProjectReference Include="../Masrah.ThreeD/Masrah.ThreeD.csproj" />
@@ -37,6 +38,9 @@
     </EmbeddedResource>
     <EmbeddedResource Include="../../docs/Architecture.md;../../docs/Controls.md;../../docs/Development.md;../../docs/Workspaces.md;../../docs/Creative.md;../../docs/Playground.md">
       <LogicalName>Handbook.%(Filename).md</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="../../README.md;../../docs/raytracing.png;../../docs/native-images.png;../../docs/solar-system.png;../../docs/widgets.png;../../docs/aquarium.png;../../docs/source.png;../../docs/forms.png;../../docs/station.png">
+      <LogicalName>Folio.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
 </Project>

@@ -35,6 +35,7 @@ public sealed class TerminalReports
     public bool? KittyGraphics { get; private set; }
     public int? KittyKeyboardFlags { get; private set; }
     public bool KeyboardEnabled { get; private set; }
+    public TextSizingProbe? TextSizing { get; internal set; }
     public CapabilitySource KeyboardSource => KittyKeyboardFlags.HasValue ? CapabilitySource.Reported : CapabilitySource.Unknown;
     public CapabilitySource ImageSource(DisplayOptions options, ImageProtocol? active)
     {
@@ -88,6 +89,7 @@ public sealed class TerminalReports
     // TerminalInput before any characters can become application shortcuts.
     public bool Accept(string payload)
     {
+        if (TextSizing?.Accept(payload) == true) { Revision++; return true; }
         if (payload.StartsWith('?') && payload.EndsWith('u'))
         {
             if (int.TryParse(payload.AsSpan(1, payload.Length - 2), NumberStyles.None, CultureInfo.InvariantCulture, out var flags) && KittyKeyboardFlags != flags)

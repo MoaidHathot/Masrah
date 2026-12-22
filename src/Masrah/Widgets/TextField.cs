@@ -22,6 +22,8 @@ public sealed class TextField : IControlInput
     }
 
     public bool Multiline { get; }
+    /// <summary>Keep literal tabs in document buffers. The host supplies tab-stop measurement.</summary>
+    public bool PreserveTabs { get; init; }
     /// <summary>Translate a key before built-in editing. Return null to leave it to the parent.</summary>
     public Func<KeyInput, KeyInput?>? KeyMap { get; init; }
     public bool Masked { get; init; }
@@ -334,6 +336,7 @@ public sealed class TextField : IControlInput
                 if (ch == '\r' && i + 1 < value.Length && value[i + 1] == '\n') i++;
                 builder.Append('\n');
             }
+            else if (ch == '\t' && PreserveTabs) builder.Append(ch);
             else if (ch is '\r' or '\n' or '\t')
             {
                 if (builder.Length > 0 && builder[^1] != ' ') builder.Append(' ');

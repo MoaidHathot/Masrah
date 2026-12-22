@@ -7,7 +7,7 @@ public sealed class Archive : Scene
 {
     private sealed record Article(string Title, string Markdown);
     private readonly TextField query = new(96);
-    private readonly MarkdownView reader = new("article", "");
+    private readonly Markdown.MarkdownReader reader = new("article", "");
     private readonly Stack<Article> history = new();
     private readonly Operation<string, Article[]> search;
     private readonly VirtualList results;

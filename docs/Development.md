@@ -16,7 +16,7 @@ dotnet run --project examples/Studio -c Release
 ./tools/smoke-test.ps1
 ```
 
-The pack script uses the version from `Directory.Build.props` unless given `-Version`. It writes [twenty packages](../tools/package-ids.txt) to `artifacts/packages`. Smoke tests inspect the archives, install Playground, DevTools and Pulse in a temporary directory and run the separate `tests/PackageSmoke` consumer without project references. Its test-only NuGet configuration resolves Masrah from those archives and other dependencies from the cache populated by the build. An intentional downstream compiler failure proves that the packaged analyzer emits MAS002. Use matching `-Version` values for both scripts when overriding the default. For an unreleased build use a unique test version, e.g. `-Version 0.5.0-dev.1`.
+The pack script uses the version from `Directory.Build.props` unless given `-Version`. It writes [twenty-one packages](../tools/package-ids.txt) to `artifacts/packages`. Smoke tests inspect the archives, install Playground, DevTools and Pulse in a temporary directory and run the separate `tests/PackageSmoke` consumer without project references. Its test-only NuGet configuration resolves Masrah from those archives and other dependencies from the cache populated by the build. An intentional downstream compiler failure proves that the packaged analyzer emits MAS002. Use matching `-Version` values for both scripts when overriding the default. For an unreleased build use a unique test version, e.g. `-Version 0.5.0-dev.1`.
 
 ## Starter projects
 

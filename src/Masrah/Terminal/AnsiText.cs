@@ -22,8 +22,11 @@ public readonly struct AnsiText(ColorMode colors)
         if ((style & CellStyle.Dim) != 0) prefix.Append("\x1b[2m"u8);
         if ((style & CellStyle.Italic) != 0) prefix.Append("\x1b[3m"u8);
         if ((style & CellStyle.Underline) != 0) prefix.Append("\x1b[4m"u8);
+        if ((style & CellStyle.Strikethrough) != 0) prefix.Append("\x1b[9m"u8);
+        if ((style & CellStyle.Reverse) != 0) prefix.Append("\x1b[7m"u8);
         if (foreground is { } ink) prefix.AppendColor(Colors, ink, background: false);
-        if (background is { } paper) prefix.AppendColor(Colors, paper, background: true);
+        if ((style & CellStyle.DefaultBackground) != 0) prefix.Append("\x1b[49m"u8);
+        else if (background is { } paper) prefix.AppendColor(Colors, paper, background: true);
         return string.Concat(prefix.ToString(), clean, "\x1b[0m");
     }
 }

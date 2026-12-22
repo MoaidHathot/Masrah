@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Interactive Markdig document layout, responsive image tables and terminal reading controls for Masrah.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Markdig" Version="1.3.2" />
+    <ProjectReference Include="../Masrah/Masrah.csproj" />
+    <ProjectReference Include="../Masrah.Globalization/Masrah.Globalization.csproj" />
+  </ItemGroup>
+</Project>
