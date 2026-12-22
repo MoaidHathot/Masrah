@@ -7,6 +7,6 @@
     <ProjectReference Include="../../src/Masrah/Masrah.csproj" />
   </ItemGroup>
   <ItemGroup Condition="'$(UsePublishedMasrah)' == 'true'">
-    <PackageReference Include="Masrah" Version="[0.5.0-alpha.3]" />
+    <PackageReference Include="Masrah" Version="[0.5.0-alpha.4]" />
   </ItemGroup>
 </Project>
