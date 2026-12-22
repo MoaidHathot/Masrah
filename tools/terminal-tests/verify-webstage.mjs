@@ -46,7 +46,11 @@ try {
   await page.locator('#search').fill('Canvas.Text');
   assert.match(await page.locator('#results').textContent(), /Canvas.Text/);
   if (process.argv.includes('--site')) {
-    await page.locator('#package option').nth(19).waitFor({state:'attached'});
+    const packages = (await readFile(path.join(root, 'tools/package-ids.txt'), 'utf8')).trim().split(/\r?\n/);
+    await page.locator('#package option').nth(packages.length - 1).waitFor({state:'attached'});
+    assert.deepEqual(await page.locator('#package option').allTextContents(), packages);
+    await page.selectOption('#package', 'Masrah.State');
+    assert.match(await page.locator('#install').textContent(), /dotnet add package Masrah\.State --version /);
     await page.locator('#search').fill('DataGrid');
     assert.match(await page.locator('#results').textContent(), /Masrah.Workspaces/);
     const demos=await page.locator('#demo option').allTextContents();
