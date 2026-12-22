@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Explicit local clipboard and terminal copy adapters for Masrah.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Masrah/Masrah.csproj" />
+    <InternalsVisibleTo Include="Masrah.Tests" />
+  </ItemGroup>
+</Project>

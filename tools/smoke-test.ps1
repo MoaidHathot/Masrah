@@ -2,7 +2,8 @@
 param(
     [ValidatePattern('^\d+\.\d+\.\d+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$')]
     [string] $Version,
-    [string] $Feed
+    [string] $Feed,
+    [string] $Scratch
 )
 
 $ErrorActionPreference = 'Stop'
@@ -10,7 +11,8 @@ $root = Split-Path $PSScriptRoot -Parent
 if (!$Version) { $Version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props') -Raw)).Project.PropertyGroup.Version }
 if (!$Feed) { $Feed = Join-Path $root 'artifacts/packages' }
 $Feed = (Resolve-Path -LiteralPath $Feed).Path
-$temp = Join-Path $root "artifacts/smoke/$([Guid]::NewGuid().ToString('N'))"
+if (!$Scratch) { $Scratch = Join-Path $root 'artifacts/smoke' }
+$temp = Join-Path ([IO.Path]::GetFullPath($Scratch)) ([Guid]::NewGuid().ToString('N'))
 $tool = Join-Path $temp 'tool'
 $oldFeed = $env:MASRAH_SMOKE_FEED
 $oldDeps = $env:MASRAH_SMOKE_DEPS
@@ -49,7 +51,7 @@ try {
         if ($LASTEXITCODE -or ($screen -join "`n") -notmatch $item[2]) { throw "Snapshot failed: $app" }
     }
     $list = & $exe --list
-    if ($LASTEXITCODE -or @($list).Count -ne 32 -or $list[0] -notmatch '^soundings\s') { throw 'Unexpected gallery contents.' }
+    if ($LASTEXITCODE -or @($list).Count -ne 33 -or $list[0] -notmatch '^soundings\s') { throw 'Unexpected gallery contents.' }
     $turntable = & $exe turntable --ascii --plain --tree
     if ($LASTEXITCODE -or ($turntable -join "`n") -notmatch 'Image#mesh') { throw 'Missing viewer semantics.' }
     $review = & $exe patchwork --snapshot --plain --ascii
@@ -71,9 +73,12 @@ try {
     $env:MASRAH_SMOKE_FEED = $Feed
     $env:MASRAH_SMOKE_DEPS = (& dotnet nuget locals global-packages --list --force-english-output) -replace '^global-packages:\s*',''
     $config = Join-Path $root 'tools/package-test.config'
-    & dotnet run --project tests/PackageSmoke -c Release "-p:MasrahVersion=$Version" "-p:RestoreConfigFile=$config" "-p:RestorePackagesPath=$temp/packages"
+    $consumer = Join-Path $temp 'consumer'
+    New-Item -ItemType Directory -Path $consumer | Out-Null
+    Copy-Item -LiteralPath 'Directory.Build.props','tests/PackageSmoke/PackageSmoke.csproj','tests/PackageSmoke/Program.cs' -Destination $consumer
+    & dotnet run --project $consumer -c Release "-p:MasrahVersion=$Version" "-p:RestoreConfigFile=$config" "-p:RestorePackagesPath=$temp/packages"
     if ($LASTEXITCODE) { throw 'Packaged-library consumer failed.' }
-    $analysis = & dotnet build tests/PackageSmoke -c Release --no-restore "-p:MasrahVersion=$Version" "-p:RestorePackagesPath=$temp/packages" '-p:DefineConstants=CHECK_ANALYZER' 2>&1
+    $analysis = & dotnet build $consumer -c Release --no-restore "-p:MasrahVersion=$Version" "-p:RestorePackagesPath=$temp/packages" '-p:DefineConstants=CHECK_ANALYZER' 2>&1
     if (!$LASTEXITCODE -or ($analysis -join "`n") -notmatch 'MAS002') { throw "Analyzer smoke test failed: $analysis" }
     Write-Host 'Packaged analyzer detected the intentional duplicate control ID.'
     $hive = Join-Path $temp 'hive'

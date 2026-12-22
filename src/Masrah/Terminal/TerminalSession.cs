@@ -75,15 +75,21 @@ public sealed class TerminalSession : IDisposable
 
     public static (int Width, int Height) Size(Viewport viewport)
     {
+        var physical = PhysicalSize();
+        return viewport.Measure(physical.Width, physical.Height);
+    }
+
+    internal static (int Width, int Height) PhysicalSize()
+    {
         try
         {
             // Reserve the last column: a resize racing a write cannot trigger the
             // common bottom-right auto-wrap/scroll artifact at steady state.
-            return viewport.Measure(Console.WindowWidth, Console.WindowHeight);
+            return (Console.WindowWidth, Console.WindowHeight);
         }
         catch (Exception ex) when (ex is IOException or PlatformNotSupportedException)
         {
-            return viewport.Measure(80, 24);
+            return (80, 24);
         }
     }
 

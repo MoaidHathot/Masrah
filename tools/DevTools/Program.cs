@@ -6,11 +6,22 @@ using Masrah.Testing;
 if (Console.IsOutputRedirected) Console.OutputEncoding = new System.Text.UTF8Encoding(false);
 if (args.Contains("--help"))
 {
-    Console.WriteLine("masrah-devtools [exhibit] [--replay trace.json] [--compare other.json] [--split] [--snapshot]\nmasrah-devtools --attach name [--snapshot]\nSpace play, arrows step and select, D changes, S split.");
+    Console.WriteLine("masrah-devtools [exhibit] [--replay trace.json] [--compare other.json] [--split] [--snapshot]\nmasrah-devtools --attach name [--snapshot]\nmasrah-devtools compatibility [--snapshot]\nSpace play, arrows step and select, D changes, S split.");
     return 0;
 }
 try
 {
+    if (args.FirstOrDefault() == "compatibility")
+    {
+        var lab = Stage.Create().WithDisplay(new(NoMouse: false) { EnhancedKeyboard = true, ExtendedReports = true, ProbeTextSizing = true })
+            .AddScene(new Doctor { Laboratory = true });
+        if (args.Contains("--snapshot") || Console.IsOutputRedirected)
+        {
+            Console.WriteLine(lab.RenderAt(94, 30, TimeSpan.Zero, snapshot: true).ToPlainText());
+            return 0;
+        }
+        return await lab.RunAsync();
+    }
     if (Array.IndexOf(args, "--attach") is >= 0 and var attach)
         return await LiveView.RunAsync(args.ElementAtOrDefault(attach + 1) ?? throw new ArgumentException("Provide a shared session name."),
             Console.IsOutputRedirected || args.Contains("--snapshot"));

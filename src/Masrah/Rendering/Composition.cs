@@ -89,6 +89,45 @@ public sealed partial class Canvas
         }
     }
 
+    /// <summary>Cut a cell-aligned hole in a stretched raster. Use for sparse overlays.
+    /// Other fits, rounded corners and heavily fragmented layers retain Occlude's fallback.</summary>
+    public void Cutout(Rect area)
+    {
+        area = area.Intersect(clip);
+        if (area.IsEmpty) return;
+        if (Images.Count > 64) { Occlude(area); return; }
+        for (int i = Images.Count - 1; i >= 0; i--)
+        {
+            var p = Images[i]; var b = p.Bounds; var cut = b.Intersect(area);
+            if (cut.IsEmpty || p.Fit is not (ImageFit.Stretch or ImageFit.FastStretch) || p.CornerRadius != 0 ||
+                p.Image.Width < b.Width || p.Image.Height < b.Height) continue;
+            Images.RemoveAt(i);
+            Keep(new(b.X, b.Y, b.Width, cut.Y - b.Y));
+            Keep(new(b.X, cut.Bottom, b.Width, b.Bottom - cut.Bottom));
+            Keep(new(b.X, cut.Y, cut.X - b.X, cut.Height));
+            Keep(new(cut.Right, cut.Y, b.Right - cut.Right, cut.Height));
+            void Keep(Rect r)
+            {
+                if (r.IsEmpty) return;
+                Rect Scale(int w, int h)
+                {
+                    int x = (r.X - b.X) * w / b.Width, y = (r.Y - b.Y) * h / b.Height;
+                    return new(x, y, (r.Right - b.X) * w / b.Width - x, (r.Bottom - b.Y) * h / b.Height - y);
+                }
+                var crop = Scale(p.Image.Width, p.Image.Height);
+                var prior = previousParts?.GetValueOrDefault(r) ?? default;
+                var image = prior.Source == p.Image && prior.Crop == crop ? prior.Image : p.Image.Crop(crop);
+                (parts ??= [])[r] = new(p.Image, crop, image);
+                var pixels = p.SixelSize is { } size ? Scale(size.Width, size.Height) : default;
+                Images.Add(p with { X = r.X, Y = r.Y, Columns = r.Width, Rows = r.Height, Image = image,
+                    SixelSize = p.SixelSize.HasValue ? (pixels.Width, pixels.Height) : null,
+                    PaletteSample = p.PaletteSample ?? p.Image, WindowSource = p.WindowSource,
+                    SourcePixels = crop with { X = p.SourcePixels.X + crop.X, Y = p.SourcePixels.Y + crop.Y } });
+            }
+        }
+        Occlude(area);
+    }
+
     public void FlattenImages()
     {
         foreach (var p in Images) BlockImage.Draw(this, p.Bounds, p.Image, p.Matte, p.Fit, p.CornerRadius);
@@ -100,6 +139,7 @@ public sealed partial class Canvas
     public void ClearTransparent()
     {
         ResetArtwork();
+        ScrollHint = null;
         Array.Clear(Cells);
         SizedRuns.Clear();
         Hotspots.Clear(); Images.Clear(); clips.Clear(); clip = Bounds;
@@ -131,7 +171,15 @@ public sealed partial class Canvas
             else SetTextGlyph(px, py, cell.Glyph, cell.Foreground, cell.Background, cell.Style, cell.Link);
         }
         foreach (var p in source.Images)
-            Image(new Rect(p.X + x, p.Y + y, p.Columns, p.Rows), p.Image, p.Fit, p.Matte, p.CornerRadius);
+        {
+            var bounds = new Rect(p.X + x, p.Y + y, p.Columns, p.Rows);
+            if (NativeImages && !Ascii && bounds.Intersect(clip) == bounds)
+            {
+                Occlude(bounds);
+                Images.Add(p with { X = bounds.X, Y = bounds.Y });
+            }
+            else Image(bounds, p.Image, p.Fit, p.Matte, p.CornerRadius);
+        }
         foreach (var h in source.Hotspots)
             Register(h.Area with { X = h.Area.X + x, Y = h.Area.Y + y }, h.Id, h.Index);
     }

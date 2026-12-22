@@ -88,6 +88,16 @@ public sealed class Drawing2D(PixelSurface surface, CellPixels? cellSize = null)
     }
     public Vector2 ToPixel(Vector2 world) => Vector2.Transform(world, transform);
     public Vector2 ToWorld(Vector2 pixel) => Vector2.Transform(pixel, inverse);
+    /// <summary>Use the same cell-to-world projection for drawing and pointer picking,
+    /// independent of the actual sampling density selected for this frame.</summary>
+    public void Viewport(ImageViewport view, int worldWidth, int worldHeight)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(worldWidth);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(worldHeight);
+        double sx = surface.Width / (double)view.Area.Width, sy = surface.Height / (double)view.Area.Height;
+        Transform = Matrix3x2.CreateScale((float)(view.Width * sx / worldWidth), (float)(view.Height * sy / worldHeight)) *
+            Matrix3x2.CreateTranslation((float)((view.Left - view.Area.X) * sx), (float)((view.Top - view.Area.Y) * sy));
+    }
     public Vector2 FromCell(int x, int y) => ToWorld(new((x + .5f) * samples.Width, (y + .5f) * samples.Height));
     public bool HitCircle(Vector2 pixel, Vector2 center, float radius) => Visible(pixel) && Vector2.DistanceSquared(ToWorld(pixel), center) <= radius * radius;
     public bool HitPath(Vector2 pixel, ReadOnlySpan<Vector2> path) => Visible(pixel) && Inside(path, ToWorld(pixel));

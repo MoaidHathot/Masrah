@@ -29,7 +29,9 @@ public sealed partial class Frame
     public bool Snapshot { get; internal set; }
     public bool Resized { get; private set; }
     public TerminalCapabilities Capabilities { get; internal set; } = new(ColorMode.TrueColor, false, false, false, false);
+    public DisplayOptions Display => stage.Display;
     public CellPixels? CellSize { get; internal set; }
+    public TerminalGeometry Geometry { get; internal set; } = new(10, 20);
     public TerminalReports? Reports { get; internal set; }
     public ImageProtocol? NativeProtocol { get; internal set; }
     public bool ReducedMotion => Motion >= MotionPolicy.Reduced;
@@ -173,7 +175,8 @@ public sealed partial class Frame
     public void Scroll(Rect area, ScrollState state, int contentHeight, Action<Canvas, Rect> draw)
     {
         if (area.IsEmpty) return;
-        state.Update(area, contentHeight, Input.Events, !Input.Editing);
+        if (state.Update(area, contentHeight, Input.Events, !Input.Editing, Delta, Snapshot || ReducedMotion || Paused))
+            RequestNextFrame("Smooth scroll");
         Canvas.PushClip(area);
         try { draw(Canvas, new Rect(area.X, area.Y - state.Offset, area.Width - (state.Maximum > 0 ? 1 : 0), contentHeight)); }
         finally { Canvas.PopClip(); }
@@ -245,8 +248,24 @@ public sealed partial class Frame
         return layer;
     }
     public void InvalidateLayer(string id) => layers.Remove(id);
+
+    /// <summary>Map a bounded 2D world onto an artwork layer. Route gestures to the
+    /// controller from a control or scene; this method never consumes another pane's input.</summary>
+    public void Viewport(Rect area, ViewportController camera, int width, int height, Action<Drawing2D> draw, Rgb? paper = null)
+    {
+        if (area.IsEmpty) return;
+        camera.Configure(area, Canvas.NativeImages ? Geometry : TerminalGeometry.Blocks, width, height);
+        camera.Advance(Delta.TotalSeconds, ReducedMotion || Snapshot || Paused);
+        if (camera.Moving) RequestNextFrame("Viewport");
+        var layer = Artwork(area, paper, still: !camera.Moving);
+        var painter = new Drawing2D(layer);
+        painter.Viewport(camera.View, width, height);
+        draw(painter);
+        layer.Present();
+    }
     internal void EndScene()
     {
+        regions.Clear();
         artwork.Clear();
         nextArtwork = 0;
         if (stage.AdaptiveArtwork) Quality.Reset();

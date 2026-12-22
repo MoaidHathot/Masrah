@@ -15,6 +15,8 @@ The live stage uses absolute frame deadlines. On Windows 10 version 1803 and new
 
 ## Coordinates, text and images
 
+See [Content controls](Content.md) for sub-cell geometry, pointer cameras, cached regions, shared budgets, virtual layout and the optional media stack. Use `Frame.Geometry.PixelBounds` for a physical edge rather than multiplying a rounded cell width. `Terminal.PhysicalSize` includes the guard column; `Terminal.Size` is the capped drawable grid.
+
 `Rect` is in zero-based cells with exclusive right and bottom bounds. `Columns` and `Rows` resolve fixed tracks first, then distribute remaining cells among `Track.Fill(weight)` tracks. For a hot layout use `Split` into a stack-allocated `Span<Rect>`. `Canvas.Clipped` restores the previous clip even after exceptions. A zero glyph in an offscreen layer is transparent, while a space paints its background. `Frame.Layer(..., cached: true)` redraws on initial use, invalidation and resize; invalidate explicitly when your data changes.
 
 Use `Text` for strings and `Set` for individual glyphs. `DisplayText` measures graphemes and common wide characters; ambiguous glyphs still depend on the terminal/font. Text and link paths filter control characters. When using the raw `Cells` array or row spans, preserve wide-cell continuation pairs. For external data prefer `Text` over raw cells.

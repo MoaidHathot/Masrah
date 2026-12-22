@@ -29,6 +29,23 @@ public sealed record Command(string Label, Action Execute)
     private Operation<int, bool>? operation;
     private CancellationToken token;
     private Action? wake;
+    private readonly List<(string Gesture, ShortcutKey[] Keys)> alternatives = [];
+    public int Priority { get; private set; }
+    public Command WithPriority(int priority) { Priority = priority; return this; }
+    public Command Alternate(string shortcut)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(shortcut);
+        alternatives.Add((shortcut, shortcut.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(ShortcutKey.Parse).ToArray()));
+        return this;
+    }
+    internal int Bindings => alternatives.Count + 1;
+    internal ShortcutKey[] Binding(int i) => i == 0 ? Keys : alternatives[i - 1].Keys;
+    public string? Hint(Func<string, bool>? forwarded = null)
+    {
+        if (Gesture is { Length: > 0 } main && forwarded?.Invoke(main) != false) return main;
+        foreach (var other in alternatives) if (forwarded?.Invoke(other.Gesture) != false) return other.Gesture;
+        return null;
+    }
     public string Id { get; init; } = Label;
     public string? Group { get; private set; }
     public string? Gesture { get; private set; }
@@ -68,6 +85,7 @@ public sealed record Command(string Label, Action Execute)
 public sealed class CommandMap
 {
     private readonly Command[] items;
+    internal readonly Command[] Prioritized;
     private readonly List<ShortcutKey> prefix = [];
     private double expires;
     private string? owner;
@@ -75,6 +93,7 @@ public sealed class CommandMap
     public CommandMap(params Command[] commands)
     {
         items = commands.ToArray();
+        Prioritized = items.OrderByDescending(c => c.Priority).ToArray();
         if (items.Select(c => c.Id).Distinct(StringComparer.Ordinal).Count() != items.Length)
             throw new ArgumentException("Command IDs must be unique.", nameof(commands));
     }
@@ -82,6 +101,28 @@ public sealed class CommandMap
     public string Help() => string.Join(Environment.NewLine, items.Select(c => $"{c.Gesture,-18}{c.Label}"));
     public CommandPalette Palette(string id) => new(id, items);
     public Menu Menu(string id) => new(id, items);
+    public IEnumerable<Command> Complete(string prefix, string? group = null) => items.Where(c =>
+        (c.Group == null || c.Group == group) && c.CanExecute && (c.Id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
+        c.Label.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))).OrderByDescending(c => c.Priority);
+
+    public IEnumerable<(string First, string Second)> Conflicts()
+    {
+        for (int i = 0; i < items.Length; i++)
+        for (int j = i + 1; j < items.Length; j++)
+        {
+            var first = items[i]; var second = items[j];
+            if (first.Group != second.Group) continue;
+            bool conflict = false;
+            for (int a = 0; !conflict && a < first.Bindings; a++)
+            for (int b = 0; !conflict && b < second.Bindings; b++)
+            {
+                var one = first.Binding(a); var two = second.Binding(b);
+                int n = Math.Min(one.Length, two.Length);
+                conflict = n > 0 && one.AsSpan(0, n).SequenceEqual(two.AsSpan(0, n));
+            }
+            if (conflict) yield return (first.Id, second.Id);
+        }
+    }
     internal void Reset() => prefix.Clear();
     internal void Bind(Frame f) { foreach (var item in items) item.Bind(f); }
     internal bool Handle(KeyInput input, FrameInput focus, double now)
@@ -98,8 +139,9 @@ public sealed class CommandMap
             Command? exact = null;
             var partial = false;
             foreach (var command in items)
+            for (int binding = 0; binding < command.Bindings; binding++)
             {
-                var keys = command.Keys;
+                var keys = command.Binding(binding);
                 if (keys.Length <= prefix.Count || keys[prefix.Count] != key || command.Group != null && command.Group != focus.FocusedGroup) continue;
                 var i = 0;
                 while (i < prefix.Count && keys[i] == prefix[i]) i++;
@@ -118,6 +160,28 @@ public sealed class CommandMap
 
 public sealed partial class Frame
 {
+    /// <summary>Highest priority first; skip a long entry instead of losing all later hints.</summary>
+    public void CommandBar(Rect row, CommandMap map, Func<string, bool>? forwarded = null, string id = "commands")
+    {
+        int x = row.X;
+        foreach (var cmd in map.Prioritized)
+        {
+            if (!cmd.CanExecute || cmd.Group != null && cmd.Group != Input.FocusedGroup) continue;
+            var gesture = cmd.Hint(forwarded);
+            if (gesture == null) continue;
+            var label = $"{gesture} {cmd.Label}";
+            int w = DisplayText.Width(label);
+            if (x + w > row.Right) continue;
+            var slot = new Rect(x, row.Y, w, 1).Intersect(row);
+            var name = $"{id}:{cmd.Id}";
+            var state = Control(name, slot);
+            Input.Describe(name, "Button", label);
+            cmd.Bind(this);
+            if (state.Activated) cmd.TryExecute();
+            Text(slot, label, state.Hovered || state.Focused ? Theme.Accent : Theme.Primary);
+            x += w + 2;
+        }
+    }
     internal CommandMap? Commands { get; private set; }
     public void UseCommands(CommandMap commands)
     {

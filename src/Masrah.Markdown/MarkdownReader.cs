@@ -22,6 +22,31 @@ public sealed class MarkdownReader(string id, MarkdownDocument document) : Contr
     private bool dragging;
     private Rect viewport;
     private string query = "";
+    private WheelAccumulator wheel;
+    public int WheelLines { get; set; } = 3;
+    private (MarkdownImage Image, int Occurrence, int ScreenRow, double Fraction)? zoomAnchor;
+    public double Zoom { get; private set; } = 1;
+    public void ZoomTo(double scale, int? pointerX = null, int? pointerY = null)
+    {
+        if (!double.IsFinite(scale)) throw new ArgumentOutOfRangeException(nameof(scale));
+        Zoom = Math.Clamp(scale, .25, 8);
+        if (Page == null || Page.Rows.Count == 0) return;
+        int y = Math.Clamp((pointerY ?? viewport.Y) - viewport.Y, 0, Math.Max(0, height - 1));
+        int index = Offset + y;
+        if ((uint)index >= LineCount) return;
+        var row = Page.Rows[index];
+        foreach (var p in row.Media)
+        {
+            int x = (pointerX ?? viewport.X + row.Offset + p.Area.X) - viewport.X - row.Offset;
+            if (x < p.Area.X || x >= p.Area.Right) continue;
+            int occurrence = 0;
+            for (int i = 0; i <= index + p.Area.Y; i++)
+                foreach (var slot in Page.Rows[i].Media)
+                    if (slot.Image == p.Image && slot.Area.Y == 0 && (i < index + p.Area.Y || slot.Area.X < p.Area.X)) occurrence++;
+            zoomAnchor = (p.Image, occurrence, y, (.5 - p.Area.Y) / p.Area.Height);
+            return;
+        }
+    }
 
     public MarkdownDocument Document { get; set; } = document;
     public string Source { get => Document.Source; set { if (value != Source) Document = new(value); } }
@@ -43,6 +68,7 @@ public sealed class MarkdownReader(string id, MarkdownDocument document) : Contr
     public override int Width => 84;
     public override int Height => 22;
     public override bool CapturesPointer => true;
+    public override bool HandlesCopy => anchor >= 0 && anchor != cursor && CopyRequested != null;
 
     public void ScrollTo(int row) => Offset = Math.Clamp(row, 0, Math.Max(0, LineCount - height));
     public bool JumpTo(string target)
@@ -113,8 +139,10 @@ public sealed class MarkdownReader(string id, MarkdownDocument document) : Contr
         if (Page == null || previous != Document || !Enabled) return false;
         if (input is MouseInput m)
         {
+            if (m.Modifiers.HasFlag(ConsoleModifiers.Control) && m.WheelDelta != 0 && double.IsFinite(m.WheelDelta))
+            { ZoomTo(Zoom * Math.Pow(2, Math.Clamp(m.WheelDelta, -30, 30) / 6), m.X, m.Y); return true; }
             if (m.Kind == MouseKind.WheelDown || m.Kind == MouseKind.WheelUp)
-            { ScrollTo(Offset + (m.Kind == MouseKind.WheelDown ? 3 : -3)); return true; }
+            { ScrollTo(Offset + wheel.Consume(-m.WheelDelta, WheelLines)); return true; }
             if (m.Kind == MouseKind.Press && m.Button == 0)
             {
                 int hit = hits.FindLastIndex(h => h.Area.Contains(m.X, m.Y));
@@ -132,6 +160,13 @@ public sealed class MarkdownReader(string id, MarkdownDocument document) : Contr
                 IndexText();
                 dragging = true;
                 anchor = cursor = Point(m.X, m.Y);
+                if (context.ClickCount >= 2)
+                {
+                    bool line = context.ClickCount >= 3;
+                    while (anchor > 0 && logical![anchor - 1] != '\n' && (line || !char.IsWhiteSpace(logical[anchor - 1]))) anchor--;
+                    while (cursor < logical!.Length && logical[cursor] != '\n' && (line || !char.IsWhiteSpace(logical[cursor]))) cursor++;
+                    dragging = false;
+                }
                 return true;
             }
             if (dragging && m.Kind is MouseKind.Move or MouseKind.Release)
@@ -143,6 +178,8 @@ public sealed class MarkdownReader(string id, MarkdownDocument document) : Contr
             return false;
         }
         if (input is not KeyInput key || key.Alt) return false;
+        if (key is { Control: true, Key: ConsoleKey.D0 }) { ZoomTo(1); return true; }
+        if (!key.Control && key.Char is '+' or '-' or '=') { ZoomTo(Zoom * Math.Pow(2, (key.Char == '-' ? -1 : 1) / 6d)); return true; }
         if (key.Char is 'n' or 'N' && matches.Count > 0)
         {
             index = (index + (key.Char == 'n' ? 1 : -1) + matches.Count) % matches.Count;
@@ -203,11 +240,13 @@ public sealed class MarkdownReader(string id, MarkdownDocument document) : Contr
         height = area.Height;
         var canvas = f.Canvas;
         var pixels = f.CellSize ?? new CellPixels(10, 20);
+        int rows = Options.MaximumImageRows > 0 ? Options.MaximumImageRows : MarkdownOptions.AutomaticImageRows(height);
         var opts = Options with
         {
             Ascii = canvas.Ascii,
-            MaximumImageRows = Options.MaximumImageRows > 0 ? Options.MaximumImageRows : MarkdownOptions.AutomaticImageRows(height),
-            CellAspect = canvas.NativeImages ? (double)pixels.Height / pixels.Width : 2,
+            MaximumImageRows = (int)Math.Clamp(Math.Round(rows * Zoom), 1, 128),
+            ImageZoom = Options.ImageZoom * Zoom,
+            CellAspect = canvas.NativeImages ? f.Geometry.Aspect : 2,
             ScaledTitles = !f.Snapshot && !canvas.Ascii && (Options.ScaledTitles || f.Reports?.TextSizing?.Scale == true)
         };
         if (Page == null || previous != Document || measured != opts || Page.Columns != area.Width)
@@ -221,7 +260,15 @@ public sealed class MarkdownReader(string id, MarkdownDocument document) : Contr
             measured = opts;
             previous = Document;
             if (keep) GoToSourceLine(source); else ScrollTo(0);
-            if (imageAnchor is { } anchorImage)
+            if (keep && zoomAnchor is { } targetAnchor)
+            {
+                int occurrence = targetAnchor.Occurrence;
+                for (int i = 0; i < LineCount && occurrence >= 0; i++)
+                    foreach (var slot in Page.Rows[i].Media)
+                        if (slot.Area.Y == 0 && slot.Image == targetAnchor.Image && occurrence-- == 0)
+                            ScrollTo(i + (int)(targetAnchor.Fraction * slot.Area.Height) - targetAnchor.ScreenRow);
+            }
+            else if (imageAnchor is { } anchorImage)
             {
                 for (int i = Offset; i < LineCount; i++)
                 {
@@ -236,6 +283,7 @@ public sealed class MarkdownReader(string id, MarkdownDocument document) : Contr
             if (!keep || oldText != logical) { dragging = false; anchor = cursor = -1; }
             Match(!keep);
         }
+        zoomAnchor = null;
         ScrollTo(Offset);
         hits.Clear(); visual.Clear(); HoveredLink = null;
         canvas.PushClip(area);

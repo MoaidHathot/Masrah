@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsTestProject>true</IsTestProject>
+    <!-- Only copy native codecs for this test host, not PDBs and libraries for every RID. -->
+    <UseCurrentRuntimeIdentifier>true</UseCurrentRuntimeIdentifier>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
@@ -19,6 +21,9 @@
     <ProjectReference Include="../../src/Masrah.Extensions.Hosting/Masrah.Extensions.Hosting.csproj" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
     <ProjectReference Include="../../src/Masrah.Imaging.Stb/Masrah.Imaging.Stb.csproj" />
+    <ProjectReference Include="../../src/Masrah.Media/Masrah.Media.csproj" />
+    <ProjectReference Include="../../src/Masrah.Documents/Masrah.Documents.csproj" />
+    <ProjectReference Include="../../src/Masrah.Clipboard/Masrah.Clipboard.csproj" />
     <ProjectReference Include="../../src/Masrah.Playground/Masrah.Playground.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>

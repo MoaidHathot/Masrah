@@ -17,6 +17,8 @@ public abstract class Control : IWidget, IControlInput
     public virtual bool Editing => false;
     public virtual bool CapturesInput => false;
     public virtual bool CapturesPointer => false;
+    public virtual bool AcceptsTab => false;
+    public virtual bool HandlesCopy => false;
     public virtual bool Sensitive => false;
     public virtual bool CanFocus => Enabled;
     public abstract void Draw(Frame frame, Rect area);

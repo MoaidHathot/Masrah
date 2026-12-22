@@ -27,7 +27,7 @@ public sealed class MarkdownPage
     public IReadOnlyList<int> Headings => headings;
     public int FindAnchor(string id) => anchors.GetValueOrDefault(id.TrimStart('#'), -1);
 
-    internal MarkdownPage(MarkdownDocument document, int columns, MarkdownOptions options)
+    internal MarkdownPage(MarkdownDocument document, int columns, MarkdownOptions options, int? item = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(columns);
         this.options = options;
@@ -35,7 +35,8 @@ public sealed class MarkdownPage
         Columns = columns;
         prose = options.ReadingWidth > 0 ? Math.Min(columns, options.ReadingWidth) : columns;
         margin = (columns - prose) / 2;
-        foreach (var block in document.Tree) Block(block, 0);
+        if (item is int index) Block(document.Tree[index], 0);
+        else foreach (var block in document.Tree) Block(block, 0);
         while (rows.Count > 0 && rows[^1].Width == 0) rows.RemoveAt(rows.Count - 1);
     }
 

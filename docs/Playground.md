@@ -74,9 +74,10 @@ The `studio` exhibit is the motion editor. `examples/Studio` is still the small 
 | `afterglow` | A synthesized, silent PCM visualizer. 1–3 select the oscillator. Up/down change tempo, left/right seek. P hold. |
 | `city` | Click or use arrows and Enter to build. 1 home, 2 turbine, 3 tower, 0 sell. Reach 40 residents while maintaining power. Wheel or +/- zoom, P pause. |
 | `archive` | Search the embedded documentation offline. Tab to results, Enter read, F3 search, Backspace history from the reader. |
-| `markdown` | [Folio](Markdown.md): `/` or F3 find, `V` colored source, `i` live edit, Ctrl+S save, `w` width, `T` light/dark. `v` or click to inspect a plate, `n`/`p` next/previous, Esc to close. Try `--document docs/Reader.md --reading-width 180 --image-rows 28`. |
+| `markdown` | [Folio](Markdown.md): `/` or F3 find, `V` colored source, `i` live edit, Ctrl+S save, `w` width, `T` light/dark. Ctrl+wheel or `+`/`-` to resize. `v` or click to inspect; wheel zoom, drag pan, `0` fit, `1` original, `n`/`p` next/previous. Try `--document docs/Reader.md --reading-width 180 --image-rows 28`. |
+| `desk` | [Field Desk](Content.md): F3 interactive logbook, F4 diff (Space for unified), F5 streaming messages, F6 notebook (F9 to run), F7 source. F12 inspects cached regions. |
 | `backstage` | See CPU, working set and managed heap of the running Playground. Arrows switch graphs. Tab to history, End follows, P freezes. |
-| `doctor` | Inspect hints, geometry and live terminal reports. Try keys, mouse or paste. Only paste length is displayed. |
+| `doctor` | Inspect hints, geometry and live terminal reports. `L` opens the compatibility lab, `M` toggles mouse capture. Arrows and `Y`/`N` record visual checks. Only paste length is displayed. |
 
 ## Terminals
 

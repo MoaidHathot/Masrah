@@ -10,6 +10,8 @@ public sealed class Replay : IFrameObserver
         int X = 0, int Y = 0, string? Text = null)
     {
         public KeyEventKind EventKind { get; init; }
+        public double WheelSteps { get; init; } = 1;
+        public double Timestamp { get; init; }
     }
     public sealed record Step(int Width, int Height, long Ticks, bool NativeImages, bool Snapshot, List<Entry> Events);
     public int Version { get; init; } = 1;
@@ -23,7 +25,7 @@ public sealed class Replay : IFrameObserver
     {
         Steps[^1].Events.Add(input switch
         {
-            MouseInput m => new("mouse", (int)m.Kind, m.Button, m.Modifiers, m.X, m.Y),
+            MouseInput m => new("mouse", (int)m.Kind, m.Button, m.Modifiers, m.X, m.Y) { WheelSteps = m.Steps, Timestamp = m.Timestamp },
             KeyInput k when !RedactText || !k.IsText && k.Char < ' ' && k.CodePoint == 0 && k.AssociatedText == null =>
                 k.Enhanced ? new("extended", (int)k.Key, k.Char, k.Modifiers, k.CodePoint, (int)k.Flags, k.AssociatedText ?? "") { EventKind = k.Kind }
                 : new("key", (int)k.Key, k.Char, k.Modifiers),
@@ -47,7 +49,7 @@ public sealed class Replay : IFrameObserver
                 if (e.Kind == "mark") { marker?.Invoke(e.Text ?? ""); continue; }
                 InputEvent? input = e.Kind switch
                 {
-                    "mouse" => new MouseInput((MouseKind)e.Code, e.Scalar, e.X, e.Y, e.Modifiers),
+                    "mouse" => new MouseInput((MouseKind)e.Code, e.Scalar, e.X, e.Y, e.Modifiers) { Steps = e.WheelSteps, Timestamp = e.Timestamp },
                     "key" => new KeyInput((ConsoleKey)e.Code, checked((char)e.Scalar), e.Modifiers),
                     "extended" => new KeyInput((ConsoleKey)e.Code, checked((char)e.Scalar), e.Modifiers)
                     { Enhanced = true, CodePoint = e.X, Flags = (KeyFlags)e.Y, Kind = e.EventKind, AssociatedText = string.IsNullOrEmpty(e.Text) ? null : e.Text },

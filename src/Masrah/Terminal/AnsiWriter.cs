@@ -3,6 +3,7 @@ using System.Text;
 namespace Masrah;
 
 public readonly record struct RenderStats(int TotalCells, int ChangedCells, int BytesWritten, int ImagesSent);
+public readonly record struct TransportStats(int Reused, int Moved, int GraphicsBytes, int ControlAndTextBytes, int ScrolledRows);
 
 // Writes only the cells that changed since the previous frame. Native images are
 // composited after the text diff; their cells are never rewritten while they stay
@@ -22,6 +23,11 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
     private Rgb ink, paper;
     private string? link;
     private readonly List<ImagePlacement> previousImages = [];
+    private HashSet<ImagePlacement>? oldSet, newSet;
+    private const int IndexThreshold = 48;
+    /// <summary>Opt in only when the application owns the full terminal width and scrolling margins.</summary>
+    public bool AllowScrollRegions { get; set; }
+    public TransportStats Transport { get; private set; }
     private readonly List<SizedRun> previousTitles = [];
     private bool[] stable = [];
     private bool[] damage = [];
@@ -39,6 +45,8 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
     public ImageProtocol Protocol { get; set; }
     private ImageProtocol previousProtocol;
     private Dictionary<ImagePlacement, int>? kittyIds;
+    private Dictionary<ImagePlacement, int>? nextKitty;
+    private int[] candidates = [];
     private int nextId;
     public bool? SixelDisplayMode { get; set; }
     public bool EmittedNativeImage { get; private set; }
@@ -88,6 +96,12 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
         return builder.WrittenMemory;
     }
 
+    // The generated record operator passes two entire cells by value. Compare in place
+    // on the hot path, checking the glyph before styles or variable-length clusters.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static bool Differs(in Cell a, in Cell b) => a.Glyph != b.Glyph || a.Style != b.Style ||
+        a.Foreground != b.Foreground || a.Background != b.Background || a.Cluster != b.Cluster || a.Link != b.Link;
+
     /// <summary>UTF-8 diff, valid until the next operation on this writer. One writer per output.</summary>
     public ReadOnlySpan<byte> RenderUtf8(Canvas canvas)
     {
@@ -109,17 +123,31 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
         if (damage.Length != cells.Length) damage = new bool[cells.Length];
         var changedCells = 0;
         var imagesSent = 0;
+        int reused = 0, moved = 0, graphics = 0, scroll = 0;
+        bool indexed = false;
+        bool ordered = !everyImageChanged && previousImages.Count == canvas.Images.Count;
         for (var i = 0; i < canvas.Images.Count; i++)
         {
             var image = canvas.Images[i];
             if (image.Bounds.IsEmpty || image.Bounds.Intersect(canvas.Bounds) != image.Bounds)
                 throw new ArgumentException("Native images must be fully inside the viewport. Use Canvas.Image for clipped placement.");
-            stable[i] = !everyImageChanged && previousImages.Contains(canvas.Images[i]);
+            bool sameSlot = !everyImageChanged && i < previousImages.Count && previousImages[i] == image;
+            ordered &= sameSlot;
+            if (!sameSlot && !everyImageChanged && !indexed && previousImages.Count >= IndexThreshold)
+            {
+                (oldSet ??= []).UnionWith(previousImages);
+                indexed = true;
+            }
+            stable[i] = sameSlot || !everyImageChanged && (indexed ? oldSet!.Contains(image) : previousImages.Contains(image));
+            if (stable[i]) reused++;
         }
+        oldSet?.Clear();
+        bool indexedNext = !ordered && !everyImageChanged && canvas.Images.Count >= IndexThreshold;
+        if (indexedNext) (newSet ??= []).UnionWith(canvas.Images);
         if (!resized)
         {
-            foreach (var old in previousImages)
-                if (everyImageChanged || !canvas.Images.Contains(old))
+            if (!ordered) foreach (var old in previousImages)
+                if (everyImageChanged || !(indexedNext ? newSet!.Contains(old) : canvas.Images.Contains(old)))
                     Mark(canvas, old.Bounds, Repaint);
             foreach (var title in previousTitles)
                 if (!canvas.SizedRuns.Contains(title)) Mark(canvas, title.Bounds, Repaint);
@@ -138,7 +166,7 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
         {
             for (var i = 0; i < cells.Length; i++)
             {
-                damage[i] = cells[i] != previous[i];
+                damage[i] = Differs(in cells[i], in previous[i]);
                 if (damage[i]) changedCells++;
             }
         }
@@ -146,7 +174,7 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
         {
             for (var i = 0; i < cells.Length; i++)
             {
-                damage[i] = mask[i] != Protected && (mask[i] == Repaint || cells[i] != previous[i]);
+                damage[i] = mask[i] != Protected && (mask[i] == Repaint || Differs(in cells[i], in previous[i]));
                 if (damage[i]) changedCells++;
             }
         }
@@ -154,22 +182,41 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
         // Native placements have independent protection and repaint history.
         if (changedCells == 0 && !hasImages)
         {
+            Transport = default;
+            previousProtocol = Protocol;
             Stats = new(cells.Length, 0, 0, 0);
             return builder.Written;
         }
         if (SynchronizedUpdates) builder.Append(BeginFrame);
-        if (kittyIds is { Count: > 0 })
+        if (AllowScrollRegions && !resized && !hasImages && canvas.ScrollHint is { } hint)
+            scroll = TryScroll(canvas, hint.Area, hint.Lines, ref changedCells);
+        if (!ordered && kittyIds is { Count: > 0 })
         {
+            if (indexedNext)
+            {
+                nextKitty ??= [];
+                if (candidates.Length < canvas.Images.Count) candidates = new int[canvas.Images.Count];
+                for (int i = canvas.Images.Count - 1; i >= 0; i--)
+                {
+                    if (stable[i]) continue;
+                    var key = KittySource(canvas.Images[i]);
+                    candidates[i] = nextKitty.GetValueOrDefault(key, -1);
+                    nextKitty[key] = i;
+                }
+            }
             foreach (var old in previousImages)
             {
-                if (!everyImageChanged && canvas.Images.Contains(old)) continue;
+                if (!everyImageChanged && (indexedNext ? newSet!.Contains(old) : canvas.Images.Contains(old))) continue;
                 if (!kittyIds.Remove(old, out var imageId)) continue;
-                if (!everyImageChanged && ReuseKittyPlacement(old, imageId, canvas.Images)) continue;
+                if (!everyImageChanged && ReuseKittyPlacement(old, imageId, canvas.Images, indexedNext)) continue;
                 int start = builder.Length;
                 builder.Append("\x1b_Ga=d,d=I,q=2,i=").Append(imageId).Append("\x1b\\");
                 if (TmuxPassthrough) builder.WrapTmux(start);
+                graphics += builder.Length - start;
             }
+            nextKitty?.Clear();
         }
+        newSet?.Clear();
         previousProtocol = Protocol;
         if (resized) builder.Append("\x1b[0m\x1b[2J"u8);
         for (var y = 0; y < canvas.Height; y++)
@@ -240,6 +287,8 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
                 }
                 NativeImageProtocol.Write(builder, image, ImagePixels, Protocol, id, move);
                 if (TmuxPassthrough) builder.WrapTmux(start);
+                if (move) moved++;
+                graphics += builder.Length - start;
                 continue;
             }
             imagesSent++;
@@ -253,17 +302,46 @@ public sealed class AnsiWriter(ColorMode colors = ColorMode.TrueColor, bool hype
             builder.Append("\x1b[?80l\x1b[").Append(image.Y + 1).Append(';').Append(image.X + 1).Append('H');
             builder.Append(encoded).Append(RestoreSixelMode).Append("\u001b8");
             if (TmuxPassthrough) builder.WrapTmux(start);
+            graphics += builder.Length - start;
             EmittedNativeImage = true;
         }
         Remember(canvas);
-        if (changedCells == 0 && imagesSent == 0) builder.Clear();
+        if (changedCells == 0 && graphics == 0) builder.Clear();
         else if (SynchronizedUpdates) builder.Append(EndFrame);
+        Transport = new(reused, moved, graphics, builder.Length - graphics, scroll);
         Stats = new(cells.Length, changedCells, builder.Length, imagesSent);
         return builder.Written;
     }
 
-    private bool ReuseKittyPlacement(ImagePlacement old, int id, List<ImagePlacement> images)
+    private int TryScroll(Canvas canvas, Rect area, int lines, ref int changed)
     {
+        int count = Math.Abs(lines), width = canvas.Width;
+        int first = area.Y * width, size = area.Height * width;
+        int overlap = size - count * width;
+        int source = first + Math.Max(0, lines) * width, dest = first + Math.Max(0, -lines) * width;
+        if (overlap < 64 || !canvas.Cells.AsSpan(dest, overlap).SequenceEqual(previous.AsSpan(source, overlap))) return 0;
+        // Conservatively decline small or sparse changes. Only rewrite exposed rows.
+        int prior = damage.AsSpan(first, size).Count(true);
+        if (prior <= count * width + 48) return 0;
+        builder.Append("\e[0m\e["u8).Append(area.Y + 1).Append(';').Append(area.Bottom).Append('r')
+            .Append("\e["u8).Append(count).Append(lines > 0 ? 'S' : 'T').Append("\e[r"u8);
+        damage.AsSpan(dest, overlap).Clear();
+        damage.AsSpan(lines > 0 ? first + overlap : first, count * width).Fill(true);
+        changed += count * width - prior;
+        return lines;
+    }
+
+    private static ImagePlacement KittySource(ImagePlacement p) => p.WindowSource is { } source ? new(0, 0, 0, 0, source) : p with { X = 0, Y = 0 };
+    private bool ReuseKittyPlacement(ImagePlacement old, int id, List<ImagePlacement> images, bool indexed)
+    {
+        if (indexed)
+        {
+            var key = KittySource(old);
+            if (!nextKitty!.TryGetValue(key, out int index) || index < 0) return false;
+            nextKitty[key] = candidates[index];
+            kittyIds!.Add(images[index], id);
+            return true;
+        }
         foreach (var next in images)
         {
             // Each visible occurrence owns its own id. A duplicate logo must never steal the

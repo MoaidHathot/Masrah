@@ -22,10 +22,36 @@ public sealed record KeyInput(ConsoleKey Key, char Char = '\0', ConsoleModifiers
         && (Flags & (KeyFlags.Super | KeyFlags.Hyper | KeyFlags.Meta)) == 0;
 }
 
-public enum MouseKind { Press, Release, Move, WheelUp, WheelDown }
+public enum MouseKind { Press, Release, Move, WheelUp, WheelDown, WheelLeft, WheelRight }
 
 // X and Y are zero-based cell coordinates. Button: 0 left, 1 middle, 2 right, 3 none.
-public sealed record MouseInput(MouseKind Kind, int Button, int X, int Y, ConsoleModifiers Modifiers = 0) : InputEvent;
+public sealed record MouseInput(MouseKind Kind, int Button, int X, int Y, ConsoleModifiers Modifiers = 0) : InputEvent
+{
+    /// <summary>Magnitude in detents. Positive WheelDelta means up, positive horizontal means right.</summary>
+    public double Steps { get; init; } = 1;
+    public double Timestamp { get; init; }
+    public double WheelDelta => Kind switch { MouseKind.WheelUp => Steps, MouseKind.WheelDown => -Steps, _ => 0 };
+    public double HorizontalWheelDelta => Kind switch { MouseKind.WheelRight => Steps, MouseKind.WheelLeft => -Steps, _ => 0 };
+    public bool IsWheel => Kind is MouseKind.WheelUp or MouseKind.WheelDown or MouseKind.WheelLeft or MouseKind.WheelRight;
+    public static double WindowsSteps(short delta) => delta is 128 or -128 ? 1 : Math.Abs((int)delta) / 120.0;
+
+    public bool CanCombine(MouseInput next) => (IsWheel || Kind == MouseKind.Move) && Kind == next.Kind &&
+        Button == next.Button && Modifiers == next.Modifiers && (!IsWheel || X == next.X && Y == next.Y);
+}
+
+/// <summary>Keep fractional wheel travel per scrollable pane.</summary>
+public struct WheelAccumulator
+{
+    private double remainder;
+    public int Consume(double delta, int lines = 3)
+    {
+        if (!double.IsFinite(delta)) return 0;
+        double total = Math.Clamp(Math.Round(remainder + delta * lines, 9), -1_000_000, 1_000_000);
+        int whole = (int)total;
+        remainder = total - whole;
+        return whole;
+    }
+}
 
 public sealed record PasteInput(string Text) : InputEvent;
 
@@ -46,6 +72,9 @@ public sealed partial class TerminalInput(TerminalReports reports)
     private char replyKind;
     private bool oversized;
     public bool ExtendedReports { get; set; }
+    public bool CoalescePointer { get; set; }
+    public int Pending => events.Count;
+    public long Coalesced { get; private set; }
 
     public void ExpectReports(double until) => reportWindow = Math.Max(reportWindow, until);
 
@@ -59,6 +88,15 @@ public sealed partial class TerminalInput(TerminalReports reports)
     public bool TryRead(out InputEvent input)
     {
         var found = events.TryDequeue(out var next);
+        if (CoalescePointer && next is MouseInput mouse)
+        {
+            double steps = mouse.Steps;
+            while (events.TryPeek(out var item) && item is MouseInput follow && mouse.CanCombine(follow))
+            {
+                events.Dequeue(); Coalesced++; steps += follow.Steps; mouse = follow;
+            }
+            next = mouse.IsWheel && steps != mouse.Steps ? mouse with { Steps = steps } : mouse;
+        }
         input = next!;
         return found;
     }
@@ -91,6 +129,7 @@ public sealed partial class TerminalInput(TerminalReports reports)
                 }
                 return;
             case State.Paste:
+                started = now;
                 paste.Append(ch);
                 if (ch == '~' && paste.Length >= PasteEnd.Length && paste.ToString(paste.Length - PasteEnd.Length, PasteEnd.Length) == PasteEnd)
                 {
@@ -99,11 +138,13 @@ public sealed partial class TerminalInput(TerminalReports reports)
                     paste.Clear();
                     state = State.Ground;
                 }
-                else if (paste.Length > 1_000_000)
+                else if (paste.Length > 1_000_000 + PasteEnd.Length)
                 {
-                    events.Enqueue(new PasteInput(paste.ToString()));
-                    paste.Clear();
-                    state = State.Ground;
+                    // Never re-interpret the tail of a large paste as commands. Retain
+                    // enough to recognize a split terminator and a UTF-16 pair.
+                    int chunk = char.IsHighSurrogate(paste[999_999]) ? 999_999 : 1_000_000;
+                    events.Enqueue(new PasteInput(paste.ToString(0, chunk)));
+                    paste.Remove(0, chunk);
                 }
                 return;
             case State.Ground:
@@ -223,7 +264,7 @@ public sealed partial class TerminalInput(TerminalReports reports)
         }
         if (payload.Length > 1 && payload[0] == '<' && payload[^1] is 'M' or 'm')
         {
-            DecodeMouse(payload);
+            DecodeMouse(payload, now);
             return;
         }
         if (reports.Accept(payload))
@@ -231,11 +272,11 @@ public sealed partial class TerminalInput(TerminalReports reports)
         DecodeKey(payload);
     }
 
-    private void DecodeMouse(string payload)
+    private void DecodeMouse(string payload, double now)
     {
         var fields = payload[1..^1].Split(';');
         if (fields.Length != 3 || !int.TryParse(fields[0], out var code) || !int.TryParse(fields[1], out var x)
-            || !int.TryParse(fields[2], out var y))
+            || !int.TryParse(fields[2], out var y) || code < 0 || x <= 0 || y <= 0)
             return;
         var modifiers = (ConsoleModifiers)0;
         if ((code & 4) != 0) modifiers |= ConsoleModifiers.Shift;
@@ -244,12 +285,15 @@ public sealed partial class TerminalInput(TerminalReports reports)
         var button = code & 3;
         MouseKind kind;
         if ((code & 64) != 0)
-            kind = (code & 1) != 0 ? MouseKind.WheelDown : MouseKind.WheelUp;
+        {
+            if (payload[^1] == 'm') return;
+            kind = button switch { 0 => MouseKind.WheelUp, 1 => MouseKind.WheelDown, 2 => MouseKind.WheelLeft, _ => MouseKind.WheelRight };
+        }
         else if ((code & 32) != 0)
             kind = MouseKind.Move;
         else
             kind = payload[^1] == 'm' ? MouseKind.Release : MouseKind.Press;
-        events.Enqueue(new MouseInput(kind, button, x - 1, y - 1, modifiers));
+        events.Enqueue(new MouseInput(kind, button, x - 1, y - 1, modifiers) { Timestamp = now });
     }
 
     private void DecodeKey(string payload)

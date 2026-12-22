@@ -69,10 +69,14 @@ jobs:
         run: ./tools/smoke-test.ps1
       - name: Record frame costs, wire volume, package and image budgets
         run: dotnet run --project tools/FrameProbe -c Release -- --report artifacts/performance.json
+      - name: Measure content rendering and editing costs
+        run: dotnet run --project tools/ContentProbe -c Release --no-build -- artifacts/content-performance.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: performance-${{ matrix.os }}
-          path: artifacts/performance.json
+          path: |
+            artifacts/performance.json
+            artifacts/content-performance.json
           retention-days: 60
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -91,6 +95,8 @@ jobs:
         run: npm test
       - name: Exercise Pulse and DevTools under a PTY
         run: node tools/terminal-tests/verify.mjs --tools
+      - name: Exercise Field Desk, the camera and the terminal lab
+        run: node tools/terminal-tests/verify.mjs --content
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: terminal-performance-${{ matrix.os }}

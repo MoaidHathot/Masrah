@@ -138,7 +138,7 @@ public sealed partial class Stage
         options = options with { Fps = fps };
         return this;
     }
-    public Stage WithMouse(bool enabled = true) { options = options with { NoMouse = !enabled }; return this; }
+    public Stage WithMouse(bool enabled = true) { options = options with { NoMouse = !enabled }; Invalidate(); return this; }
     public Stage WithDuration(TimeSpan limit)
     {
         if (limit <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(limit));
@@ -310,6 +310,7 @@ public sealed partial class Stage
         frame.Reports = terminal?.Reports;
         frame.NativeProtocol = terminal?.ActiveImageProtocol;
         frame.CellSize = terminal?.Writer.ImagePixels ?? options.CellSize;
+        frame.Geometry = terminal?.Geometry ?? (options.CellSize is { } pitch ? new(pitch.Width, pitch.Height) : new(10, 20));
         frame.Snapshot = snapshot;
         frame.Elapsed = elapsed;
         frame.Delta = Paused ? TimeSpan.Zero : (elapsed - last) * speed;
@@ -335,7 +336,7 @@ public sealed partial class Stage
             if (diagnostics && e is KeyInput { Key: ConsoleKey.F12, Control: false, Alt: false })
             { Diagnostics.Inspecting = !Diagnostics.Inspecting; continue; }
             if (intercept?.Invoke(e) == true) { if (watching) Diagnostics.InputRoute = "Interceptor"; continue; }
-            if (e is KeyInput { Key: ConsoleKey.C, Control: true }) Quit();
+            if (e is KeyInput { Key: ConsoleKey.C, Control: true } && !frame.Input.HandlesCopy) Quit();
             else if (frame.Input.Route(e, frame.Canvas, frame.Seconds, frame.Elapsed.TotalSeconds))
             {
                 if (watching) Diagnostics.InputRoute = frame.Input.LastTarget;
@@ -358,6 +359,13 @@ public sealed partial class Stage
             if (watching) Diagnostics.InputRoute = current?.GetType().Name ?? "Draw";
             current?.OnInput(e);
             routed.Add(e);
+        }
+        if (watching)
+        {
+            Diagnostics.PendingInput = input.Count;
+            Diagnostics.CoalescedInput = terminal?.Input.Coalesced ?? 0;
+            Diagnostics.InputTime = Stopwatch.GetElapsedTime(startTick);
+            Diagnostics.PreviousPresentation = frame.PreviousTiming;
         }
         Messages.Clear();
         while (Messages.Count < 256 && mailbox.TryDequeue(out var message))
@@ -552,6 +560,8 @@ public sealed partial class Stage
                 var result = Step(width, height, start + now, events, terminal.Capabilities.Ascii, terminal.NativeImages, false, terminal);
                 if (quit) break;
                 frame.PreviousTiming = terminal.PresentTimed(result, startedAt);
+                Diagnostics.FirstFrame ??= clock.Elapsed;
+                if (events.Count != 0) Diagnostics.LastInputToPresent = clock.Elapsed - now;
                 pacer.Presented(clock.Elapsed.TotalSeconds);
             }
             var animated = wantsFrame && !Paused;

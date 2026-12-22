@@ -108,7 +108,7 @@ async function finish(key = 'q', allowed = [0]) {
 
 async function previews() {
   const demos = run(['--list']).trimEnd().split(/\r?\n/).map(line => line.split(/\s/)[0]);
-  assert.equal(demos.length, 32);
+  assert.equal(demos.length, 33);
   assert.equal(new Set(demos).size, demos.length);
   assert.equal(demos[0], 'soundings');
   for (const name of [...demos, 'source', 'sunset']) {
@@ -869,6 +869,91 @@ async function shofli() {
   await shofliScrollback(assembly);
 }
 
+async function content() {
+  const sample = spawnSync(dotnet, [path.join(root, 'tools/ContentProbe/bin/Release/net10.0/ContentProbe.dll'), '--scroll-sample'], { cwd:root, env, encoding:'utf8' });
+  assert.equal(sample.status, 0, sample.stderr);
+  assert.match(sample.stdout, /\x1b\[4S/); assert.match(sample.stdout, /\x1b\[2T/);
+  await reset(96, 25); await write(sample.stdout);
+  const scrolled = (await text()).split('\n').map(line => line.trimEnd());
+  assert.equal(scrolled[0], 'Header'); assert.equal(scrolled[24], 'Status');
+  for (let y = 1; y < 24; y++) assert.equal(scrolled[y], `${String(y+3).padStart(3, '0')} ${String.fromCharCode(65+(y+3)%26).repeat(60)}  界📍`);
+  await start('desk', true, null, {}, 120, 36);
+  await wait('FIELD DESK'); await wait('Collect sample');
+  await shot('desk-logbook');
+  active.write('\x1b[24~'); await wait('WHY REDRAW?');
+  await shot('desk-inspector');
+  active.write('\x1b[24~'); await until(async () => !(await text()).includes('WHY REDRAW?'), 'inspector closed');
+  active.write('\x1b[6~'); await wait('Record 000');
+  active.write('\x1b[14~'); await wait('BEFORE'); await wait('AFTER');
+  await shot('desk-diff');
+  active.write(' '); await wait('CHANGES');
+  active.write('\x1b[15~'); await wait('16:30');
+  await shot('desk-messages');
+  active.write('\x1b[17~'); await wait('Stations');
+  active.write('Test '); await wait('Test Pier 62');
+  active.write('\x1b[20~'); await wait('3 stations');
+  await shot('desk-notebook');
+  active.write('\x1b[18~'); await wait('# Elliott Bay');
+  await shot('desk-source');
+  active.write('\x1b[13~'); await wait('Record 000');
+  active.write('\x1b[H'); await wait('Collect sample');
+  await finish();
+  await start('markdown', true); await wait('Field notes');
+  await until(async () => await images() > 0, 'Folio media');
+  active.write('v'); await wait('1/8');
+  active.write(wheel(true, 74, 20).repeat(8)); await wait('200%');
+  await until(() => bytes === renderedBytes, 'camera zoom');
+  await shot('folio-camera');
+  active.write('0'); await wait('100%');
+  active.write('\x1b'); await wait('Field notes'); await finish();
+  await start('markdown', true, [dll, 'markdown', '--document', 'docs/Reader.md', '--duration', '35'], {}, 120, 50);
+  await wait('Ray tracing');
+  await until(async () => packets >= 2 && (await images()) > 0 && !(await text()).includes('Reflective spheres'), 'visible local images decoded');
+  active.write(wheel(false, 28, 24).repeat(3)); await wait('71%');
+  active.write('v'); await wait('1/9');
+  active.write('n'); await wait('2/9');
+  active.write('\x1b'); await wait('Ray tracing'); await finish();
+  await start('doctor', true); await wait('TERMINAL DIAGNOSTICS');
+  active.write('l'); await wait('COMPATIBILITY');
+  const bounds = await page.locator('.xterm-screen').boundingBox();
+  const pitch = bounds.width / 120;
+  await until(async () => (await text()).split('\n').some(row => row.includes('Geometry') && Math.abs(parseFloat(row.split('Geometry')[1]) - pitch) < .01), 'physical pitch including guard column');
+  active.write(wheel(true, 40, 10)); await until(async () => (await text()).split('\n').some(row => row.includes('Modified wheel') && row.includes('PASS')), 'modified wheel evidence');
+  await shot('doctor-compatibility'); await finish();
+  if (process.env.MASRAH_MEDIA_DLL) {
+    await start('media', true, [process.env.MASRAH_MEDIA_DLL]);
+    await wait('MEDIA LAB');
+    await until(async () => packets >= 3 && bytes === renderedBytes && await images() > 0, 'typeset labels and math');
+    await shot('media-typography');
+    active.write('t'); await wait('sqrt('); await wait('Rotated label');
+    await finish();
+    await start('media', true, [process.env.MASRAH_MEDIA_DLL, path.join(root, 'docs', 'solar-system.png')]);
+    await wait('MEDIA LAB'); await wait('100%');
+    active.write(wheel(true, 55, 17).repeat(8)); await wait('200%');
+    await finish();
+  }
+  if (process.env.READMD_DLL) {
+    const folder = await mkdtemp(path.join(dir, 'scroll-'));
+    try {
+      const file = path.join(folder, 'lines.md');
+      await writeFile(path.join(folder, '.readmd.json'), JSON.stringify({rememberPosition:false,scrollbar:false}));
+      await writeFile(file, Array.from({length:200}, (_,i)=>`line-${String(i).padStart(3,'0')}   ${String.fromCharCode(65+i%26).repeat(67)}  `).join('\n'));
+      await start('reader', false, [process.env.READMD_DLL,file,'--masrah','--offline','--graphics','none'], { READMD_SCROLL_REGIONS:'1' }, 96, 25);
+      await wait('line-000');
+      measureRasters = true; rasterData = '';
+      active.write('j'); await wait('line-024');
+      assert.equal((await text()).split('\n')[0].trim().slice(0,8), 'line-001');
+      active.write('k'); await wait('line-000');
+      const lines = (await text()).split('\n');
+      for (let i = 0; i < 24; i++) assert(lines[i].includes('line-' + String(i).padStart(3, '0')));
+      assert(lines.at(-1).includes('help'));
+      console.log(`Scroll round-trip: ${rasterData.length} characters, ${/\x1b\[\d+[ST]/.test(rasterData) ? 'region' : 'diff/PTY translation'}`);
+      measureRasters = false; rasterData = ''; await finish();
+    } finally { await rm(folder,{recursive:true,force:true}); }
+  }
+  console.log('PASS Field Desk, streaming updates, diff modes, editor, Folio camera, compatibility and scroll round-trip');
+}
+
 async function editReader() {
   const exe = process.env.READMD_DLL;
   assert(exe, 'Set READMD_DLL');
@@ -1139,7 +1224,8 @@ try {
   await page.addScriptTag({ path: xterm });
   await page.addScriptTag({ path: require.resolve('@xterm/addon-image') });
   await page.exposeFunction('reply', data => active?.write(data));
-  if (process.argv.includes('--markdown-edit')) await editReader();
+  if (process.argv.includes('--content')) await content();
+  else if (process.argv.includes('--markdown-edit')) await editReader();
   else if (process.argv.includes('--markdown-wide')) await wideReader();
   else if (process.argv.includes('--markdown')) await markdown();
   else if (process.argv.includes('--shofli')) await shofli();

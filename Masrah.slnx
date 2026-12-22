@@ -2,6 +2,7 @@
   <Folder Name="/tools/">
     <Project Path="tools/DevTools/DevTools.csproj" />
     <Project Path="tools/FrameProbe/FrameProbe.csproj" />
+    <Project Path="tools/ContentProbe/ContentProbe.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Masrah/Masrah.csproj" />
@@ -19,6 +20,9 @@
     <Project Path="src/Masrah.Export/Masrah.Export.csproj" />
     <Project Path="src/Masrah.Globalization/Masrah.Globalization.csproj" />
     <Project Path="src/Masrah.Markdown/Masrah.Markdown.csproj" />
+    <Project Path="src/Masrah.Media/Masrah.Media.csproj" />
+    <Project Path="src/Masrah.Clipboard/Masrah.Clipboard.csproj" />
+    <Project Path="src/Masrah.Documents/Masrah.Documents.csproj" />
     <Project Path="src/Masrah.Templates/Masrah.Templates.csproj" />
     <Project Path="src/Masrah.Imaging.Stb/Masrah.Imaging.Stb.csproj" />
     <Project Path="src/Masrah.Testing/Masrah.Testing.csproj" />
@@ -28,6 +32,7 @@
     <Project Path="examples/Acre/Acre.csproj" />
     <Project Path="examples/CueList/CueList.csproj" />
     <Project Path="examples/HelloWorld/HelloWorld.csproj" />
+    <Project Path="examples/MediaLab/MediaLab.csproj" />
     <Project Path="examples/NightTrain/NightTrain.csproj" />
     <Project Path="examples/Patchwork/Patchwork.csproj" />
     <Project Path="examples/PrismRelay/PrismRelay.csproj" />

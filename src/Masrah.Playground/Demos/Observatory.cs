@@ -62,7 +62,7 @@ public sealed class Observatory : Scene
                 if (m.Kind == MouseKind.Press) pick = p;
                 if (m.Kind is MouseKind.WheelDown or MouseKind.WheelUp)
                 {
-                    var zoom = Math.Clamp(camera.Zoom * (m.Kind == MouseKind.WheelUp ? 1.4f : 1 / 1.4f), .75f, 48);
+                    var zoom = Math.Clamp(camera.Zoom * MathF.Pow(1.4f, (float)m.WheelDelta), .75f, 48);
                     camera.ZoomAt(p, zoom / camera.Zoom);
                     world.ViewBox(0, 0, 900, 550, camera: camera);
                 }

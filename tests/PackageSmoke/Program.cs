@@ -11,6 +11,10 @@ using Masrah.Reactive;
 
 var reader = new Masrah.Markdown.MarkdownReader("manual", "# Manual\n\nA **document**.");
 StageTest.Create(f => f.Widget(reader, f.Bounds)).WithSize(60, 10).ExpectVisible("document");
+var comparison = new Masrah.Documents.DiffView("compare", "hello", "world");
+StageTest.Create(f => f.Widget(comparison, f.Bounds)).WithSize(90, 12).ExpectVisible("world");
+var stamp = Masrah.Clipboard.ClipboardContent.FromImage(new RgbImage(1, 1, [30, 40, 50]));
+if (new Masrah.Media.SkiaDecoder().Probe(stamp.Png!).Width != 1) throw new Exception("Packaged image codec failed.");
 
 var display = new DisplayOptions(Ascii: true) { AsciiDecorationsOnly = true, AutomaticImages = ImageProtocols.Sixel };
 var unicode = Stage.Create().WithDisplay(display).Draw(f =>

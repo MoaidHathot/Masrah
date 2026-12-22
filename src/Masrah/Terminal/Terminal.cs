@@ -18,6 +18,7 @@ public sealed class Terminal : IDisposable
     private readonly Stream output;
     private bool probe;
     private (int Width, int Height) lastSize;
+    private (int Width, int Height) physical;
     private int revision = -1;
 
     public TerminalCapabilities Capabilities { get; private set; }
@@ -27,6 +28,8 @@ public sealed class Terminal : IDisposable
     public ImageProtocol? ActiveImageProtocol { get; private set; }
     public bool NativeImages => ActiveImageProtocol.HasValue;
     public TerminalReports Reports => reports;
+    public TerminalGeometry Geometry => reports.Geometry(physical.Width, physical.Height, options);
+    public (int Width, int Height) PhysicalSize => physical;
 
     private Terminal(TerminalSession session, DisplayOptions options, TerminalCapabilities capabilities)
     {
@@ -35,7 +38,8 @@ public sealed class Terminal : IDisposable
         Capabilities = capabilities;
         Writer = new AnsiWriter(capabilities.Colors, capabilities.Hyperlinks, capabilities.SynchronizedUpdates)
         { Protocol = NativeImageProtocol.Select(options, Environment.GetEnvironmentVariable) };
-        Input = new TerminalInput(reports) { ExtendedReports = options.ExtendedReports || options.EnhancedKeyboard };
+        Input = new TerminalInput(reports) { ExtendedReports = options.ExtendedReports || options.EnhancedKeyboard, CoalescePointer = options.CoalescePointer };
+        Writer.AllowScrollRegions = options.ScrollRegions;
         output = Console.OpenStandardOutput();
         probe = ShouldProbe(options, capabilities);
     }
@@ -100,6 +104,8 @@ public sealed class Terminal : IDisposable
         if (value.NoMouse != options.NoMouse)
             Console.Write(value.NoMouse ? "\x1b[?1006l\x1b[?1003l\x1b[?1000l" : TerminalSession.InputOn);
         var wasProbing = probe;
+        Input.CoalescePointer = value.CoalescePointer;
+        Writer.AllowScrollRegions = value.ScrollRegions;
         probe = ShouldProbe(value, caps);
         var query = probe && (!wasProbing || options.Image != value.Image || options.CellSize != value.CellSize ||
             options.AutomaticImages != value.AutomaticImages);
@@ -121,8 +127,12 @@ public sealed class Terminal : IDisposable
 
     private bool Refresh(double now, bool query)
     {
-        var size = TerminalSession.Size(options.Viewport);
-        var resized = size != lastSize;
+        // CSI 14 t measures the entire window, including the auto-wrap guard column
+        // and cells beyond the application's configured allocation budget.
+        var next = TerminalSession.PhysicalSize();
+        var size = options.Viewport.Measure(next.Width, next.Height);
+        var resized = size != lastSize || next != physical;
+        physical = next;
         if (lastSize.Width == 0 && options.ProbeTextSizing && !options.Ascii && size.Width >= 6 && size.Height >= 2)
         {
             reports.TextSizing = new();

@@ -7,8 +7,7 @@ internal static class ListNavigation
         if (count == 0) return false;
         long delta = input switch
         {
-            MouseInput { Kind: MouseKind.WheelUp } => -3,
-            MouseInput { Kind: MouseKind.WheelDown } => 3,
+            MouseInput { IsWheel: true } m => (int)Math.Clamp(Math.Round(-3 * m.WheelDelta), -count, count),
             KeyInput key => key.Key switch
             {
                 ConsoleKey.LeftArrow when horizontal => -1,
@@ -34,6 +33,7 @@ public abstract class ListControl : Control
 {
     private int count, selected, offset;
     private bool scrolling;
+    private WheelAccumulator wheel;
     public override bool CapturesPointer => true;
     public override int Height { get; }
     public override bool CanFocus => Enabled && Count != 0;
@@ -64,6 +64,7 @@ public abstract class ListControl : Control
         if (Count == 0) return false;
         if (input is MouseInput mouse)
         {
+            if (mouse.WheelDelta != 0) { SelectedIndex = selected + wheel.Consume(-mouse.WheelDelta); return true; }
             if (Click(input)) scrolling = Count > context.Area.Height && context.Area.Width > 1 && mouse.X == context.Area.Right - 1;
             if (scrolling && mouse.Button == 0)
             {

@@ -43,6 +43,17 @@ public sealed class Folio : Scene
 
     private readonly MarkdownReader reader;
     private readonly Dictionary<string, RgbImage?> images = [];
+    private readonly Dictionary<string, (string Path, MediaInfo Info)> local = [];
+    private readonly Dictionary<MediaRequest, Task<RgbImage>> loading = [];
+    private readonly HashSet<MediaRequest> unavailable = [];
+    private readonly StbDecoder decoder = new();
+    private MediaPipeline? pipeline;
+    private CancellationToken sceneToken;
+    private bool immediate;
+    private string rootDirectory = "";
+    private MarkdownImage? opening;
+    private long previewRevision;
+    private double previewTime;
     private readonly TextField search = new(128);
     private SourceWindow? source;
     private bool embedded = true;
@@ -50,6 +61,7 @@ public sealed class Folio : Scene
     private int? configuredWidth;
     private bool alternateWidth;
     private RgbImage? focused;
+    private readonly ImageInspector inspector = new();
     private string? message;
     private string? path;
     private MarkdownFile? file;
@@ -57,7 +69,7 @@ public sealed class Folio : Scene
     private string original = "";
     private bool confirm, preview, oldSplit;
     private int followLine;
-    private readonly List<RgbImage> gallery = [];
+    private readonly List<MarkdownImage> gallery = [];
 
     public Folio()
     {
@@ -72,7 +84,7 @@ public sealed class Folio : Scene
         reader.CopyRequested += code =>
         {
             if (Console.IsOutputRedirected || code.Length > 64_000) { message = "Selection unavailable for terminal copy"; return; }
-            Console.Write($"\e]52;c;{Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(code))}\a");
+            Console.Write(Clipboard.ClipboardService.TerminalCopy(code, !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TMUX")), 256_000));
             message = $"Copy requested · {code.Length} characters · Esc to dismiss";
         };
     }
@@ -80,12 +92,56 @@ public sealed class Folio : Scene
     private RgbImage? Resolve(MarkdownImage image)
     {
         if (images.TryGetValue(image.Source, out var cached)) return cached;
-        if (!embedded) return null;
+        if (!embedded)
+        {
+            if (!local.TryGetValue(image.Source, out var item)) return null;
+            int size = image == opening ? 4096 : 1200;
+            var request = new MediaRequest(image.Source, size, size, reader.Options.Theme.Background);
+            if (unavailable.Contains(request)) return null;
+            pipeline ??= new(decoder, new(96 << 20));
+            if (pipeline.TryGet(request, out var result)) return result;
+            if (!loading.TryGetValue(request, out var task))
+            {
+                loading.Add(request, task = pipeline.LoadAsync(request, async token =>
+                {
+                    if (ResolveFile(rootDirectory, image.Source) != item.Path) throw new IOException("Image path changed.");
+                    await using var file = new FileStream(item.Path, FileMode.Open, FileAccess.Read, FileShare.Read, 8192, true);
+                    if (file.Length is 0 or > 10485760) throw new InvalidDataException("Image too large.");
+                    var bytes = new byte[(int)file.Length];
+                    await file.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
+                    return bytes;
+                }, cancellationToken: sceneToken));
+                _ = task.ContinueWith(t => { _ = t.Exception; Stage.Invalidate(); }, CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }
+            if (immediate)
+            {
+                try { return task.GetAwaiter().GetResult(); }
+                catch (Exception e) when (e is not OutOfMemoryException) { unavailable.Add(request); return null; }
+                finally { loading.Remove(request); }
+            }
+            return null;
+        }
         using var input = typeof(Folio).Assembly.GetManifestResourceStream("Folio." + Path.GetFileName(image.Source));
         if (input == null) return null;
         using var bytes = new MemoryStream();
         input.CopyTo(bytes);
         return images[image.Source] = StbImage.TryDecode(bytes.ToArray());
+    }
+
+    private static string? ResolveFile(string root, string url)
+    {
+        string relative = Uri.UnescapeDataString(url.Split('#', '?')[0]);
+        if (Path.IsPathRooted(relative) || relative.Contains(':')) return null;
+        string file = root;
+        foreach (var part in relative.Replace('\\', '/').Split('/'))
+        {
+            if (part is "" or ".") continue;
+            if (part == "..") return null;
+            file = Path.Combine(file, part);
+            if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) return null;
+        }
+        return File.Exists(file) && new FileInfo(file).Length <= 10 * 1024 * 1024 ? file : null;
     }
 
     // Offline demo policy: only read local, bounded images below the explicitly opened file.
@@ -94,37 +150,32 @@ public sealed class Folio : Scene
     {
         string full = Path.GetFullPath(path);
         this.path = editable ? full : null;
-        string root = Path.GetDirectoryName(full)!;
+        rootDirectory = Path.GetDirectoryName(full)!;
         var doc = Markdown.MarkdownDocument.FromFile(full);
         reader.Document = doc;
         source = null;
         embedded = false;
-        images.Clear();
-        long budget = 24_000_000;
+        images.Clear(); local.Clear(); unavailable.Clear(); loading.Clear();
+        if (pipeline != null) { _ = pipeline.DisposeAsync(); pipeline = null; }
         foreach (var url in doc.Tree.Descendants<LinkInline>().Where(i => i.IsImage).Select(i => i.Url).Distinct())
         {
             if (string.IsNullOrEmpty(url) || Uri.TryCreate(url, UriKind.Absolute, out _)) continue;
-            if (images.Count == 48 || budget <= 0) break;
+            if (local.Count >= 1024) break;
             try
             {
-                string relative = Uri.UnescapeDataString(url.Split('#', '?')[0]);
-                if (Path.IsPathRooted(relative) || relative.Contains(':')) continue;
-                string file = root;
-                foreach (var part in relative.Replace('\\', '/').Split('/'))
-                {
-                    if (part is "" or ".") continue;
-                    if (part == "..") { file = ""; break; }
-                    file = Path.Combine(file, part);
-                    if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) { file = ""; break; }
-                }
-                if (!File.Exists(file) || new FileInfo(file).Length > 10 * 1024 * 1024) continue;
-                if (StbImage.TryDecode(File.ReadAllBytes(file)) is not { } image) continue;
-                budget -= (long)image.Width * image.Height;
-                if (budget >= 0) images[url] = image;
+                if (ResolveFile(rootDirectory, url) is not { } file) continue;
+                using var stream = File.OpenRead(file);
+                local[url] = (file, decoder.Probe(stream));
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException or OverflowException) { }
         }
-        reader.Options = reader.Options with { AspectRatio = p => images.TryGetValue(p.Source, out var img) && img != null ? (double)img.Width / img.Height : 0 };
+        reader.Options = reader.Options with { AspectRatio = p => local.TryGetValue(p.Source, out var item) ? item.Info.AspectRatio : 0 };
+    }
+
+    public override void Leave()
+    {
+        if (pipeline != null) { _ = pipeline.DisposeAsync(); pipeline = null; }
+        loading.Clear(); focused = null; opening = null; inspector.Reset();
     }
 
     public void Configure(int? width, int? imageRows)
@@ -139,9 +190,12 @@ public sealed class Folio : Scene
         selected ??= reader.Page.Rows.Skip(reader.Offset).SelectMany(r => r.Media).FirstOrDefault().Image;
         if (selected == null) return;
         gallery.Clear();
+        var known = new HashSet<string>();
         foreach (var item in reader.Page.Rows.SelectMany(r => r.Media))
-            if (item.Area.Y == 0 && Resolve(item.Image) is { } image && !gallery.Contains(image)) gallery.Add(image);
-        focused = Resolve(selected);
+            if (item.Area.Y == 0 && (embedded || local.ContainsKey(item.Image.Source)) && known.Add(item.Image.Source)) gallery.Add(item.Image);
+        opening = selected;
+        focused = Resolve(opening);
+        inspector.Reset();
     }
 
     private void BeginEditing()
@@ -151,6 +205,7 @@ public sealed class Folio : Scene
             original = reader.Source;
             file = path == null ? null : MarkdownFile.Open(path, Path.GetDirectoryName(path)!, original);
             editor = new MarkdownEditor(original, reader.SourceLine);
+            previewRevision = 0;
             oldSplit = split; split = true;
             message = null; confirm = preview = false;
             followLine = editor.Line;
@@ -177,7 +232,7 @@ public sealed class Folio : Scene
     {
         followLine = editor!.Line;
         reader.Source = original;
-        editor = null; source = null; message = null; split = oldSplit; confirm = preview = false;
+        editor.Dispose(); editor = null; source = null; message = null; split = oldSplit; confirm = preview = false;
         if (path != null && file?.IsCurrent() == false)
         {
             try { reader.Source = file.ReadCurrent(); }
@@ -188,14 +243,23 @@ public sealed class Folio : Scene
 
     public bool HandleModal(InputEvent input)
     {
-        if (focused != null)
+        if (opening != null)
         {
+            if (inspector.Camera.Zoom > 1 || input is not KeyInput { Key: ConsoleKey.LeftArrow or ConsoleKey.RightArrow })
+                if (inspector.Handle(input)) return true;
             if (input is KeyInput k)
             {
                 int step = k.Key switch { ConsoleKey.N or ConsoleKey.RightArrow or ConsoleKey.PageDown => 1,
                     ConsoleKey.P or ConsoleKey.LeftArrow or ConsoleKey.PageUp => -1, _ => 0 };
-                if (step != 0 && gallery.Count != 0) focused = gallery[(gallery.IndexOf(focused) + gallery.Count + step) % gallery.Count];
-                else focused = null;
+                if (step != 0 && gallery.Count != 0)
+                {
+                    int index = gallery.FindIndex(m => m.Source == opening.Source);
+                    opening = gallery[(index + gallery.Count + step) % gallery.Count];
+                    focused = Resolve(opening);
+                }
+                else if (k.Key is ConsoleKey.Escape or ConsoleKey.V or ConsoleKey.Q) { opening = null; focused = null; }
+                else return true;
+                inspector.Reset();
             }
             return true;
         }
@@ -230,7 +294,7 @@ public sealed class Folio : Scene
     public bool Close()
     {
         if (!finding && focused == null && message == null) return false;
-        finding = false; focused = null; message = null; Stage.Input.Focus(reader.Id); return true;
+        finding = false; opening = null; focused = null; message = null; Stage.Input.Focus(reader.Id); return true;
     }
     public override void OnKey(KeyInput key)
     {
@@ -248,21 +312,39 @@ public sealed class Folio : Scene
 
     public override void Draw(Frame f)
     {
+        immediate = f.Snapshot || !f.Capabilities.Interactive;
+        sceneToken = f.SceneToken;
+        if (loading.Count != 0)
+            foreach (var work in loading.Where(kv => kv.Value.IsCompleted).ToArray())
+            {
+                if (!work.Value.IsCompletedSuccessfully) unavailable.Add(work.Key);
+                else if (opening?.Source == work.Key.Id && work.Key.Width == 4096) focused = work.Value.Result;
+                loading.Remove(work.Key);
+            }
         var c = f.Canvas;
         var t = reader.Options.Theme;
         c.Fill(f.Bounds, t.Background);
         if (c.Width < 12 || c.Height < 5) return;
         var area = f.Bounds.Row(2, Math.Max(1, c.Height - (finding ? 7 : 4)));
-        if (focused != null)
+        if (opening != null)
         {
-            f.Image(area, focused, matte: t.Background);
-            f.Text(f.Bounds.Row(c.Height - 1), $"  {gallery.IndexOf(focused) + 1}/{gallery.Count}   p/n previous/next   Esc return", t.Primary);
+            focused ??= Resolve(opening);
+            if (focused != null) inspector.Draw(f, area, focused);
+            else f.Text(area, loading.Count > 0 ? "Loading…" : "Image unavailable", t.Muted);
+            f.Text(f.Bounds.Row(c.Height - 1), $"  {gallery.FindIndex(m => m.Source == opening.Source) + 1}/{gallery.Count}  {inspector.Camera.Zoom * 100:F0}%   wheel/+/- zoom   drag pan   0 fit   1 original   p/n previous/next   Esc return", t.Primary);
             return;
         }
         var (paper, code) = split && !preview && area.Width >= 64 ? area.SplitLeft(area.Width / 2, 2) : (area, default(Rect));
         if (editor != null)
         {
-            if (reader.Source != editor.Text) reader.Source = editor.Text;
+            // Serialize a large draft only after a quiet interval, never on every input event.
+            if (previewRevision != editor.Revision)
+            {
+                previewRevision = editor.Revision;
+                previewTime = f.Elapsed.TotalSeconds + (editor.Document.Length >= 32768 && !immediate ? .12 : 0);
+            }
+            if (previewTime > f.Elapsed.TotalSeconds && !preview) f.RedrawAfter(TimeSpan.FromSeconds(previewTime - f.Elapsed.TotalSeconds));
+            else if (reader.Source != editor.Text) reader.Source = editor.Text;
             if (code.IsEmpty && !preview) { code = area; paper = default; }
         }
         int cap = configuredWidth ?? paper.Width - 2 * Math.Clamp((paper.Width - 40) / 32, 0, 4);
@@ -293,7 +375,7 @@ public sealed class Folio : Scene
         }
         int width = cap > 0 ? Math.Min(cap, paper.Width) : paper.Width;
         string label = reader.HoveredLink ?? message ?? (split && code.IsEmpty ? "  Source preview needs 64 columns" : reader.Query.Length > 0 ? $" {reader.MatchNumber}/{reader.MatchCount}   n/N next/previous   Esc clear" :
-            c.Width >= 86 ? $"  Folio    / find    V source    i edit    v image    w width {width}    t theme    q quit" : "  / find   V source   i edit   v image   q quit");
+            c.Width >= 103 ? $"  Folio    / find    V source    i edit    v image    +/- {reader.Zoom * 100:F0}%    w width {width}    t theme    q quit" : "  / find   V source   i edit   v image   q quit");
         if (editor != null) label = confirm ? (file == null ? "  D discard scratch   Esc cancel" : "  Unsaved   S save   D discard   Esc cancel") :
             preview ? "  PREVIEW   Ctrl+P return" : $"  EDIT{(editor.Modified ? "*" : "")} {editor.Line}:{editor.Column}   " +
             (message ?? (file == null ? "Scratch   Ctrl+P preview   Esc close" : "Ctrl+S save   Ctrl+Z/Y undo/redo   Ctrl+P preview   Esc close"));

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added variable-height virtual documents, content anchors, interactive fences, a persistent text buffer, rich text layout, and the **Field Desk** source, chat, diff and notebook exhibit. See [content controls and measurements](docs/Content.md).
+- Added `Masrah.Documents`, `Masrah.Media` and `Masrah.Clipboard` as optional assemblies. The Media Lab sample exercises shaping, math, raster/vector media, local renderers and PDF pages.
+- Added precise terminal geometry, wheel magnitudes, camera gestures, bounded zoom and tile sampling, cached regions, optional text scroll regions, resource budgets, and the compatibility lab. F12 shows what a region repainted and why.
+
 ## 0.5.0-alpha.5
 
 - Added [Masrah.Markdown](docs/Markdown.md), an optional Markdig-based reader and editor with wrapped search and selection, local editing with disk conflict checks, syntax-colored source, responsive galleries and source-line navigation. The core library still has no runtime dependencies.

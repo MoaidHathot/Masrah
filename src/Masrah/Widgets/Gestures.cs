@@ -5,6 +5,9 @@ public readonly record struct DragState(bool Pressed, bool Dragging, bool Releas
     int StartX, int StartY, int X, int Y, int DeltaX, int DeltaY, string? DropTarget, int DropIndex)
 {
     public Rect Selection => new(Math.Min(X, StartX), Math.Min(Y, StartY), Math.Abs(X - StartX) + 1, Math.Abs(Y - StartY) + 1);
+    public int ClickCount { get; init; }
+    public bool TripleClicked => ClickCount == 3;
+    public bool BeyondThreshold(int cells) => Math.Max(Math.Abs(X - StartX), Math.Abs(Y - StartY)) >= cells;
 }
 
 public sealed partial class FrameInput
@@ -13,6 +16,7 @@ public sealed partial class FrameInput
     private int startX, startY, previousX, previousY, lastX, lastY, dropIndex;
     private double lastClickTime = double.NegativeInfinity;
     private bool down, twice;
+    private int clickCount;
     private DragState endDrag;
     private FocusGroup group;
     private readonly record struct FocusGroup(string? Name, bool Trap, bool Spatial, int Order);
@@ -101,7 +105,7 @@ public sealed partial class FrameInput
 
     public DragState Drag(string id) => pointer == id ? Motion(false) : released == id ? endDrag : default;
     private DragState Motion(bool ended) => new(down, !ended, ended, twice, startX, startY,
-        MouseX, MouseY, MouseX - previousX, MouseY - previousY, Hovered, dropIndex);
+        MouseX, MouseY, MouseX - previousX, MouseY - previousY, Hovered, dropIndex) { ClickCount = clickCount };
 
     private void Track(MouseInput mouse, int hit, double now)
     {
@@ -109,8 +113,10 @@ public sealed partial class FrameInput
         if (mouse is { Kind: MouseKind.Press, Button: 0 })
         {
             pointer = captured == null || captured == Hovered ? Hovered : null;
-            twice = lastClick == pointer && MouseX == lastX && MouseY == lastY && now - lastClickTime is >= 0 and <= .4;
-            lastClick = twice ? null : pointer;
+            clickCount = pointer != null && lastClick == pointer && MouseX == lastX && MouseY == lastY && now - lastClickTime is >= 0 and <= .4
+                ? clickCount % 3 + 1 : 1;
+            twice = clickCount == 2;
+            lastClick = pointer;
             lastClickTime = now;
             previousX = startX = lastX = MouseX;
             previousY = startY = lastY = MouseY;

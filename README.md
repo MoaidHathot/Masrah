@@ -214,7 +214,7 @@ dnx Masrah.Pulse@0.5.0-alpha.5
 dnx Masrah.DevTools@0.5.0-alpha.5 -- forms --split
 ```
 
-The Playground has **32 exhibits**, including the new [Folio reader](https://github.com/MoaidHathot/Masrah/blob/v0.5.0-alpha.5/docs/Markdown.md). Inspect a semantic UI, check terminal capabilities or explore a 3D mesh:
+The published Playground has **32 exhibits**, including the [Folio reader](https://github.com/MoaidHathot/Masrah/blob/v0.5.0-alpha.5/docs/Markdown.md). The development checkout adds [Field Desk and Media Lab](docs/Content.md). Inspect a semantic UI, check terminal capabilities or explore a 3D mesh:
 
 ```sh
 dnx Masrah.Playground@0.5.0-alpha.5 -- patchwork --tree
@@ -305,6 +305,18 @@ The optional [Masrah.Markdown](https://www.nuget.org/packages/Masrah.Markdown/0.
 
 ![Folio showing two native screenshots inside a Markdown table](https://raw.githubusercontent.com/MoaidHathot/Masrah/v0.5.0-alpha.5/docs/folio.png)
 
+## Content controls · development checkout
+
+Try a 10,000-record logbook with a live widget, switch to a side-by-side diff, watch streamed messages, run a host-defined notebook cell or edit the source. **F3–F7** switch tabs. **F12** explains repaint costs.
+
+```sh
+dotnet run -c Release --project src/Masrah.Playground -- desk
+dotnet run -c Release --project examples/MediaLab
+dotnet run -c Release --project tools/DevTools -- compatibility
+```
+
+[API guide, protocol notes, benchmarks and verification](docs/Content.md)
+
 ## Packages
 
 | Package | Purpose |
@@ -319,6 +331,9 @@ The optional [Masrah.Markdown](https://www.nuget.org/packages/Masrah.Markdown/0.
 | [`Masrah.Export`](docs/Creative.md#export) | Animated GIF, SVG, self-contained HTML, rasterization and asciicast v2 |
 | [`Masrah.Globalization`](docs/Workspaces.md#text-and-accessibility) | Optional system ICU adapter for visual-order text and Arabic shaping |
 | [`Masrah.Markdown`](docs/Markdown.md) | Markdig document reader, responsive tables, visual text mapping, image slots, selection and editing |
+| [`Masrah.Documents`](docs/Content.md) | Development: editor, language service bridge, diff, chat and notebook controls |
+| [`Masrah.Media`](docs/Content.md) | Development: Skia, HarfBuzz, animation, SVG, diagrams, mathematical labels and PDF |
+| [`Masrah.Clipboard`](docs/Content.md) | Development: explicit native clipboard operations, local providers and OSC 52 |
 | [`Masrah.Templates`](docs/Development.md#starter-projects) | Six `dotnet new` projects with a headless self-test |
 
 Runtime and developer packages:

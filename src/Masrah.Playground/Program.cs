@@ -125,6 +125,7 @@ namespace Masrah.Playground
             patchwork [--repo directory]       Git review desk (sample history by default)
             turntable [--mesh file]            Inspect .obj, .stl or .gltf with --buffer file.bin
             markdown [--document file.md]      Folio: / find, V source, i edit, v images, w width
+            desk                               Field Desk: F3 logbook, F4 diff, F5 chat, F6 notebook, F7 editor
               --reading-width N --image-rows N   Page cap (0 full), image height (0 automatic)
             --tree                             Dump a semantic frame with roles, bounds and states
             --show-code                        Open the embedded C# source

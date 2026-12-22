@@ -14,6 +14,9 @@
     <PackageReference Include="Masrah.Export" Version="[$(MasrahVersion)]" />
     <PackageReference Include="Masrah.Globalization" Version="[$(MasrahVersion)]" />
     <PackageReference Include="Masrah.Markdown" Version="[$(MasrahVersion)]" />
+    <PackageReference Include="Masrah.Media" Version="[$(MasrahVersion)]" />
+    <PackageReference Include="Masrah.Clipboard" Version="[$(MasrahVersion)]" />
+    <PackageReference Include="Masrah.Documents" Version="[$(MasrahVersion)]" />
     <PackageReference Include="Masrah.Analyzers" Version="[$(MasrahVersion)]" PrivateAssets="all" />
     <PackageReference Include="Masrah.Mcp" Version="[$(MasrahVersion)]" />
     <PackageReference Include="Masrah.Automation" Version="[$(MasrahVersion)]" />

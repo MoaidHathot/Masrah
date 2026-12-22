@@ -22,6 +22,7 @@ public sealed partial class Spotlight
     internal void Requested(string reason) { if (reasons.Count < 64 && !reasons.Contains(reason)) reasons.Add(reason); }
     internal long BeginTiming()
     {
+        regions.Clear();
         reasons.Clear();
         InputRoute = null;
         allocationStart = GC.GetAllocatedBytesForCurrentThread();
@@ -62,7 +63,7 @@ public sealed partial class Spotlight
         foreach (var hit in scene.Hotspots)
             if (!hit.Area.IsEmpty) target.Set(hit.Area.X, hit.Area.Y, '+', t.Accent);
         var width = Math.Min(51, target.Width);
-        var box = new Rect(target.Width - width, 0, width, Math.Min(target.Height, 13));
+        var box = new Rect(target.Width - width, 0, width, Math.Min(target.Height, 16 + Math.Min(6, regions.Count)));
         target.Box(box, t.Accent, t.Panel);
         var areaText = box.Inset(1, 1);
         void Row(int row, string value)
@@ -85,5 +86,11 @@ public sealed partial class Spotlight
             Row(7, $"{node.Role} #{node.Id}   {node.State}");
         Row(9, "Motion: " + string.Join(", ", reasons));
         Row(10, $"{frame.Capabilities.Colors}   {frame.NativeProtocol?.ToString() ?? "cell graphics"}");
+        Row(11, $"Input {InputTime.TotalMilliseconds:F2}ms / {PendingInput} events / {CoalescedInput} merged");
+        Row(12, $"Text {Transport.ControlAndTextBytes} B / graphics {Transport.GraphicsBytes} B / {Transport.Reused} reused");
+        Row(13, "WHY REDRAW?   region / cause / cells / ms");
+        int irow = 14;
+        foreach (var r in regions.OrderByDescending(r => r.Duration).Take(6))
+            Row(irow++, $"{r.Id}  {r.Cause}  {r.PaintedCells}  {r.Duration.TotalMilliseconds:F2}");
     }
 }

@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Code, diff, chat and interactive notebook controls for Masrah.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Masrah.Markdown/Masrah.Markdown.csproj" />
+  </ItemGroup>
+</Project>

@@ -4,7 +4,7 @@ namespace Masrah.Markdown;
 
 /// <summary>Source styling is independent of rendered Markdown. Incomplete markup, delimiters,
 /// spaces and link destinations always remain literal, including during an edit.</summary>
-internal sealed class SourceSyntax(string[] lines)
+internal sealed class SourceSyntax(SourceLines lines)
 {
     private static readonly Regex Inline = new(
         @"`+[^`\n]*`+|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*]+\*|_[^_]+_|!?\[[^\]]*\]|\([^)]*\)|https?://\S+|<[^>]+>|\$[^$]+\$|\||\*\*|~~",
@@ -12,9 +12,17 @@ internal sealed class SourceSyntax(string[] lines)
     private static readonly Regex Code = new(
         "//.*|#.*|\"[^\"]*\"|'[^']*'|[0-9]+|\\b(?:var|using|await|async|new|class|public|private|static|return|let|const|function|if|else|for|void|def|import|true|false|null|string|int|bool)\\b",
         RegexOptions.NonBacktracking);
-    private readonly List<(bool Inside, bool Fence)> states = [];
+    private readonly List<(bool Inside, bool Fence, char Delimiter, int Length)> states = [];
     private char delimiter;
     private int length;
+
+    public void Invalidate(int first)
+    {
+        if (first >= states.Count) return;
+        states.RemoveRange(first, states.Count - first);
+        delimiter = first == 0 ? default : states[^1].Delimiter;
+        length = first == 0 ? 0 : states[^1].Length;
+    }
 
     private (bool Inside, bool Fence) State(int line)
     {
@@ -29,9 +37,9 @@ internal sealed class SourceSyntax(string[] lines)
                 if (!inside && count >= 3) { delimiter = text[0]; length = count; fence = true; }
                 else if (delimiter == text[0] && count >= length && text[count..].Trim().IsEmpty) { delimiter = default; fence = true; }
             }
-            states.Add((inside, fence));
+            states.Add((inside, fence, delimiter, length));
         }
-        return states[line];
+        return (states[line].Inside, states[line].Fence);
     }
 
     internal readonly record struct Paint(Rgb Ink, CellStyle Style = CellStyle.None);

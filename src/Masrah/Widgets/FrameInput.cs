@@ -5,6 +5,7 @@ public readonly record struct ControlState(bool Focused, bool Hovered, bool Acti
 /// <summary>Coordinates refer to the last completed draw. Index is the hit region's payload.</summary>
 public readonly record struct ControlContext(Rect Area, int Index, double Seconds, bool Ascii, bool Hit)
 {
+    public int ClickCount { get; init; }
     public bool AsciiDecorationsOnly { get; init; }
     public bool StrictAscii => Ascii && !AsciiDecorationsOnly;
 }
@@ -15,6 +16,8 @@ public interface IControlInput
     bool Editing => false;
     bool CapturesInput => false;
     bool CapturesPointer => false;
+    bool AcceptsTab => false;
+    bool HandlesCopy => false;
     bool Sensitive => false;
     bool Handle(InputEvent input, ControlContext context);
 }
@@ -38,6 +41,7 @@ public sealed partial class FrameInput
     public int MouseX { get; private set; } = -1;
     public int MouseY { get; private set; } = -1;
     public bool Editing { get; private set; }
+    internal bool HandlesCopy => Find(Focused) is var i && i >= 0 && controls[i].Handler?.HandlesCopy == true;
     public bool Activated(string id) => activated.Contains(id);
     public bool Pressed(ConsoleKey key)
     {
@@ -150,7 +154,8 @@ public sealed partial class FrameInput
         var id = modal || input is not MouseInput ? Focused : dragTarget ?? Hovered;
         LastTarget = id;
         var n = Find(id);
-        if (!modal && input is KeyInput { Key: ConsoleKey.Tab } tab && controls.Count > 0)
+        if (!modal && input is KeyInput { Key: ConsoleKey.Tab } tab && controls.Count > 0 &&
+            (tab.Control || tab.Shift || n < 0 || controls[n].Handler?.AcceptsTab != true))
         {
             Tab(n, tab.Shift);
             return true;
@@ -167,7 +172,7 @@ public sealed partial class FrameInput
         if (target.Handler is Control { CanFocus: false }) return modal;
         if (click && !modal) Focus(target.Id);
         var handled = target.Handler?.Handle(input, new(target.Area, index, seconds, canvas.Ascii,
-            input is MouseInput && Hovered == target.Id) { AsciiDecorationsOnly = canvas.AsciiDecorationsOnly }) == true;
+            input is MouseInput && Hovered == target.Id) { AsciiDecorationsOnly = canvas.AsciiDecorationsOnly, ClickCount = click ? clickCount : 0 }) == true;
         if (target.Handler?.CapturesInput == true) Capture(target.Id);
         else if (modal)
         {

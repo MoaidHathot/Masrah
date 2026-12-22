@@ -6,6 +6,9 @@ Masrah.Creative
 Masrah.Export
 Masrah.Globalization
 Masrah.Markdown
+Masrah.Clipboard
+Masrah.Documents
+Masrah.Media
 Masrah.ThreeD
 Masrah.Elm
 Masrah.Hosting

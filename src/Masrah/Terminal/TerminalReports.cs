@@ -24,8 +24,8 @@ public readonly record struct CellPixels(int Width, int Height)
 // Device attributes (Sixel support), cell size in pixels and the Sixel display mode.
 public sealed class TerminalReports
 {
-    public const string Query = "\x1b[c\x1b[16t\x1b[?80$p";
-    public const string SizeQuery = "\x1b[16t";
+    public const string SizeQuery = "\x1b[14t\x1b[16t";
+    public const string Query = "\x1b[c" + SizeQuery + "\x1b[?80$p";
     public const string CapabilityQuery = "\x1b[>0q\x1b[?u\x1b[?2026$p\x1b[?2004$p\x1b[?1006$p";
     public const string GraphicsQuery = "\x1b_Gi=71938,a=q,t=d,f=24,s=1,v=1;AAAA\x1b\\";
     public const string PushKeyboard = "\x1b[>27u"; // disambiguate, report event types, all keys and associated text
@@ -81,6 +81,7 @@ public sealed class TerminalReports
     public bool Sixel { get; private set; }
     public bool DeviceAttributesReceived { get; private set; }
     public CellPixels? Pixels { get; private set; }
+    public (int Width, int Height)? WindowPixels { get; private set; }
     public bool PixelsFresh { get; private set; }
     public bool? SixelDisplayMode { get; private set; }
     public int Revision { get; private set; }
@@ -114,6 +115,12 @@ public sealed class TerminalReports
                 Sixel = sixel;
                 Revision++;
             }
+            return true;
+        }
+        if (payload.StartsWith("4;", StringComparison.Ordinal) && payload.EndsWith('t'))
+        {
+            if (Numbers(payload.AsSpan(0, payload.Length - 1), out var size) && size is [4, > 0, > 0] && WindowPixels != (size[2], size[1]))
+            { WindowPixels = (size[2], size[1]); Revision++; }
             return true;
         }
         if (payload.StartsWith("6;", StringComparison.Ordinal) && payload.EndsWith('t'))
@@ -150,10 +157,14 @@ public sealed class TerminalReports
     public void ExpectSizeReply()
     {
         PixelsFresh = false;
+        WindowPixels = null;
         Revision++;
     }
 
     public CellPixels ImagePixels(DisplayOptions options) => options.CellSize ?? Pixels ?? new CellPixels(10, 20);
+
+    public TerminalGeometry Geometry(int columns, int rows, DisplayOptions options) =>
+        TerminalGeometry.Resolve(columns, rows, ImagePixels(options), options.CellSize == null && PixelsFresh ? WindowPixels : null);
 
     private static bool Numbers(ReadOnlySpan<char> text, out int[] values)
     {

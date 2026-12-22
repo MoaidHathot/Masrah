@@ -3,6 +3,20 @@ namespace Masrah.Tests;
 public class DocumentTransportTests
 {
     [Fact]
+    public void TransparentRedDoesNotBleedIntoBlueAndTheMatteIsNotBakedIntoKitty()
+    {
+        var original = RgbImage.FromRgba(2, 1, [255, 0, 0, 0, 0, 0, 255, 255], Rgb.White);
+        var scaled = original.Resize(3, 1, ImageFit.Stretch, Rgb.Black);
+        Assert.Equal(new Rgb(0, 0, 128), scaled.GetPixel(1, 0));
+        var c = new Canvas(3, 1) { NativeImages = true };
+        c.Image(c.Bounds, scaled, ImageFit.Stretch);
+        var writer = new AnsiWriter { Protocol = ImageProtocol.Kitty, ImagePixels = new(1, 1) };
+        var packet = writer.Render(c);
+        Assert.Contains("f=32", packet);
+        Assert.Contains(Convert.ToBase64String(new byte[] { 0,0,0,0, 0,0,255,128, 0,0,255,255 }), packet);
+    }
+
+    [Fact]
     public void SixelRespectsMeasuredPixelEdgesOnFractionalCellGrids()
     {
         var c = new Canvas(32, 2) { NativeImages = true };

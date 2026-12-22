@@ -47,7 +47,8 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
         Show("skyport", "Skyport", () => new Skyport()),
         Show("patchwork", "Patchwork", () => review ?? new Patchwork()),
         Show("turntable", "Turntable", () => new Turntable()),
-        Show("markdown", "Folio", () => new Folio())
+        Show("markdown", "Folio", () => new Folio()),
+        Show("desk", "Field Desk", () => new FieldDesk())
     ];
     private Stage stage = null!;
     private int current;
@@ -81,7 +82,7 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
         if (exhibits[current].Scene is MasrahStudio studio) studio.PreviewSequence = options.Frames > 1 || options.Output != null;
         if (exhibits[current].Scene is Turntable viewer && options.MeshPath != null) viewer.Load(options.MeshPath, options.MeshBuffer);
         stage = Stage.Create().WithThemes(Themes.Aurora, Themes.Synthwave, Themes.Ember, Themes.Glacier)
-            .WithDisplay(options.Display with { ProbeTextSizing = options.Demo == "markdown" }).WithAdaptiveQuality(q => q.Level = options.Detail)
+            .WithDisplay(options.Display with { ProbeTextSizing = options.Demo is "markdown" or "doctor", CoalescePointer = options.Demo is "markdown" or "desk" }).WithAdaptiveQuality(q => q.Level = options.Detail)
             .EnableDiagnostics().Intercept(Handle).Overlay(Overlay);
         foreach (var exhibit in exhibits) exhibit.Register(stage);
         Activate();
@@ -177,7 +178,7 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
         var soundings = exhibits[current].Scene as Soundings;
         var acre = exhibits[current].Scene as Acre;
         if (!source && (soundings?.Capturing == true || acre?.Capturing == true) && key.Key is not (ConsoleKey.F1 or ConsoleKey.F2)) return false;
-        var interactive = exhibits[current].Scene is Controls or ScreeningRoom or Station or PrismWorkshop or MasrahStudio or Workbench or CircuitCity or Archive or Lumina or Atelier or Skyport or Patchwork or Turntable or Folio;
+        var interactive = exhibits[current].Scene is Controls or ScreeningRoom or Station or PrismWorkshop or MasrahStudio or Workbench or CircuitCity or Archive or Lumina or Atelier or Skyport or Patchwork or Turntable or Folio or FieldDesk;
         if (key.Key == ConsoleKey.F1 || key.Char == '?' && !interactive)
         {
             menu = stage.Quality.Suspended = true; selection = current; pausedBefore = stage.Paused; stage.Paused = true;

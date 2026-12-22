@@ -10,8 +10,8 @@ public sealed partial class Canvas
     // All the pieces around one caption must quantize the same sky or
     // gradient consistently, rather than selecting a new palette at each edge.
     internal RgbImage? PaletteSource(ImagePlacement placement) =>
-        parts != null && parts.TryGetValue(placement.Bounds, out var part) && part.Image == placement.Image
-            ? part.Source : null;
+        placement.PaletteSample ?? (parts != null && parts.TryGetValue(placement.Bounds, out var part) && part.Image == placement.Image
+            ? part.Source : null);
 
     private void ResetArtwork()
     {

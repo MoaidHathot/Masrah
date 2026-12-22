@@ -42,6 +42,7 @@ public sealed class RgbImage
     public long Id { get; } = Interlocked.Increment(ref nextId);
     public int Width { get; }
     public int Height { get; }
+    public long StorageBytes => data.LongLength + (rgba?.LongLength ?? 0);
     public ReadOnlySpan<byte> Pixels => data;
     internal ReadOnlySpan<byte> Rgba => rgba;
 
@@ -207,7 +208,7 @@ public sealed class RgbImage
     {
         if (width is < 1 or > ImageGeometry.RasterLimit || height is < 1 or > ImageGeometry.RasterLimit) throw new ArgumentOutOfRangeException();
         if (width == Width && height == Height) return this;
-        var key = (width, height, fit, fit == ImageFit.Contain ? matte : default);
+        var key = (width, height, fit, fit == ImageFit.Contain || rgba != null ? matte : default);
         lock (scaled)
             if (scaled.TryGetValue(key, out var cached)) return cached;
 
@@ -216,6 +217,7 @@ public sealed class RgbImage
         if (fit == ImageFit.Cover) sx = sy = Math.Min(sx, sy);
         if (fit == ImageFit.Contain) sx = sy = Math.Max(sx, sy);
         var result = new RgbImage(width, height);
+        if (rgba != null) result.rgba = new byte[checked(width * height * 4)];
         var output = result.data;
         for (var y = 0; y < height; y++)
         for (var x = 0; x < width; x++)
@@ -223,7 +225,9 @@ public sealed class RgbImage
             var cx = Width * 0.5 + (x + 0.5 - width * 0.5) * sx;
             var cy = Height * 0.5 + (y + 0.5 - height * 0.5) * sy;
             var color = matte;
-            if (fit == ImageFit.FastStretch)
+            if (result.rgba != null)
+                color = SampleAlpha(cx, cy, sx, sy, fit == ImageFit.FastStretch, matte, result.rgba, (y * width + x) * 4);
+            else if (fit == ImageFit.FastStretch)
                 color = GetPixel((int)((2 * x + 1L) * Width / (2 * width)), (int)((2 * y + 1L) * Height / (2 * height)));
             else if (cx >= 0 && cy >= 0 && cx < Width && cy < Height)
             {
@@ -240,17 +244,75 @@ public sealed class RgbImage
         lock (scaled)
         {
             const int budget = 4 * 1024 * 1024;
-            if (output.Length > budget) return result;
+            if (result.StorageBytes > budget) return result;
             if (scaled.TryGetValue(key, out var existing)) return existing;
-            if (scaled.Count >= 8 || retainedBytes + output.Length > budget)
+            if (scaled.Count >= 8 || retainedBytes + result.StorageBytes > budget)
             {
                 scaled.Clear();
                 retainedBytes = 0;
             }
             scaled[key] = result;
-            retainedBytes += output.Length;
+            retainedBytes += (int)result.StorageBytes;
         }
         return result;
+    }
+
+    internal RgbImage Window(ImageViewport view, Rect slot, int width, int height, Rgb paper, bool preview)
+    {
+        var tile = new RgbImage(width, height);
+        if (rgba != null) tile.rgba = new byte[checked(width * height * 4)];
+        double dx = slot.Width * (double)Width / view.Width / width, dy = slot.Height * (double)Height / view.Height / height;
+        double x0 = (slot.X - view.Left) * Width / view.Width, y0 = (slot.Y - view.Top) * Height / view.Height;
+        for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++)
+        {
+            double sx = x0 + (x + .5) * dx, sy = y0 + (y + .5) * dy;
+            var color = paper;
+            if (tile.rgba != null)
+                color = SampleAlpha(sx, sy, dx, dy, preview, paper, tile.rgba, (y * width + x) * 4);
+            else if (sx >= 0 && sx < Width && sy >= 0 && sy < Height)
+                color = preview ? GetPixel((int)sx, (int)sy) : Math.Max(dx, dy) > 2 ? Box(sx, sy, dx, dy) :
+                    Rgb.FromVector(Sample((float)((sx - .5) / Math.Max(1, Width - 1)), (float)((sy - .5) / Math.Max(1, Height - 1))));
+            int offset = (y * width + x) * 3;
+            tile.data[offset] = color.R; tile.data[offset + 1] = color.G; tile.data[offset + 2] = color.B;
+        }
+        return tile;
+    }
+
+    // Filter premultiplied channels: a fully transparent edge must not bleed its RGB
+    // into an opaque neighbor. Keep straight alpha for Kitty/iTerm and RGB for Sixel.
+    private Rgb SampleAlpha(double x, double y, double dx, double dy, bool fast, Rgb paper, byte[] destination, int at)
+    {
+        if (x < 0 || y < 0 || x >= Width || y >= Height) return paper;
+        Vector4 Pixel(int col, int row)
+        {
+            int i = (row * Width + col) * 4;
+            float alpha = rgba![i + 3] / 255f;
+            return new(rgba[i] * alpha, rgba[i + 1] * alpha, rgba[i + 2] * alpha, alpha);
+        }
+        Vector4 sample;
+        if (fast) sample = Pixel((int)x, (int)y);
+        else if (Math.Max(dx, dy) > 2)
+        {
+            int left = Math.Max(0, (int)(x - dx / 2)), right = Math.Min(Width, (int)Math.Ceiling(x + dx / 2));
+            int top = Math.Max(0, (int)(y - dy / 2)), bottom = Math.Min(Height, (int)Math.Ceiling(y + dy / 2));
+            sample = default;
+            for (int row = top; row < bottom; row++)
+            for (int col = left; col < right; col++) sample += Pixel(col, row);
+            sample /= (right - left) * (bottom - top);
+        }
+        else
+        {
+            x = Math.Max(0, x - .5); y = Math.Max(0, y - .5);
+            int l = (int)x, r = Math.Min(Width - 1, l + 1), t = (int)y, b = Math.Min(Height - 1, t + 1);
+            sample = Vector4.Lerp(Vector4.Lerp(Pixel(l, t), Pixel(r, t), (float)(x - l)),
+                Vector4.Lerp(Pixel(l, b), Pixel(r, b), (float)(x - l)), (float)(y - t));
+        }
+        if (sample.W <= 0) return paper;
+        static byte Byte(float value) => (byte)Math.Clamp((int)MathF.Round(value), 0, 255);
+        destination[at] = Byte(sample.X / sample.W); destination[at + 1] = Byte(sample.Y / sample.W);
+        destination[at + 2] = Byte(sample.Z / sample.W); destination[at + 3] = Byte(255 * sample.W);
+        return new(Byte(sample.X + paper.R * (1 - sample.W)), Byte(sample.Y + paper.G * (1 - sample.W)), Byte(sample.Z + paper.B * (1 - sample.W)));
     }
 
     private Rgb Box(double cx, double cy, double scaleX, double scaleY)

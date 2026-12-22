@@ -9,10 +9,9 @@ public readonly record struct SourcePiece(int Number, string Text, bool Continua
 /// events and reuse the measured pieces until the window changes.</summary>
 public sealed class SourceWindow
 {
-    private readonly string[] lines;
+    private readonly SourceLines lines;
     private readonly string spaces;
     private readonly Func<string, int> width;
-    private readonly int[] offsets;
     private readonly SourceSyntax syntax;
     private readonly record struct Fragment(int Line, int Start, int End);
     private readonly List<Fragment> visible = [];
@@ -20,26 +19,28 @@ public sealed class SourceWindow
     private (int Active, int Columns, int Height, int Caret) previous;
     private readonly Dictionary<int, SourceSyntax.Paint[]> colors = [];
     private Theme? palette;
-    public int Digits { get; }
+    public int Digits { get; private set; }
 
     public SourceWindow(string source, int tabSize = 4, Func<string, int>? width = null)
+        : this(new TextSnapshot(source.ReplaceLineEndings("\n")), tabSize, width) { }
+    public SourceWindow(TextSnapshot source, int tabSize = 4, Func<string, int>? width = null)
     {
-        lines = source.ReplaceLineEndings("\n").Split('\n');
+        lines = new(source);
         spaces = new(' ', Math.Clamp(tabSize, 1, 16));
         this.width = width ?? DisplayText.GraphemeWidth;
         syntax = new(lines);
-        offsets = new int[lines.Length];
-        for (int i = 1; i < offsets.Length; i++) offsets[i] = offsets[i - 1] + lines[i - 1].Length + 1;
         Digits = Math.Max(3, lines.Length.ToString(CultureInfo.InvariantCulture).Length);
     }
 
-    internal int LineAt(int index)
+    internal void Rebind(BufferChange change)
     {
-        int i = Array.BinarySearch(offsets, index);
-        return i < 0 ? ~i - 1 : i;
+        syntax.Invalidate(change.Before.LineAt(change.Offset));
+        lines.Reset(change.After); previous = default; colors.Clear();
+        Digits = Math.Max(3, lines.Length.ToString(CultureInfo.InvariantCulture).Length);
     }
-    internal int StartOf(int line) => offsets[Math.Clamp(line, 0, lines.Length - 1)];
-    internal int EndOf(int line) => offsets[line] + lines[line].Length;
+    internal int LineAt(int index) => lines.Source.LineAt(index);
+    internal int StartOf(int line) => lines.Source.LineStart(Math.Clamp(line, 0, lines.Length - 1));
+    internal int EndOf(int line) => lines.Source.LineEnd(line);
     private int Cells(string text, int at, int length) => text[at] == '\t' ? spaces.Length :
         length == 1 && text[at] is >= ' ' and <= '~' ? 1 : width(text.Substring(at, length));
 
@@ -84,7 +85,7 @@ public sealed class SourceWindow
         {
             foreach (var part in Wrap(i, columns))
             {
-                if (!following && (caret < offsets[i] + part.End || part.End == lines[i].Length)) following = true;
+                if (!following && (caret < StartOf(i) + part.End || part.End == lines[i].Length)) following = true;
                 visible.Add(part);
                 if (!following && visible.Count > context) visible.RemoveAt(0);
                 if (visible.Count == height) break;
@@ -105,7 +106,7 @@ public sealed class SourceWindow
             if ((col -= Cells(text, i, length)) < 0) break;
             i += length;
         }
-        return offsets[part.Line] + i;
+        return StartOf(part.Line) + i;
     }
 
     internal int Hit(int row, int col) => visible.Count == 0 ? 0 : Position(visible[Math.Clamp(row, 0, visible.Count - 1)], col);
@@ -114,9 +115,10 @@ public sealed class SourceWindow
     {
         int line = LineAt(cursor);
         var parts = Wrap(line, columns).ToList();
-        int i = parts.FindLastIndex(p => offsets[line] + p.Start <= cursor);
+        int offset = StartOf(line);
+        int i = parts.FindLastIndex(p => offset + p.Start <= cursor);
         int col = 0;
-        for (int at = parts[i].Start; at < cursor - offsets[line];)
+        for (int at = parts[i].Start; at < cursor - offset;)
         {
             int n = StringInfo.GetNextTextElementLength(lines[line].AsSpan(at));
             col += Cells(lines[line], at, n); at += n;
@@ -128,8 +130,8 @@ public sealed class SourceWindow
         var part = parts[Math.Clamp(i, 0, parts.Count - 1)];
         int pos = Position(part, preferred.Value);
         // A continuation boundary belongs to the next row; keep vertical motion on this row.
-        if (part.End < lines[line].Length && pos == offsets[line] + part.End)
-            pos = offsets[line] + part.Start + StringInfo.ParseCombiningCharacters(lines[line][part.Start..part.End])[^1];
+        if (part.End < lines[line].Length && pos == StartOf(line) + part.End)
+            pos = StartOf(line) + part.Start + StringInfo.ParseCombiningCharacters(lines[line][part.Start..part.End])[^1];
         return pos;
     }
 
@@ -138,7 +140,7 @@ public sealed class SourceWindow
     public IReadOnlyList<SourcePiece> Paint(Canvas canvas, Rect area, Theme theme, int active, bool ascii = false) =>
         Paint(canvas, area, theme, active, ascii, null);
 
-    internal IReadOnlyList<SourcePiece> Paint(Canvas canvas, Rect area, Theme theme, int active, bool ascii, TextField? buffer)
+    internal IReadOnlyList<SourcePiece> Paint(Canvas canvas, Rect area, Theme theme, int active, bool ascii, DocumentCursor? buffer)
     {
         int gutter = Digits + 3;
         Measure(active, area.Width - gutter - (buffer == null ? 0 : 1), area.Height, buffer?.Cursor ?? -1);
@@ -158,6 +160,7 @@ public sealed class SourceWindow
                 string number = row.Continuation ? (ascii ? ">" : "↳") : row.Number.ToString();
                 canvas.Text(area.X, py, number.PadLeft(Digits + 1), current ? theme.Primary : Rgb.Lerp(theme.Muted, theme.Text, .34));
                 string text = lines[part.Line];
+                int first = StartOf(part.Line);
                 if (!colors.TryGetValue(part.Line, out var paint))
                 {
                     if (colors.Count >= 192) colors.Clear();
@@ -167,7 +170,7 @@ public sealed class SourceWindow
                 for (int i = part.Start; i < part.End && x < area.Right;)
                 {
                     int n = StringInfo.GetNextTextElementLength(text.AsSpan(i));
-                    int offset = offsets[part.Line] + i;
+                    int offset = first + i;
                     bool caret = buffer?.Cursor == offset;
                     bool selected = buffer != null && offset >= buffer.SelectionStart && offset < buffer.SelectionStart + buffer.SelectionLength;
                     var ink = caret || selected ? theme.Background : paint[i].Ink;
@@ -176,11 +179,28 @@ public sealed class SourceWindow
                     else x += canvas.Text(x, py, text[i] == '\t' ? spaces : text.Substring(i, n), ink, paint[i].Style, area.Right - x, paper);
                     i += n;
                 }
-                if (part.End == text.Length && buffer?.Cursor == offsets[part.Line] + part.End)
+                if (part.End == text.Length && buffer?.Cursor == first + part.End)
                     canvas.Set(x, py, ' ', theme.Background, theme.Primary);
             }
         }
         finally { canvas.PopClip(); }
         return pieces;
+    }
+}
+
+internal sealed class SourceLines(TextSnapshot source)
+{
+    private readonly Dictionary<int, string> cache = [];
+    public TextSnapshot Source { get; private set; } = source;
+    public int Length => Source.LineCount;
+    public void Reset(TextSnapshot next) { Source = next; cache.Clear(); }
+    public string this[int index]
+    {
+        get
+        {
+            if (cache.TryGetValue(index, out string? line)) return line;
+            if (cache.Count >= 256) cache.Clear();
+            return cache[index] = Source.GetLine(index);
+        }
     }
 }

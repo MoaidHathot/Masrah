@@ -59,7 +59,7 @@ public static class DisplayText
         return true;
     }
 
-    internal static bool IsControl(char ch) => char.IsControl(ch) || ch is '\u061c' or '\u200e' or '\u200f'
+    public static bool IsControl(char ch) => char.IsControl(ch) || ch is '\u061c' or '\u200e' or '\u200f'
         or (>= '\u202a' and <= '\u202e') or (>= '\u2066' and <= '\u2069');
 
     public static int GraphemeWidth(string grapheme) => GraphemeWidth(grapheme.AsSpan());

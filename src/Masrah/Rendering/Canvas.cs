@@ -50,6 +50,7 @@ public readonly record struct ImagePlacement(int X, int Y, int Columns, int Rows
     // Independent of the immutable frame image. Caption fragments inherit the
     // same identity, and replacing the tile grid starts a new color history.
     internal object? PaletteSeries { get; init; }
+    internal RgbImage? PaletteSample { get; init; }
     // Windowed placements retain the original raster for transports that support source rectangles.
     internal RgbImage? WindowSource { get; init; }
     internal Rect SourcePixels { get; init; }
@@ -96,6 +97,15 @@ public sealed partial class Canvas
     public Rect Bounds => new(0, 0, Width, Height);
     public Rect Clip => clip;
 
+    internal (Rect Area, int Lines)? ScrollHint { get; private set; }
+    /// <summary>Suggest an upward (positive) or downward scroll. The writer validates the
+    /// entire overlap, including styles and links. Applies only to opt-in full-width text bands.</summary>
+    public void HintScroll(Rect area, int lines)
+    {
+        ScrollHint = lines != 0 && area.X == 0 && area.Width == Width && area.Intersect(clip) == area && Math.Abs((long)lines) < area.Height
+            ? (area, lines) : null;
+    }
+
     public Cell this[int x, int y] => Cells[y * Width + x];
 
     public void Clear(Rgb background) => Clear(background, default, CellStyle.None);
@@ -104,6 +114,7 @@ public sealed partial class Canvas
     public void Clear(Rgb background, Rgb foreground, CellStyle style)
     {
         ResetArtwork();
+        ScrollHint = null;
         Array.Fill(Cells, new Cell(' ', foreground, background, style));
         SizedRuns.Clear();
         Images.Clear();
