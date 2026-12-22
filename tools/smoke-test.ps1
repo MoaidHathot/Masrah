@@ -26,6 +26,13 @@ try {
             try { [xml] $xml = $reader.ReadToEnd() } finally { $reader.Dispose() }
             $meta = $xml.package.metadata
             if ($meta.id -cne $id -or $meta.version -cne $Version) { throw "Invalid identity: $file" }
+            $retired = 'Masrah.Elm','Masrah.Reactive','Masrah.Automation','Masrah.Export','Masrah.Documents','Masrah.Clipboard'
+            foreach ($dep in $xml.SelectNodes("//*[local-name()='dependency']")) {
+                if ($dep.id -in $retired) { throw "$id depends on retired package $($dep.id)" }
+            }
+            foreach ($old in $retired) {
+                if ($zip.GetEntry("tools/net10.0/any/$old.dll")) { throw "Stale $old in $id" }
+            }
             if (!$zip.GetEntry('README.md') -or !$zip.GetEntry('LICENSE')) { throw "Missing package docs: $id" }
             if ($id -in 'Masrah.Playground','Masrah.DevTools','Masrah.Pulse') {
                 if (!$zip.GetEntry('tools/net10.0/any/Masrah.dll') -or !$zip.GetEntry('tools/net10.0/any/DotnetToolSettings.xml')) {
@@ -52,6 +59,8 @@ try {
     }
     $list = & $exe --list
     if ($LASTEXITCODE -or @($list).Count -ne 33 -or $list[0] -notmatch '^soundings\s') { throw 'Unexpected gallery contents.' }
+    $desk = & $exe desk --snapshot --plain --width 120 --height 40
+    if ($LASTEXITCODE -or ($desk -join "`n") -notmatch 'Collect sample') { throw 'Field Desk failed to render.' }
     $turntable = & $exe turntable --ascii --plain --tree
     if ($LASTEXITCODE -or ($turntable -join "`n") -notmatch 'Image#mesh') { throw 'Missing viewer semantics.' }
     $review = & $exe patchwork --snapshot --plain --ascii

@@ -128,11 +128,30 @@ public class MediaTests
         dib[40] = 255; dib[46] = 255;
         var image = WindowsClipboard.Bitmap(dib);
         Assert.Equal(Rgb.Hex(0xff0000), image.GetPixel(0, 0));
+        Assert.Equal(Rgb.Hex(0x0000ff), image.GetPixel(0, 1));
         var png = ClipboardContent.FromImage(image).Png!;
         Assert.Equal(new MediaInfo(1, 2), new SkiaDecoder().Probe(png));
         Assert.Throws<InvalidDataException>(() => WindowsClipboard.Bitmap(dib.AsSpan(0, 47)));
+        dib[14] = 32; // BI_RGB uses a reserved fourth byte, not an alpha channel.
+        Assert.Equal(Rgb.Hex(0xff0000), WindowsClipboard.Bitmap(dib).GetPixel(0, 0));
+        dib[7] = 127;
+        Assert.Throws<InvalidDataException>(() => WindowsClipboard.Bitmap(dib));
+        Assert.Equal("First\r\nمرحبا 👋", WindowsClipboard.DecodeText(System.Text.Encoding.Unicode.GetBytes("First\r\nمرحبا 👋\0unused")));
         Assert.Equal("\e]52;c;YWJj\a", ClipboardService.TerminalCopy("abc"));
         Assert.Single(ClipboardService.FileList("# comment\nfile:///tmp/image%201.png\nhttps://example.org/test"));
+    }
+
+    [Fact]
+    public void WindowsClipboardDibV5PreservesTopDownOrderAndExplicitAlpha()
+    {
+        var data = new byte[132];
+        void Put(int offset, int value) => System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(offset), value);
+        Put(0, 124); Put(4, 1); Put(8, -2); data[12] = 1; data[14] = 32;
+        Put(16, 3); Put(40, 0xff0000); Put(44, 0xff00); Put(48, 0xff); Put(52, unchecked((int)0xff000000));
+        data[124] = 255; data[127] = 128; data[130] = 255; data[131] = 255;
+        using var bitmap = SKBitmap.Decode(ClipboardContent.FromImage(WindowsClipboard.Bitmap(data)).Png!);
+        Assert.Equal(new SKColor(0, 0, 255, 128), bitmap.GetPixel(0, 0));
+        Assert.Equal(SKColors.Red, bitmap.GetPixel(0, 1));
     }
 
     [Fact]

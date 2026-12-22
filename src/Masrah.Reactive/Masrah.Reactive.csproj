@@ -1,4 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><Description>Tracked values, derived state, batching and bounded undo for Masrah applications.</Description></PropertyGroup>
-  <ItemGroup><ProjectReference Include="../Masrah/Masrah.csproj" /></ItemGroup>
-</Project>

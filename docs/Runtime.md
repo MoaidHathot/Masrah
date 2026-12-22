@@ -2,7 +2,7 @@
 
 ## Model → update → view
 
-Reference `Masrah.Elm` for typed applications. State belongs in immutable model values. The reducer runs on the stage owner loop. Dispatch enqueues rather than calling the reducer recursively.
+Reference the `Masrah.State` package and import `Masrah.Elm` for typed applications. State belongs in immutable model values. The reducer runs on the stage owner loop. Dispatch enqueues rather than calling the reducer recursively.
 
 ```csharp
 using Masrah;

@@ -9,6 +9,13 @@ using Masrah.Globalization;
 using Masrah.Charts;
 using Masrah.Reactive;
 
+// Each pair must come from the same new assembly, without retired package references.
+if (typeof(Masrah.Documents.DiffView).Assembly != typeof(Masrah.Markdown.MarkdownReader).Assembly ||
+    typeof(Masrah.Automation.AutomationSession).Assembly != typeof(StageTest).Assembly ||
+    typeof(Masrah.Clipboard.ClipboardContent).Assembly != typeof(Masrah.Hosting.HeadlessDriver).Assembly ||
+    typeof(Masrah.Elm.Application).Assembly != typeof(Masrah.Reactive.State).Assembly ||
+    typeof(Masrah.Creative.Director).Assembly != typeof(Masrah.Export.GifWriter).Assembly)
+    throw new Exception("Unexpected package split.");
 var reader = new Masrah.Markdown.MarkdownReader("manual", "# Manual\n\nA **document**.");
 StageTest.Create(f => f.Widget(reader, f.Bounds)).WithSize(60, 10).ExpectVisible("document");
 var comparison = new Masrah.Documents.DiffView("compare", "hello", "world");

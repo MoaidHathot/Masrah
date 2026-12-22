@@ -2,8 +2,11 @@
 
 ## Unreleased
 
+## 0.6.0-alpha.1
+
+- **Package changes:** The 19-package release keeps the existing C# namespaces but consolidates assemblies. Replace `Masrah.Elm` and `Masrah.Reactive` references with `Masrah.State`, `Masrah.Export` with `Masrah.Creative`, and `Masrah.Automation` with `Masrah.Testing`. The document controls ship in `Masrah.Markdown` and clipboard support in `Masrah.Hosting`. Rebuild all consumers against the same release. See the [migration table](docs/ConsumerMigration.md#package-changes-in-060-alpha1).
 - Added variable-height virtual documents, content anchors, interactive fences, a persistent text buffer, rich text layout, and the **Field Desk** source, chat, diff and notebook exhibit. See [content controls and measurements](docs/Content.md).
-- Added `Masrah.Documents`, `Masrah.Media` and `Masrah.Clipboard` as optional assemblies. The Media Lab sample exercises shaping, math, raster/vector media, local renderers and PDF pages.
+- Added `Masrah.Media` as an optional assembly. The Media Lab sample exercises shaping, math, raster/vector media, local renderers and PDF pages.
 - Added precise terminal geometry, wheel magnitudes, camera gestures, bounded zoom and tile sampling, cached regions, optional text scroll regions, resource budgets, and the compatibility lab. F12 shows what a region repainted and why.
 
 ## 0.5.0-alpha.5

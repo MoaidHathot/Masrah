@@ -1,5 +1,21 @@
 # Consumer migration decisions
 
+## Package changes in 0.6.0-alpha.1
+
+Replace the package or project references below, keep the `using` directives, and rebuild with all Masrah dependencies on `0.6.0-alpha.1`. Each combined package now ships one assembly. There are no forwarding packages. Do not reference a 0.5 assembly alongside its replacement.
+
+| Old package or development project | Install instead | C# namespaces |
+| --- | --- | --- |
+| `Masrah.Elm`, `Masrah.Reactive` | `Masrah.State` | `Masrah.Elm`, `Masrah.Reactive` |
+| `Masrah.Automation` | `Masrah.Testing` | `Masrah.Testing`, `Masrah.Automation` |
+| `Masrah.Export` | `Masrah.Creative` | `Masrah.Creative`, `Masrah.Export` |
+| `Masrah.Documents` (local preview) | `Masrah.Markdown` | `Masrah.Markdown`, `Masrah.Documents` |
+| `Masrah.Clipboard` (local preview) | `Masrah.Hosting` | `Masrah.Hosting`, `Masrah.Clipboard` |
+
+`Masrah.Media` is a separate opt-in for Skia, HarfBuzz and SVG. The smaller `Masrah.Imaging.Stb` decoder and the dependency-free `Masrah` core work without it. `Masrah.Extensions.Hosting` remains the Microsoft.Extensions adapter. `Masrah.Mcp` still requires a separate opt-in.
+
+## Earlier integration decisions
+
 Reference builds: Masrah `ed147ac`, Shofli `a94a856` (.NET 11), MoaidHathot `83ee764` (.NET 10). The earlier Shofli prototype targets a different product version. Compare against current `main`, with the same app version and clock.
 
 | Request | Decision and acceptance criterion |

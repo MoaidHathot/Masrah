@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><Description>Independent console, headless, browser and connected stream hosts for Masrah stages.</Description></PropertyGroup>
-  <ItemGroup><ProjectReference Include="../Masrah/Masrah.csproj" /></ItemGroup>
+  <PropertyGroup><Description>Console, headless, browser and stream hosts for Masrah stages, plus explicit clipboard and terminal copy adapters.</Description></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Masrah/Masrah.csproj" />
+    <InternalsVisibleTo Include="Masrah.Tests" />
+  </ItemGroup>
 </Project>

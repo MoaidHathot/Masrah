@@ -6,23 +6,18 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Masrah/Masrah.csproj" />
-    <Project Path="src/Masrah.Elm/Masrah.Elm.csproj" />
+    <Project Path="src/Masrah.State/Masrah.State.csproj" />
     <Project Path="src/Masrah.Hosting/Masrah.Hosting.csproj" />
     <Project Path="src/Masrah.Extensions.Hosting/Masrah.Extensions.Hosting.csproj" />
-    <Project Path="src/Masrah.Reactive/Masrah.Reactive.csproj" />
     <Project Path="src/Masrah.Charts/Masrah.Charts.csproj" />
     <Project Path="src/Masrah.Analyzers/Masrah.Analyzers.csproj" />
-    <Project Path="src/Masrah.Automation/Masrah.Automation.csproj" />
     <Project Path="src/Masrah.Mcp/Masrah.Mcp.csproj" />
     <Project Path="src/Masrah.Workspaces/Masrah.Workspaces.csproj" />
     <Project Path="src/Masrah.Creative/Masrah.Creative.csproj" />
     <Project Path="src/Masrah.ThreeD/Masrah.ThreeD.csproj" />
-    <Project Path="src/Masrah.Export/Masrah.Export.csproj" />
     <Project Path="src/Masrah.Globalization/Masrah.Globalization.csproj" />
     <Project Path="src/Masrah.Markdown/Masrah.Markdown.csproj" />
     <Project Path="src/Masrah.Media/Masrah.Media.csproj" />
-    <Project Path="src/Masrah.Clipboard/Masrah.Clipboard.csproj" />
-    <Project Path="src/Masrah.Documents/Masrah.Documents.csproj" />
     <Project Path="src/Masrah.Templates/Masrah.Templates.csproj" />
     <Project Path="src/Masrah.Imaging.Stb/Masrah.Imaging.Stb.csproj" />
     <Project Path="src/Masrah.Testing/Masrah.Testing.csproj" />

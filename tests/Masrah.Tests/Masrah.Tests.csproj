@@ -12,18 +12,16 @@
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" PrivateAssets="all" />
     <ProjectReference Include="../../src/Masrah.Testing/Masrah.Testing.csproj" />
-    <ProjectReference Include="../../src/Masrah.Elm/Masrah.Elm.csproj" />
+    <ProjectReference Include="../../src/Masrah.State/Masrah.State.csproj" />
     <ProjectReference Include="../../src/Masrah.Hosting/Masrah.Hosting.csproj" />
     <ProjectReference Include="../../src/Masrah.Mcp/Masrah.Mcp.csproj" />
     <ProjectReference Include="../../src/Masrah.Globalization/Masrah.Globalization.csproj" />
-    <ProjectReference Include="../../src/Masrah.Reactive/Masrah.Reactive.csproj" />
     <ProjectReference Include="../../src/Masrah.Charts/Masrah.Charts.csproj" />
     <ProjectReference Include="../../src/Masrah.Extensions.Hosting/Masrah.Extensions.Hosting.csproj" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
     <ProjectReference Include="../../src/Masrah.Imaging.Stb/Masrah.Imaging.Stb.csproj" />
     <ProjectReference Include="../../src/Masrah.Media/Masrah.Media.csproj" />
-    <ProjectReference Include="../../src/Masrah.Documents/Masrah.Documents.csproj" />
-    <ProjectReference Include="../../src/Masrah.Clipboard/Masrah.Clipboard.csproj" />
+    <ProjectReference Include="../../src/Masrah.Markdown/Masrah.Markdown.csproj" />
     <ProjectReference Include="../../src/Masrah.Playground/Masrah.Playground.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>

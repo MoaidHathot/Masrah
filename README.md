@@ -6,19 +6,20 @@
 
 ![Soundings: a Seattle floatplane crosses Elliott Bay, an orca breaches, and the camera dives below the waves before surfacing under the aurora.](https://raw.githubusercontent.com/MoaidHathot/Masrah/main/examples/Soundings/tour.gif)
 
-**[Soundings](https://github.com/MoaidHathot/Masrah/tree/v0.5.0-alpha.5/examples/Soundings)** is Masrah's flagship demo. Follow a pair of orcas through the kelp, click a floatplane to open its illustrated field guide, or bring in a Seattle rain shower. Stay in **Flight** at night to watch the aurora reflect on the water as orcas breach at different distances. Press **X** to see which cells changed, then **Space** to freeze the scene and watch the delta fall to zero bytes.
+**[Soundings](https://github.com/MoaidHathot/Masrah/tree/v0.6.0-alpha.1/examples/Soundings)** is Masrah's flagship demo. Follow a pair of orcas through the kelp, click a floatplane to open its illustrated field guide, or bring in a Seattle rain shower. Stay in **Flight** at night to watch the aurora reflect on the water as orcas breach at different distances. Press **X** to see which cells changed, then **Space** to freeze the scene and watch the delta fall to zero bytes.
 
 Masrah is a .NET 10 library for interactive terminal applications, procedural graphics and animation. Start with a widget, mix in a pixel shader, or take control of the cell buffer. The core has no external runtime package dependencies.
 
 ## Run the playground
 
-With the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or newer, run the [Playground](https://www.nuget.org/packages/Masrah.Playground/0.5.0-alpha.5) directly from NuGet. Soundings starts at a target of 60 FPS. Try a truecolor terminal at 120×40 or larger.
+With the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or newer, run the [Playground](https://www.nuget.org/packages/Masrah.Playground/0.6.0-alpha.1) directly from NuGet. Soundings starts at a target of 60 FPS. Try a truecolor terminal at 120×40 or larger.
 
 ```sh
-dnx Masrah.Playground@0.5.0-alpha.5
-dnx Masrah.Playground@0.5.0-alpha.5 -- soundings --view flight --night
-dnx Masrah.Playground@0.5.0-alpha.5 -- soundings --view waterline --night --rain
-dnx Masrah.Playground@0.5.0-alpha.5 -- acre --view port --detail auto --fps 30
+dnx Masrah.Playground@0.6.0-alpha.1
+dnx Masrah.Playground@0.6.0-alpha.1 -- desk
+dnx Masrah.Playground@0.6.0-alpha.1 -- soundings --view flight --night
+dnx Masrah.Playground@0.6.0-alpha.1 -- soundings --view waterline --night --rain
+dnx Masrah.Playground@0.6.0-alpha.1 -- acre --view port --detail auto --fps 30
 ```
 
 Try `-- --list` for all exhibits or `-- train` for Midnight Express. From a checkout:
@@ -36,7 +37,7 @@ dotnet run --project src/Masrah.Playground -c Release -- soundings --view flight
 | **X / F** | Spotlight: changed-cell heat map / byte counters |
 | **Space** | Pause or resume animation |
 | **1 / 2 / 3 / T** | Soundings: Flight, Waterline, Dive or toggle the automatic tour |
-| **F9** | [Artwork detail](https://github.com/MoaidHathot/Masrah/blob/v0.5.0-alpha.5/docs/Playground.md#adaptive-artwork) in 20 scenes. Use **− / +** to step through levels, **A** for Auto, **H** for maximum detail or cells, then **Enter** to close. |
+| **F9** | [Artwork detail](https://github.com/MoaidHathot/Masrah/blob/v0.6.0-alpha.1/docs/Playground.md#adaptive-artwork) in 20 scenes. Use **− / +** to step through levels, **A** for Auto, **H** for maximum detail or cells, then **Enter** to close. |
 | **N / R** | Soundings: moving aurora / wind-driven rain |
 | **G / C / S** | Soundings: field guide / commands / sonar pulse |
 | **P** | Soundings: compare parallel and ordered underwater lighting |
@@ -50,7 +51,7 @@ Use `--no-motion`, `--no-mouse`, `--ascii`, `--image blocks`, `--fps 24` or `--c
 In a .NET 10 or newer console app, add the core library:
 
 ```sh
-dotnet add package Masrah --version 0.5.0-alpha.5
+dotnet add package Masrah --version 0.6.0-alpha.1
 ```
 
 For local development you can also reference `src/Masrah/Masrah.csproj` directly. All of the examples below use public APIs.
@@ -107,11 +108,11 @@ var result = await Form.Create("Watch a video")
 if (result is not null) Console.WriteLine(result.Text("url"));
 ```
 
-To mix controls into a scene, keep the instances and call `f.Center(form)` or `f.Widget(control, area)`. See the [controls guide](https://github.com/MoaidHathot/Masrah/blob/v0.5.0-alpha.5/docs/Controls.md) for two-way binding, async validation, overlays, virtual lists and custom input handling. Run the exhibits from NuGet or the standalone prompt from a clone:
+To mix controls into a scene, keep the instances and call `f.Center(form)` or `f.Widget(control, area)`. See the [controls guide](https://github.com/MoaidHathot/Masrah/blob/v0.6.0-alpha.1/docs/Controls.md) for two-way binding, async validation, overlays, virtual lists and custom input handling. Run the exhibits from NuGet or the standalone prompt from a clone:
 
 ```sh
-dnx Masrah.Playground@0.5.0-alpha.5 -- forms
-dnx Masrah.Playground@0.5.0-alpha.5 -- station
+dnx Masrah.Playground@0.6.0-alpha.1 -- forms
+dnx Masrah.Playground@0.6.0-alpha.1 -- station
 dotnet run --project examples/Prompt -c Release
 ```
 
@@ -159,9 +160,9 @@ Register your screens with `Stage.Create().AddScene<Start>().AddScene<Results>()
 
 Native images are negotiated at runtime, including in Windows Terminal 1.22+. Stable Sixel placements survive animation without retransmission. Block, Braille, half-block and ASCII modes work with ordinary fonts. A terminal that cannot report native image support gets character art.
 
-Opt into [adaptive artwork](https://github.com/MoaidHathot/Masrah/blob/v0.5.0-alpha.5/docs/Architecture.md#adaptive-artwork) with `Stage.Create().WithAdaptiveQuality()`. Standard pixel and shader callbacks follow the live frame budget. Use `frame.Artwork(area, draw)` to give an individual canvas region the same treatment. See the [gallery comparison](https://github.com/MoaidHathot/Masrah/blob/v0.5.0-alpha.5/docs/Playground.md#adaptive-artwork).
+Opt into [adaptive artwork](https://github.com/MoaidHathot/Masrah/blob/v0.6.0-alpha.1/docs/Architecture.md#adaptive-artwork) with `Stage.Create().WithAdaptiveQuality()`. Standard pixel and shader callbacks follow the live frame budget. Use `frame.Artwork(area, draw)` to give an individual canvas region the same treatment. See the [gallery comparison](https://github.com/MoaidHathot/Masrah/blob/v0.6.0-alpha.1/docs/Playground.md#adaptive-artwork).
 
-For a [custom rendering loop](https://github.com/MoaidHathot/Masrah/blob/v0.5.0-alpha.5/docs/ConsumerMigration.md), `Terminal.ActiveImageProtocol` reports the selected transport or `null` for cells. Set `DisplayOptions.AutomaticImages` to restrict negotiation. `Ascii` is strict by default; add `AsciiDecorationsOnly = true` for ASCII art with Unicode document text.
+For a [custom rendering loop](https://github.com/MoaidHathot/Masrah/blob/v0.6.0-alpha.1/docs/ConsumerMigration.md), `Terminal.ActiveImageProtocol` reports the selected transport or `null` for cells. Set `DisplayOptions.AutomaticImages` to restrict negotiation. `Ascii` is strict by default; add `AsciiDecorationsOnly = true` for ASCII art with Unicode document text.
 
 Use `RgbImage.FromSurface(surface)` to capture a procedural drawing at its original sample resolution. For a console report after fullscreen mode, `new AnsiText(display, Console.IsOutputRedirected).Style("Ready", Rgb.Cyan, CellStyle.Bold)` respects the final terminal capabilities and emits plain text when redirected.
 
@@ -210,16 +211,16 @@ Click a mirror or use the arrow keys and `Space`. Press `H` for a hint, `U` to u
 **[Interactive documentation](https://moaidhathot.github.io/Masrah/)** · Explore high-DPI Soundings, Lanterns of Acre and Prism Relay. Change the theme, resize a component, or edit and run the example C# in your browser. See [Applications and diagnostics](docs/Applications.md).
 
 ```sh
-dnx Masrah.Pulse@0.5.0-alpha.5
-dnx Masrah.DevTools@0.5.0-alpha.5 -- forms --split
+dnx Masrah.Pulse@0.6.0-alpha.1
+dnx Masrah.DevTools@0.6.0-alpha.1 -- forms --split
 ```
 
-The published Playground has **32 exhibits**, including the [Folio reader](https://github.com/MoaidHathot/Masrah/blob/v0.5.0-alpha.5/docs/Markdown.md). The development checkout adds [Field Desk and Media Lab](docs/Content.md). Inspect a semantic UI, check terminal capabilities or explore a 3D mesh:
+The Playground has **33 exhibits**, including the [Folio reader](https://github.com/MoaidHathot/Masrah/blob/v0.6.0-alpha.1/docs/Markdown.md) and [Field Desk](https://github.com/MoaidHathot/Masrah/blob/v0.6.0-alpha.1/docs/Content.md). Inspect a semantic UI, check terminal capabilities or explore a 3D mesh:
 
 ```sh
-dnx Masrah.Playground@0.5.0-alpha.5 -- patchwork --tree
-dnx Masrah.Playground@0.5.0-alpha.5 -- doctor --keyboard
-dnx Masrah.Playground@0.5.0-alpha.5 -- turntable
+dnx Masrah.Playground@0.6.0-alpha.1 -- patchwork --tree
+dnx Masrah.Playground@0.6.0-alpha.1 -- doctor --keyboard
+dnx Masrah.Playground@0.6.0-alpha.1 -- turntable
 ```
 
 ![Turntable: interactive 3D mesh inspector](docs/turntable.png)
@@ -250,8 +251,8 @@ See [semantic testing and automation](docs/SemanticTools.md), [declarative apps,
 ![Patchwork review desk](examples/Patchwork/desk.png)
 
 ```sh
-dnx Masrah.Playground@0.5.0-alpha.5 -- patchwork --repo .
-dnx Masrah.Playground@0.5.0-alpha.5 -- patchwork
+dnx Masrah.Playground@0.6.0-alpha.1 -- patchwork --repo .
+dnx Masrah.Playground@0.6.0-alpha.1 -- patchwork
 ```
 
 Press `/` to search, `F` to jump to a file, `A` to annotate, Space to mark reviewed, `E` to export or `?` for the keyboard guide. [Watch a real keyboard session](examples/Patchwork/review.gif).
@@ -261,10 +262,10 @@ Press `/` to search, `F` to jump to a file, `A` to annotate, Space to mark revie
 Try the interactive showcases:
 
 ```sh
-dnx Masrah.Playground@0.5.0-alpha.5 -- lumina
-dnx Masrah.Playground@0.5.0-alpha.5 -- atelier
-dnx Masrah.Playground@0.5.0-alpha.5 -- skyport
-dnx Masrah.Playground@0.5.0-alpha.5 -- studio
+dnx Masrah.Playground@0.6.0-alpha.1 -- lumina
+dnx Masrah.Playground@0.6.0-alpha.1 -- atelier
+dnx Masrah.Playground@0.6.0-alpha.1 -- skyport
+dnx Masrah.Playground@0.6.0-alpha.1 -- studio
 ```
 
 | [Lumina · unified commands](src/Masrah.Playground/Demos/Lumina.cs) | [Nightfall Atelier · controls](src/Masrah.Playground/Demos/Atelier.cs) | [Skyport · workspaces](src/Masrah.Playground/Demos/Skyport.cs) |
@@ -297,61 +298,46 @@ Also try `observatory` (5,000 selectable stars), `afterglow` (synthesized spectr
 Try the embedded Gallery or open a local document. Press **/** to search, **V** for colored source, **i** for [live editing](docs/Markdown.md#editing-a-local-document), **w** to toggle reading width, or **v** to inspect an image. The [responsive gallery](docs/Markdown.md#wide-terminals) fills a wide pane and stacks in a narrow one.
 
 ```sh
-dnx Masrah.Playground@0.5.0-alpha.5 -- markdown
-dnx Masrah.Playground@0.5.0-alpha.5 -- markdown --document README.md
+dnx Masrah.Playground@0.6.0-alpha.1 -- markdown
+dnx Masrah.Playground@0.6.0-alpha.1 -- markdown --document README.md
 ```
 
-The optional [Masrah.Markdown](https://www.nuget.org/packages/Masrah.Markdown/0.5.0-alpha.5) package adds a Markdig-backed reader to your own app. For text highlighting, diagrams, animated media and typeset equations, see the [readmd integration and measurements](https://github.com/MoaidHathot/Masrah/blob/v0.5.0-alpha.5/docs/Markdown.md).
+The optional [Masrah.Markdown](https://www.nuget.org/packages/Masrah.Markdown/0.6.0-alpha.1) package adds a Markdig-backed reader to your own app. For text highlighting, diagrams, animated media and typeset equations, see the [readmd integration and measurements](https://github.com/MoaidHathot/Masrah/blob/v0.6.0-alpha.1/docs/Markdown.md).
 
-![Folio showing two native screenshots inside a Markdown table](https://raw.githubusercontent.com/MoaidHathot/Masrah/v0.5.0-alpha.5/docs/folio.png)
+![Folio showing two native screenshots inside a Markdown table](https://raw.githubusercontent.com/MoaidHathot/Masrah/v0.6.0-alpha.1/docs/folio.png)
 
-## Content controls · development checkout
+## Field Desk and content controls
 
 Try a 10,000-record logbook with a live widget, switch to a side-by-side diff, watch streamed messages, run a host-defined notebook cell or edit the source. **F3–F7** switch tabs. **F12** explains repaint costs.
 
 ```sh
-dotnet run -c Release --project src/Masrah.Playground -- desk
-dotnet run -c Release --project examples/MediaLab
-dotnet run -c Release --project tools/DevTools -- compatibility
+dnx Masrah.Playground@0.6.0-alpha.1 -- desk
+dnx Masrah.DevTools@0.6.0-alpha.1 -- compatibility
+dotnet run -c Release --project examples/MediaLab  # from the checkout
 ```
 
-[API guide, protocol notes, benchmarks and verification](docs/Content.md)
+[API guide, protocol notes, benchmarks and verification](https://github.com/MoaidHathot/Masrah/blob/v0.6.0-alpha.1/docs/Content.md)
 
 ## Packages
 
-| Package | Purpose |
+Start with `Masrah` for terminal UI, layout, animation, scene management and graphics. The core has no runtime package dependencies. Add only the features you use. Upgrading from 0.5? See the [package migration table](https://github.com/MoaidHathot/Masrah/blob/v0.6.0-alpha.1/docs/ConsumerMigration.md#package-changes-in-060-alpha1).
+
+| I want to… | Add |
 | --- | --- |
-| `Masrah` | Terminal driver, UTF-8 diff writer, graphics, animation, layouts, widgets, scenes and Spotlight |
-| `Masrah.Imaging.Stb` | Optional raster decoding via StbImageSharp |
-| `Masrah.Testing` | Headless frame, input and clock harness; test-framework independent |
-| `Masrah.Playground` | DNX / .NET tool, command `masrah`; includes the C# source for every exhibit |
-| [`Masrah.Workspaces`](docs/Workspaces.md) | Dock layouts, flex/grid, split panes, editors, property grids and data tools |
-| [`Masrah.Creative`](docs/Creative.md) | Particle pools, effects, animation clips, spectrum analysis, presentations and cues |
-| [`Masrah.ThreeD`](docs/Creative.md#3d) | Software triangle renderer, picking and mesh readers |
-| [`Masrah.Export`](docs/Creative.md#export) | Animated GIF, SVG, self-contained HTML, rasterization and asciicast v2 |
-| [`Masrah.Globalization`](docs/Workspaces.md#text-and-accessibility) | Optional system ICU adapter for visual-order text and Arabic shaping |
-| [`Masrah.Markdown`](docs/Markdown.md) | Markdig document reader, responsive tables, visual text mapping, image slots, selection and editing |
-| [`Masrah.Documents`](docs/Content.md) | Development: editor, language service bridge, diff, chat and notebook controls |
-| [`Masrah.Media`](docs/Content.md) | Development: Skia, HarfBuzz, animation, SVG, diagrams, mathematical labels and PDF |
-| [`Masrah.Clipboard`](docs/Content.md) | Development: explicit native clipboard operations, local providers and OSC 52 |
-| [`Masrah.Templates`](docs/Development.md#starter-projects) | Six `dotnet new` projects with a headless self-test |
+| Build a dashboard or a dockable application | `Masrah.Workspaces` for panes and tools; `Masrah.Charts` for charts and maps |
+| Manage state, updates, effects, undo and replay | `Masrah.State` for Elm-style applications and reactive values |
+| Read or edit documents, show diffs, chat or notebooks | `Masrah.Markdown` including the `Masrah.Documents` controls |
+| Lay out mixed-direction text and shape Arabic | `Masrah.Globalization` (system ICU) |
+| Decode images without native graphics dependencies | `Masrah.Imaging.Stb` |
+| Use Skia, HarfBuzz, animated media, SVG, PDF or diagrams | `Masrah.Media` (optional native dependencies and local tool integrations) |
+| Animate, present or export GIF, SVG, HTML and asciicast | `Masrah.Creative` including the `Masrah.Export` namespace |
+| Render, inspect and pick 3D meshes | `Masrah.ThreeD` |
+| Host a stage or use native clipboard providers | `Masrah.Hosting` for console, browser, headless, stream, remote and clipboard APIs |
+| Integrate the Microsoft Generic Host | `Masrah.Extensions.Hosting` for DI, configuration, localization and shutdown |
+| Test or automate a dedicated application instance | `Masrah.Testing` including `Masrah.Automation`; add `Masrah.Mcp` for the local stdio server |
+| Check C# code at build time | `Masrah.Analyzers` |
 
-Runtime and developer packages:
-
-| Package | Purpose |
-| --- | --- |
-| `Masrah.Elm` | Typed models, reducers, cancellable effects, history and verified message traces |
-| `Masrah.Hosting` | Console, headless, browser, stream and remote drivers |
-| `Masrah.Automation` | Policy-controlled interaction with a dedicated application instance |
-| `Masrah.Mcp` | Local stdio MCP server using the official .NET SDK |
-| `Masrah.Analyzers` | Roslyn diagnostics and code fixes for C# applications |
-| `Masrah.Reactive` | Observable and computed values, batched updates and bounded undo |
-| `Masrah.Extensions.Hosting` | Generic Host, configuration, DI, localization and shutdown |
-| `Masrah.Charts` | Time series, market data, heatmaps, network graphs and offline maps |
-| `Masrah.Pulse` | `pulse` tool: local .NET runtime monitoring, recording and OpenTelemetry |
-| `Masrah.DevTools` | `masrah-devtools` tool: inspect live applications, profile and compare replays |
-
-The rendering libraries share `Frame`, `Canvas` and `PixelSurface`. The development-only MCP package builds on Automation and Testing. The compiler package has no application runtime dependency. See the [engineering log](docs/Evolution.md) for tradeoffs and measurements.
+`Masrah.Templates` supplies six `dotnet new` starters. `Masrah.Playground`, `Masrah.Pulse` and `Masrah.DevTools` are standalone .NET tools. See the [engineering log](docs/Evolution.md) for measurements.
 
 ## Test without a console
 

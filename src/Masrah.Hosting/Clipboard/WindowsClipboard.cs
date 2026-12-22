@@ -60,15 +60,16 @@ internal static class WindowsClipboard
         }
         finally { CloseClipboard(); }
         if (bytes == null) return new();
-        if (type == Unicode)
-        {
-            int n = 0;
-            while (n + 1 < bytes.Length && (bytes[n] != 0 || bytes[n + 1] != 0)) n += 2;
-            return new(Encoding.Unicode.GetString(bytes, 0, n));
-        }
+        if (type == Unicode) return new(DecodeText(bytes));
         if (type is Dib or DibV5) return ClipboardContent.FromImage(Bitmap(bytes));
         if (!ClipboardService.HasSignature(bytes)) throw new InvalidDataException("Invalid PNG clipboard data.");
         return new(Png: bytes);
+    }
+    internal static string DecodeText(ReadOnlySpan<byte> bytes)
+    {
+        int n = 0;
+        while (n + 1 < bytes.Length && (bytes[n] != 0 || bytes[n + 1] != 0)) n += 2;
+        return Encoding.Unicode.GetString(bytes[..n]);
     }
     internal static RgbImage Bitmap(ReadOnlySpan<byte> data)
     {
@@ -77,7 +78,8 @@ internal static class WindowsClipboard
         if (data.Length < 40) throw Invalid();
         int header = Int(data, 0), w = Int(data, 4), signed = Int(data, 8), mode = Int(data, 16), colors = Int(data, 32);
         if (header is not (40 or 52 or 56 or 108 or 124) || header > data.Length || signed == int.MinValue ||
-            w < 1 || signed == 0 || (long)w * Math.Abs(signed) > 32_000_000 || colors is < 0 or > 256 || mode is not (0 or 3)) throw Invalid();
+            w is < 1 or > 32768 || signed == 0 || Math.Abs(signed) > 32768 || (long)w * Math.Abs(signed) > 32_000_000 ||
+            colors is < 0 or > 256 || mode is not (0 or 3)) throw Invalid();
         int height = Math.Abs(signed), bits = BinaryPrimitives.ReadUInt16LittleEndian(data[14..]);
         if (BinaryPrimitives.ReadUInt16LittleEndian(data[12..]) != 1 || bits is not (24 or 32)) throw Invalid();
         if (mode == 3 && (bits != 32 || data.Length < 52 || Int(data, 40) != 0xff0000 || Int(data, 44) != 0xff00 || Int(data, 48) != 255)) throw Invalid();

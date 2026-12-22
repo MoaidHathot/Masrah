@@ -1,6 +1,6 @@
 # Content controls and engine experiments
 
-This page describes the development checkout. `Masrah` still has no runtime package dependencies. The source editor uses Masrah.Markdown, while the three new optional assemblies keep desktop APIs and native codecs out of the core.
+In `0.6.0-alpha.1`, `Masrah.Markdown` includes the document and editing controls, `Masrah.Hosting` includes the clipboard providers and `Masrah.Media` supplies the native codecs. `Masrah` itself still has no runtime package dependencies.
 
 ## Try it
 
@@ -55,7 +55,7 @@ await Stage.Create().WithMouse().Draw(f => f.Widget(view, f.Bounds)).RunAsync();
 
 `TextBuffer` uses immutable AVL pieces and an indexed newline count. `Snapshot` is safe to retain on a worker. `Text` materializes the entire revision and should be reserved for an actual parse, export or save. Use `Length`, `Revision`, `GetLine` or `GetText` on the hot path. `Apply` expects sorted disjoint edits in original snapshot coordinates and creates a single undo unit. `Changed` supplies a range and a mapping for other views. `DocumentCursor` and `MarkdownEditor` can share a buffer. Dispose attached views. The existing short `TextField` stays compact. The editor caches fence state, and invalidates the suffix on changes. Folio defers serialization of large live drafts during rapid typing.
 
-`Masrah.Documents` adds:
+Add the `Masrah.Markdown` package and import the `Masrah.Documents` namespace for:
 
 - `CodeEditor`: wrap-aware movement, gutter, guides, minimap, selection, Alt+click additional insertion points, grouped replace, Ctrl+F find, Ctrl+R replace in the prompt, folding, highlighting, diagnostics, completion and read-only viewing. Use `ILanguageService` or `LanguageServer` on an initialized `ILspTransport`. The LSP adapter uses full synchronization, UTF-16 positions, optional pull diagnostics and folding ranges, and plain text completions. The host owns JSON-RPC transport, initialization, authorization and shutdown. The widget ignores stale responses.
 - `DiffView`: patience anchors, bounded exact subsequence matching inside gaps, replacement hunks for very large ambiguous gaps. Side-by-side panes share row positions. Space toggles unified mode. `Diff.ChangedRange` expands changes to whole graphemes.
@@ -78,7 +78,7 @@ dotnet run -c Release --project examples/MediaLab -- --diagram d2 diagram.d2
 
 `PdfDocument` uses pdfinfo, pdftoppm and pdftotext. `PdfViewer` page navigation uses PgUp/PgDn and n/p. Page renders are bounded and canceled on navigation. The source document is read once, up to 128 MiB. `--diagram` also accepts `dot` or `mermaid` when the corresponding executable is available. A custom provider can supply Node and the path to its CLI script.
 
-`Masrah.Clipboard` exposes `IClipboard`, `ClipboardService.ReadAsync`, `WriteAsync` and `TerminalCopy`. It supports text, PNG and file lists via Windows clipboard formats, macOS utilities or Wayland/X11 helpers. Availability depends on the host. A forwarded key and a bracketed `PasteInput` are different: insert supplied text directly. Use the local clipboard only in response to an explicit command. On SSH, OSC 52 requests text copy from the client terminal; it does not read the client clipboard. The application owns storage policy.
+The `Masrah.Hosting` package includes the `Masrah.Clipboard` namespace with `IClipboard`, `ClipboardService.ReadAsync`, `WriteAsync` and `TerminalCopy`. It supports text, PNG and file lists via Windows clipboard formats, macOS utilities or Wayland/X11 helpers. Availability depends on the host. A forwarded key and a bracketed `PasteInput` are different: insert supplied text directly. Use the local clipboard only in response to an explicit command. On SSH, OSC 52 requests text copy from the client terminal; it does not read the client clipboard. The application owns storage policy.
 
 ## Verification and review
 

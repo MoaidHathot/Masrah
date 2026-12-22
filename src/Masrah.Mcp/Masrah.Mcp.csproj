@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><Description>Local stdio Model Context Protocol tools for a dedicated Masrah development session.</Description></PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../Masrah.Automation/Masrah.Automation.csproj" />
+    <ProjectReference Include="../Masrah.Testing/Masrah.Testing.csproj" />
     <PackageReference Include="ModelContextProtocol.Core" Version="2.4.1" />
   </ItemGroup>
 </Project>

@@ -8,12 +8,10 @@
   <ItemGroup>
     <ProjectReference Include="../Masrah/Masrah.csproj" />
     <ProjectReference Include="../Masrah.Markdown/Masrah.Markdown.csproj" />
-    <ProjectReference Include="../Masrah.Documents/Masrah.Documents.csproj" />
-    <ProjectReference Include="../Masrah.Clipboard/Masrah.Clipboard.csproj" />
+    <ProjectReference Include="../Masrah.Hosting/Masrah.Hosting.csproj" />
     <ProjectReference Include="../Masrah.Workspaces/Masrah.Workspaces.csproj" />
     <ProjectReference Include="../Masrah.Creative/Masrah.Creative.csproj" />
     <ProjectReference Include="../Masrah.ThreeD/Masrah.ThreeD.csproj" />
-    <ProjectReference Include="../Masrah.Export/Masrah.Export.csproj" />
     <ProjectReference Include="../Masrah.Imaging.Stb/Masrah.Imaging.Stb.csproj" />
     <ProjectReference Include="../Masrah.Testing/Masrah.Testing.csproj" />
     <Compile Include="../../examples/NightTrain/City.cs" Link="Demos/City.cs" />

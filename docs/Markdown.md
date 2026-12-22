@@ -4,7 +4,7 @@
 
 From this checkout, run `dotnet run -c Release --project src/Masrah.Playground -- markdown` to read the offline Gallery. Use `--document docs/Reader.md` to open a [sample file](Reader.md) instead. Press `/` to find text, `n` or `N` to change match, `V` to view source and `T` to switch theme. Drag to select and press `y` for an OSC 52 copy request. A click on a picture opens the full-screen view; Esc closes it. Folio resolves bounded local raster files below the document directory. It displays external targets instead of opening them.
 
-For the complete reader, run `dnx readmd@0.10.0-preview.1 -- --masrah --offline --background solid docs/Reader.md` or use the companion readmd checkout with the Masrah adapter. From the **Masrah** root in PowerShell:
+For the complete reader, run `dnx readmd@0.10.0-preview.2 -- --masrah --offline --background solid docs/Reader.md` or use the companion readmd checkout with the Masrah adapter. From the **Masrah** root in PowerShell:
 
 ```powershell
 $masrah = (Get-Location).Path
@@ -71,7 +71,7 @@ With the page capped at 160, resizing the window between 270 and 271 columns now
 
 ## Use the control
 
-Run `dotnet add package Masrah.Markdown --version 0.5.0-alpha.5` or reference `src/Masrah.Markdown/Masrah.Markdown.csproj`. This optional assembly references Markdig, Masrah and Masrah.Globalization. `MarkdownView` remains available in the dependency-free core.
+Run `dotnet add package Masrah.Markdown --version 0.6.0-alpha.1` or reference `src/Masrah.Markdown/Masrah.Markdown.csproj`. This optional assembly includes `Masrah.Documents` and references Markdig, Masrah and Masrah.Globalization. `MarkdownView` remains available in the dependency-free core.
 
 ```csharp
 using Masrah;

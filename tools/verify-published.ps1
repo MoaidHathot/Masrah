@@ -9,7 +9,9 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $packages = Join-Path $root 'artifacts/packages'
 $pending = [Collections.Generic.HashSet[string]]::new([string[]](Get-Content (Join-Path $PSScriptRoot 'package-ids.txt')))
-$deadline = [DateTime]::UtcNow.AddMinutes(18)
+# The previous release took 53 minutes from HTTP 201 to the last indexed archive.
+$deadline = [DateTime]::UtcNow.AddMinutes(85)
+$interval = 20
 
 function Read-Contents([string] $Path) {
     $archive = [IO.Compression.ZipFile]::OpenRead($Path)
@@ -43,7 +45,7 @@ while ($pending.Count -and [DateTime]::UtcNow -lt $deadline) {
                 $url = "https://api.nuget.org/v3-flatcontainer/$key/$v/$key.$v.nupkg"
                 try {
                     $response = Invoke-WebRequest -Uri $url -TimeoutSec 20 -OutFile $remote -PassThru -SkipHttpErrorCheck
-                } catch [System.Net.Http.HttpRequestException] {
+                } catch [System.Net.Http.HttpRequestException], [System.OperationCanceledException] {
                     Write-Warning "Waiting for $name to be reachable."
                     continue
                 }
@@ -58,6 +60,10 @@ while ($pending.Count -and [DateTime]::UtcNow -lt $deadline) {
             if (!$CompareLocalFeed) { Remove-Item -LiteralPath $remote -Force -ErrorAction SilentlyContinue }
         }
     }
-    if ($pending.Count) { Start-Sleep -Seconds 20 }
+    if ($pending.Count) {
+        Write-Host "Awaiting $($pending.Count) package(s) on NuGet.org; rechecking in $interval seconds."
+        Start-Sleep -Seconds $interval
+        $interval = [Math]::Min(60, $interval * 2)
+    }
 }
 if ($pending.Count) { throw "Not indexed within the verification window: $($pending -join ', ')" }

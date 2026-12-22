@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><Description>Deterministic particle emitters, composable effects, spectrum analysis, cue sheets and interactive presentations for Masrah.</Description></PropertyGroup>
+  <PropertyGroup><Description>Masrah particle emitters, effects, spectrum analysis, cue sheets and interactive presentations with GIF, SVG, PNG, HTML and asciicast export.</Description></PropertyGroup>
   <ItemGroup><ProjectReference Include="../Masrah/Masrah.csproj" /></ItemGroup>
 </Project>

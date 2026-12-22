@@ -17,7 +17,7 @@ Sign in as the NuGet user that will publish the packages. Open **Trusted Publish
 | Scope | Push new packages **and** package versions |
 | Package glob | `Masrah*` |
 
-Before the first release of a new ID check ownership, available names and the Trusted Publishing policy. If NuGet offers a temporary activation window, make the first release during that window or reactivate the policy before releasing. Keep the archive count and both explicit allowlists in `release.yml` in sync with `tools/package-ids.txt`. See [NuGet's Trusted Publishing guide](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing).
+Before the first release of a new ID check ownership, available names and the Trusted Publishing policy. If NuGet offers a temporary activation window, make the first release during that window or reactivate the policy before releasing. Keep the archive count and `PACKAGE_IDS` allowlist in `release.yml` in sync with `tools/package-ids.txt`. See [NuGet's Trusted Publishing guide](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing).
 
 ## GitHub configuration
 
@@ -29,7 +29,7 @@ The publish job declares `environment: nuget.org`. To require manual approval, c
 2. Merge the reviewed commit into `main`; check that CI passes. From that commit, verify the version, build and test the packages locally:
 
    ```powershell
-   ./tools/release-version.ps1 -Tag v0.5.0-alpha.5
+   ./tools/release-version.ps1 -Tag v0.6.0-alpha.1
    ./tools/pack.ps1
    ./tools/smoke-test.ps1
    ```
@@ -37,11 +37,11 @@ The publish job declares `environment: nuget.org`. To require manual approval, c
 3. When ready to publish, tag that commit and push only the tag:
 
    ```sh
-   git tag -a v0.5.0-alpha.5 -m "Masrah 0.5.0-alpha.5"
-   git push origin v0.5.0-alpha.5
+   git tag -a v0.6.0-alpha.1 -m "Masrah 0.6.0-alpha.1"
+   git push origin v0.6.0-alpha.1
    ```
 
 4. Watch **Actions → Release**. The workflow checks the originating repository's immutable ID, tag, declared version and `main` ancestry. It calls CI, which packs once, runs the suite and terminal checks, and installs the exact archives on Windows, Ubuntu and macOS. Only the isolated publish job can request an OIDC identity. It downloads that artifact, validates the expected filenames, runs `NuGet/login` and immediately uses the short-lived key to push the packages, core first. No rebuild or checkout is performed by that job.
 5. A separate read-only job waits for NuGet indexing and compares each public archive to the tested artifact, excluding NuGet's repository signature. A final job creates the GitHub release, marking suffixed versions as prereleases.
 
-If indexing is slow, retry the failed confirmation job or run `./tools/verify-published.ps1 -Version 0.5.0-alpha.5` against the downloaded CI archives in `artifacts/packages`. Push retries skip duplicates, but a mismatch in published files fails confirmation. For a corrected package, use a new version and tag. If login or publishing fails, check the repository, filename, environment, username, scope and policy activation on NuGet.org.
+If indexing is slow, retry the failed confirmation job or run `./tools/verify-published.ps1 -Version 0.6.0-alpha.1` against the downloaded CI archives in `artifacts/packages`. Push retries skip duplicates, but a mismatch in published files fails confirmation. For a corrected package, use a new version and tag. If login or publishing fails, check the repository, filename, environment, username, scope and policy activation on NuGet.org.

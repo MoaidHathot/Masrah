@@ -1,4 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><Description>Portable PNG, animated GIF, SVG, self-contained HTML and asciicast v2 export for Masrah.</Description></PropertyGroup>
-  <ItemGroup><ProjectReference Include="../Masrah/Masrah.csproj" /></ItemGroup>
-</Project>

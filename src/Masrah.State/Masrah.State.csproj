@@ -1,9 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Description>Explicit local clipboard and terminal copy adapters for Masrah.</Description>
+    <Description>Typed Elm-style models and updates, cancellable effects, replay, reactive values, batching and history for Masrah applications.</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Masrah/Masrah.csproj" />
-    <InternalsVisibleTo Include="Masrah.Tests" />
   </ItemGroup>
 </Project>
