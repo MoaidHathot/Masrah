@@ -66,6 +66,8 @@ For retained painters use `var layer = frame.Artwork(area)`. Draw into `layer.Su
 
 Artwork leaves holes for text, including wide labels and selection marks, painted over it later in the same frame. Unchanged visible pieces keep their identity. Very fragmented overlays use a cell fallback. Keep regular `Frame.Image` placements and their explicit `Occlude` behavior for photographs, icons and other static images.
 
+For an opaque side panel, call `canvas.FinishArtwork(visible)` after the scene and its labels, then paint the panel outside `visible`. The argument is the remaining cell rectangle. The renderer crops the original samples, keeping the camera, sample density and palette of the full scene. The Playground uses this for **F2**.
+
 **Custom terminal loops:** retain one `ArtworkQuality` per output and one `ArtworkLayer` per drawing region. On the owner thread, after polling and clearing the canvas, use the active protocol and measured cell geometry:
 
 ```csharp
@@ -111,7 +113,7 @@ The controller steps down after repeated deadline misses, waits for sustained sp
 
 The grid uses `ImageFit.FastStretch`. Sixel expands runs and row masks without allocating a destination bitmap. At 2× and 4× horizontal enlargement it limits the palette to 128 and 64 colors respectively, reducing the number of planes to send. Kitty and iTerm2 can scale the smaller source in the terminal. Software rendering uses nearest neighbors. See [ArtworkLayer](../src/Masrah/Rendering/ArtworkLayer.cs) for the bounded presentation path.
 
-For animated Sixel tiles, keep the same grid across frames. Once a tile uses the full color budget, the writer reuses its palette so moving objects don't recolor stationary gradients. It checks up to 1,024 fixed sample positions against the original color error and fits a new palette when the light or scene changes enough. Fragments around captions share the same source and history. A new grid starts a fresh history.
+For animated Sixel tiles, keep the same grid across frames. The artwork background occupies the same reserved color register on every tile. Colors already represented in a tile's palette take precedence over nearby shades in other bins. Once a tile uses the full color budget, the writer reuses its palette so moving objects don't recolor stationary gradients. It checks up to 1,024 fixed sample positions against the original color error and fits a new palette when the light or scene changes enough. Fragments around captions share the same source and history. A new grid starts a fresh history.
 
 ## Transport and diagnostics
 

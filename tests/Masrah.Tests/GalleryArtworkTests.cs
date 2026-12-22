@@ -82,7 +82,13 @@ public sealed class GalleryArtworkTests
         foreach (var key in new[] { ConsoleKey.F1, ConsoleKey.F2 })
         {
             ui.Key(key);
-            Assert.Empty(ui.Canvas.Images);
+            if (key == ConsoleKey.F1) Assert.Empty(ui.Canvas.Images);
+            else
+            {
+                Assert.NotEmpty(ui.Canvas.Images);
+                Assert.Equal(Quality.Low, ui.Stage.Quality.Level);
+                Assert.All(ui.Canvas.Images, tile => Assert.True(tile.Bounds.Right <= 48));
+            }
             ui.Key(ConsoleKey.Escape);
             Assert.NotEmpty(ui.Canvas.Images);
         }
@@ -91,5 +97,42 @@ public sealed class GalleryArtworkTests
         ui.ExpectScene<Aquarium>();
         Assert.Equal(Quality.Low, ui.Stage.Quality.Level);
         Assert.NotEmpty(ui.Canvas.Images);
+    }
+
+    [Fact]
+    public void AcreSourceCropsTheOriginalCameraAndScrollingReusesTheExposedView()
+    {
+        var stage = new Gallery().Create(Options.Parse(["acre", "--view", "port", "--no-motion", "--detail", "high", "--cell-size", "9x21"]));
+        var ui = StageTest.Create(stage).WithSize(269, 70);
+        ui.NativeImages = true;
+        ui.Writer.ImagePixels = new(9, 21);
+        var original = ui.Canvas.Images.Single(i => i.Contains(30, 10));
+        ui.Key(ConsoleKey.F2);
+        ui.ExpectVisible("Acre.cs");
+        ui.ExpectVisible("MANUAL HIGH");
+        Assert.Empty(ui.Canvas.Hotspots);
+        var exposed = Assert.Single(ui.Canvas.Images);
+        Assert.Equal(new Rect(0, 0, 169, 68), exposed.Bounds);
+        Assert.Equal((169 * 6, 68 * 14), (exposed.Image.Width, exposed.Image.Height));
+        for (int row = original.Y * 14; row < exposed.Image.Height; row++)
+        {
+            int offset = (row - original.Y * 14) * original.Image.Width * 3;
+            int stride = exposed.Image.Width * 3;
+            Assert.True(original.Image.Pixels.Slice(offset, stride).SequenceEqual(exposed.Image.Pixels.Slice(row * stride, stride)));
+        }
+        ui.Key(ConsoleKey.PageDown);
+        Assert.Equal(0, ui.Stats.ImagesSent);
+        ui.Key(ConsoleKey.F1);
+        Assert.Empty(ui.Canvas.Images);
+        ui.Key(ConsoleKey.Escape);
+        Assert.Equal(exposed.Bounds, Assert.Single(ui.Canvas.Images).Bounds);
+        ui.WithSize(80, 26).Render();
+        Assert.Empty(ui.Canvas.Images);
+        ui.WithSize(120, 40).Render();
+        Assert.Equal(48, Assert.Single(ui.Canvas.Images).Columns);
+        ui.Key(ConsoleKey.F2);
+        Assert.Equal(Quality.High, stage.Quality.Level);
+        Assert.Contains(ui.Canvas.Images, tile => tile.Contains(119, 20));
+        Assert.Contains(ui.Canvas.Hotspots, hit => hit.Id == "acre-picture");
     }
 }

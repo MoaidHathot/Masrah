@@ -118,7 +118,13 @@ public sealed class SoundingsDetailTests
         Assert.Same(guide.Image, Assert.Single(ui.Canvas.Images).Image);
         Assert.Equal(0, ui.Stats.ImagesSent);
         ui.Key(ConsoleKey.Escape);
-        foreach (var key in new[] { ConsoleKey.F1, ConsoleKey.F2, ConsoleKey.C })
+        ui.Key(ConsoleKey.F2);
+        var besideCode = Assert.Single(ui.Canvas.Images);
+        Assert.Equal(new Rect(0, 0, 64, 45), besideCode.Bounds);
+        Assert.Equal((320, 495), (besideCode.Image.Width, besideCode.Image.Height));
+        ui.ExpectVisible("Soundings.cs");
+        ui.Key(ConsoleKey.Escape);
+        foreach (var key in new[] { ConsoleKey.F1, ConsoleKey.C })
         {
             Assert.Equal(160, Assert.Single(ui.Canvas.Images).Columns);
             ui.Key(key);

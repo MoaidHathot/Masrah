@@ -28,7 +28,11 @@ public sealed partial class Canvas
 
     /// <summary>Leave cell text painted after artwork visible. Stage performs this after overlays.
     /// A custom loop should call this after drawing, before reading or exporting placements.</summary>
-    public void FinishArtwork()
+    public void FinishArtwork() => FinishArtwork(Bounds);
+
+    /// <summary>Finalize artwork only inside the visible cell rectangle, for example before
+    /// drawing an opaque side panel. This crops the original view without scaling it.</summary>
+    public void FinishArtwork(Rect visible)
     {
         if (!pendingArtwork) return;
         pendingArtwork = false;
@@ -37,19 +41,21 @@ public sealed partial class Canvas
             var tile = Images[index];
             if (!tile.Artwork) continue;
             var area = tile.Bounds;
+            var shown = area.Intersect(visible);
+            if (shown.IsEmpty) { Images.RemoveAt(index); continue; }
             var blank = new Cell(' ', default, tile.Matte);
             var pieces = uncovered ??= [];
             pieces.Clear();
             // Join equal runs down successive rows. Native pixels cover cells,
             // so a title or crosshair needs a hole, not a second text paint.
-            for (int y = area.Y; y < area.Bottom && pieces.Count <= 64; y++)
+            for (int y = shown.Y; y < shown.Bottom && pieces.Count <= 64; y++)
             {
                 var row = Row(y);
-                for (int x = area.X; x < area.Right;)
+                for (int x = shown.X; x < shown.Right;)
                 {
                     if (row[x] != blank) { x++; continue; }
                     int start = x++;
-                    while (x < area.Right && row[x] == blank) x++;
+                    while (x < shown.Right && row[x] == blank) x++;
                     int i = pieces.Count - 1;
                     while (i >= 0 && (pieces[i].Bottom != y || pieces[i].X != start || pieces[i].Right != x)) i--;
                     if (i >= 0) pieces[i] = pieces[i] with { Height = pieces[i].Height + 1 };
@@ -64,8 +70,8 @@ public sealed partial class Canvas
                 // packets. Composite those cells over a single block fallback.
                 var fallback = new Canvas(area.Width, area.Height);
                 BlockImage.Draw(fallback, fallback.Bounds, tile.Image, tile.Matte, tile.Fit);
-                for (int y = area.Y; y < area.Bottom; y++)
-                for (int x = area.X; x < area.Right; x++)
+                for (int y = shown.Y; y < shown.Bottom; y++)
+                for (int x = shown.X; x < shown.Right; x++)
                     if (this[x, y] == blank) Cells[y * Width + x] = fallback[x - area.X, y - area.Y];
                 continue;
             }

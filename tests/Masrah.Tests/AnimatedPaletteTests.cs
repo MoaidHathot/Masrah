@@ -1,9 +1,37 @@
 using Masrah.Examples;
+using Masrah.Playground;
 
 namespace Masrah.Tests;
 
 public sealed class AnimatedPaletteTests
 {
+    [Theory]
+    [InlineData(Quality.Medium)]
+    [InlineData(Quality.High)]
+    public void CircuitCityKeepsOneNavyBackgroundAcrossTilesAsTurbinesTurn(Quality level)
+    {
+        var cell = new CellPixels(9, 21);
+        var stage = Stage.Create().WithDisplay(new(CellSize: cell)).WithAdaptiveQuality(o => o.Level = level)
+            .AddScene<CircuitCity>();
+        var writer = new AnsiWriter { ImagePixels = cell };
+        var navy = Rgb.Hex(0x081c38);
+        for (int tick = 0; tick < 8; tick++)
+        {
+            var view = stage.RenderAt(269, 70, TimeSpan.FromSeconds(tick / 30d), nativeImages: true);
+            Assert.Equal(2, view.Images.Count);
+            var wire = writer.Render(view);
+            // Only the left tile contains moving blades. Its top row must
+            // still match the stationary right tile on every decoded frame.
+            Assert.Equal(tick == 0 ? 2 : 1, writer.Stats.ImagesSent);
+            var left = Row(wire, view.Images[0].Columns * cell.Width, 0);
+            Assert.True(left.AsSpan().IndexOfAnyExcept(navy) < 0);
+            if (tick != 0) continue;
+            int last = wire.LastIndexOf("q\"1;1;", StringComparison.Ordinal);
+            var right = Row(wire[last..], view.Images[1].Columns * cell.Width, 0);
+            Assert.True(right.AsSpan().IndexOfAnyExcept(navy) < 0);
+        }
+    }
+
     [Theory]
     [InlineData(Quality.Low)]
     [InlineData(Quality.Medium)]

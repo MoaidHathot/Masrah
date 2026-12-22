@@ -103,7 +103,7 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
     private void CloseMenu()
     {
         menu = false;
-        stage.Quality.Suspended = source;
+        stage.Quality.Suspended = false;
         stage.Paused = pausedBefore;
         stage.Diagnostics.ShowStats = statsBefore;
         stage.Diagnostics.XRay = inspectedBefore;
@@ -131,7 +131,7 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
         }
         lines = sourceLines.ToArray();
         sourceWidth = lines.Max(l => l.Length);
-        source = stage.Quality.Suspended = true;
+        source = true;
         left = top = 0;
     }
 
@@ -180,14 +180,14 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
         }
         if (key.Key == ConsoleKey.F2 || key.Char is 'c' or 'C' && !interactive && soundings is null && acre is null)
         {
-            if (source) source = stage.Quality.Suspended = false; else OpenSource();
+            if (source) source = false; else OpenSource();
             return true;
         }
         if (source)
         {
             switch (key.Key)
             {
-                case ConsoleKey.Escape: source = stage.Quality.Suspended = false; break;
+                case ConsoleKey.Escape: source = false; break;
                 case ConsoleKey.Q: stage.Quit(); break;
                 case ConsoleKey.PageUp: top -= 10; break;
                 case ConsoleKey.PageDown: top += 10; break;
@@ -225,13 +225,10 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
         if (film) return;
         var c = f.Canvas;
         var theme = f.Theme;
-        if (menu || source)
-        {
-            c.Hotspots.Clear();
-            c.FlattenImages();
-        }
+        if (menu || source) c.Hotspots.Clear();
         if (menu)
         {
+            c.FlattenImages();
             c.Dim(c.Bounds, 0.65);
             var box = c.Bounds.Center(55, exhibits.Length + 8);
             var content = f.Panel(box, " MASRAH / GALLERY ", true);
@@ -253,7 +250,11 @@ public sealed class Gallery(bool film = false, Patchwork? review = null)
         if (source)
         {
             var w = c.Width < 95 ? c.Width : Math.Min(100, c.Width * 3 / 5);
-            var body = f.Panel(new Rect(c.Width - w, 0, w, c.Height), $" {exhibits[current].Scene.GetType().Name}.cs ", true);
+            // Keep the original camera and sample grid. Crop just the visible
+            // columns before the opaque panel occludes the right-hand side.
+            var (picture, panel) = c.Bounds.SplitLeft(c.Width - w);
+            c.FinishArtwork(picture);
+            var body = f.Panel(panel, $" {exhibits[current].Scene.GetType().Name}.cs ", true);
             top = Math.Clamp(top, 0, Math.Max(0, lines.Length - body.Height + 1));
             left = Math.Clamp(left, 0, Math.Max(0, sourceWidth - body.Width + 6));
             for (var i = 0; i < body.Height - 1 && i + top < lines.Length; i++)

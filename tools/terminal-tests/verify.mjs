@@ -194,6 +194,15 @@ async function galleryArtwork() {
     await wait(label);
     await until(async () => packets > 0 && await images() > 0 && bytes === renderedBytes, scene + ' native image');
     await shot('artwork-' + scene);
+    if (scene === 'acre') {
+      const before = packets;
+      active.write('\x1bOQ'); // F2
+      await wait('Acre.cs');
+      await until(async () => packets > before && await images() > 0 && bytes === renderedBytes, 'native port beside source');
+      await shot('artwork-acre-source');
+      active.write('\x1bOQ');
+      await wait(label);
+    }
     const held = packets;
     active.write('\x1b[20~'); // F9
     await wait('F9 DETAIL');

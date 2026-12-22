@@ -16,7 +16,7 @@ public sealed class SixelEncoder
         ImageFit fit = ImageFit.Cover) => cache.Encode(image, width, height, matte, cornerRadius, fit);
 
     internal static void Write(Utf8Buffer output, RgbImage image, int width, int height, Rgb matte, float radius,
-        ReadOnlySpan<Rgb> palette)
+        ReadOnlySpan<Rgb> palette, bool tiled)
     {
         output.Append("\x1bP0;1;0q\"1;1;"u8).Append(width).Append(';').Append(height);
         for (var i = 0; i < palette.Length; i++)
@@ -31,6 +31,15 @@ public sealed class SixelEncoder
         try
         {
             lookup.AsSpan(0, BinCount).Clear();
+            // A palette entry already in the source bin should win over a
+            // neighboring antialias shade closer to the bin's center. Seed
+            // backwards so the shared paper (register 0) wins on every tile.
+            if (tiled)
+                for (int i = palette.Length - 1; i >= 0; i--)
+                {
+                    var color = palette[i];
+                    lookup[BinIndex(color.R, color.G, color.B)] = (ushort)(i + 1);
+                }
             WriteBands(output, image, width, height, matte, radius, palette, lookup, masks);
         }
         finally
@@ -361,7 +370,7 @@ internal sealed class SixelCache<T>(Func<ReadOnlySpan<byte>, T> store)
                 : histories.GetValue(series, static _ => new()).Select(source.Pixels, matte, destination);
             paletteKey = selection;
         }
-        SixelEncoder.Write(output, image, width, height, matte, radius, colors.AsSpan(0, paletteLength));
+        SixelEncoder.Write(output, image, width, height, matte, radius, colors.AsSpan(0, paletteLength), series != null);
         var encoded = store(output.Written);
         const int limit = 8 * 1024 * 1024;
         if (output.Length > limit) return encoded;

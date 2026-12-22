@@ -61,10 +61,12 @@ public sealed class ImageTiles
     }
 
     /// <summary>Place the last capture at a cell origin. No recapture is necessary for a still frame.</summary>
-    public void Present(Canvas canvas, int x = 0, int y = 0)
+    public void Present(Canvas canvas, int x = 0, int y = 0) => Present(canvas, x, y, null);
+
+    internal void Present(Canvas canvas, int x, int y, Rgb? paper)
     {
         if (tiles[0].Image is null) throw new InvalidOperationException("Capture the surface before presenting it.");
         foreach (var (area, _, image, series) in tiles)
-            canvas.PlaceImage(area with { X = area.X + x, Y = area.Y + y }, image!, ImageFit.FastStretch, null, 0, series);
+            canvas.PlaceImage(area with { X = area.X + x, Y = area.Y + y }, image!, ImageFit.FastStretch, paper, 0, series);
     }
 }

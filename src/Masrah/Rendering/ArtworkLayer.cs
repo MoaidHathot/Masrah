@@ -97,7 +97,7 @@ public sealed class ArtworkLayer
     {
         target.Occlude(area);
         int first = target.Images.Count;
-        grid!.Present(target, area.X, area.Y);
+        grid!.Present(target, area.X, area.Y, paper);
         target.TrackArtwork(first);
     }
 }
